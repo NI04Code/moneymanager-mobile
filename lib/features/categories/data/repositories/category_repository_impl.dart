@@ -1,0 +1,398 @@
+import 'package:decimal/decimal.dart';
+import 'package:drift/drift.dart';
+import 'package:moneymanager_mobile/core/database/app_database.dart';
+import 'package:moneymanager_mobile/core/error/failures.dart';
+import 'package:moneymanager_mobile/core/error/result.dart';
+import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
+import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
+import 'package:moneymanager_mobile/core/utils/id_generator.dart';
+import 'package:moneymanager_mobile/features/categories/data/datasources/category_dao.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
+import 'package:moneymanager_mobile/features/categories/domain/repositories/category_repository.dart';
+
+class CategoryRepositoryImpl implements CategoryRepository {
+  CategoryRepositoryImpl(this._dao, this._ids);
+
+  final CategoryDao _dao;
+  final IdGenerator _ids;
+
+  @override
+  Stream<List<Category>> watchAllCategories({bool includeArchived = false}) {
+    return _dao
+        .watchAllCategories(includeArchived: includeArchived)
+        .map((rows) => rows.map(_mapRow).toList(growable: false));
+  }
+
+  @override
+  Future<Result<Category?, Failure>> getById(String id) async {
+    try {
+      final row = await _dao.getById(id);
+      return Success(row == null ? null : _mapRow(row));
+    } catch (e) {
+      return Err(DatabaseFailure('Failed to load category: $e', cause: e));
+    }
+  }
+
+  @override
+  Future<Result<Category, Failure>> createCategory({
+    String? parentId,
+    required String name,
+    CategoryType? rootCategoryType,
+    String? icon,
+    String? colorHex,
+    int sortOrder = 0,
+  }) async {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) {
+      return const Err(ValidationFailure('Category name cannot be empty.'));
+    }
+
+    try {
+      final CategoryType effectiveType;
+      final int depth;
+
+      if (parentId == null) {
+        if (rootCategoryType == null) {
+          return const Err(
+            CategoryHierarchyFailure(
+              'Root categories must specify a category_type.',
+            ),
+          );
+        }
+        effectiveType = rootCategoryType;
+        depth = 0;
+      } else {
+        final parent = await _dao.getById(parentId);
+        if (parent == null) {
+          return Err(
+            NotFoundFailure('Parent category "$parentId" not found.'),
+          );
+        }
+        effectiveType = CategoryType.fromDb(parent.categoryType);
+        if (rootCategoryType != null && rootCategoryType != effectiveType) {
+          return Err(
+            CategoryHierarchyFailure(
+              'Child category must inherit parent type (${effectiveType.dbValue}).',
+            ),
+          );
+        }
+        depth = parent.depth + 1;
+      }
+
+      final now = DateTime.now().toUtc();
+      final id = _ids.nextId();
+      await _dao.insertCategory(
+        CategoriesCompanion.insert(
+          id: id,
+          parentId: Value(parentId),
+          name: trimmedName,
+          categoryType: effectiveType.dbValue,
+          depth: Value(depth),
+          icon: Value(icon),
+          colorHex: Value(colorHex),
+          sortOrder: Value(sortOrder),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final inserted = await _dao.getById(id);
+      return Success(_mapRow(inserted!));
+    } catch (e) {
+      return Err(DatabaseFailure('Failed to create category: $e', cause: e));
+    }
+  }
+
+  @override
+  Future<Result<Category, Failure>> updateCategory({
+    required String id,
+    String? name,
+    String? icon,
+    String? colorHex,
+    int? sortOrder,
+    bool? isArchived,
+  }) async {
+    if (name != null && name.trim().isEmpty) {
+      return const Err(ValidationFailure('Category name cannot be empty.'));
+    }
+    try {
+      final existing = await _dao.getById(id);
+      if (existing == null) {
+        return Err(NotFoundFailure('Category "$id" not found.'));
+      }
+      await _dao.updateCategoryById(
+        id,
+        CategoriesCompanion(
+          name: name == null ? const Value.absent() : Value(name.trim()),
+          icon: icon == null ? const Value.absent() : Value(icon),
+          colorHex: colorHex == null ? const Value.absent() : Value(colorHex),
+          sortOrder:
+              sortOrder == null ? const Value.absent() : Value(sortOrder),
+          isArchived:
+              isArchived == null ? const Value.absent() : Value(isArchived),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ),
+      );
+      final updated = await _dao.getById(id);
+      return Success(_mapRow(updated!));
+    } catch (e) {
+      return Err(DatabaseFailure('Failed to update category: $e', cause: e));
+    }
+  }
+
+  @override
+  Future<Result<void, Failure>> moveCategory({
+    required String categoryId,
+    String? newParentId,
+  }) async {
+    try {
+      return await _dao.attachedDatabase.transaction(() async {
+        final target = await _dao.getById(categoryId);
+        if (target == null) {
+          return Err(NotFoundFailure('Category "$categoryId" not found.'));
+        }
+
+        var newDepth = 0;
+        if (newParentId != null) {
+          final newParent = await _dao.getById(newParentId);
+          if (newParent == null) {
+            return Err(
+              NotFoundFailure('Target parent "$newParentId" not found.'),
+            );
+          }
+          if (newParent.categoryType != target.categoryType) {
+            return const Err(
+              CategoryHierarchyFailure(
+                'Cannot move category under a parent of a different category_type.',
+              ),
+            );
+          }
+          final createsCycle = await _dao.wouldCreateCycle(
+            categoryId: categoryId,
+            newParentId: newParentId,
+          );
+          if (createsCycle) {
+            return const Err(
+              CategoryHierarchyFailure(
+                'Cannot move a category into itself or one of its descendants.',
+              ),
+            );
+          }
+          newDepth = newParent.depth + 1;
+        }
+
+        await _dao.moveCategorySubtree(
+          categoryId: categoryId,
+          newParentId: newParentId,
+          newDepth: newDepth,
+          updatedAt: DateTime.now().toUtc(),
+        );
+        return const Success(null);
+      });
+    } catch (e) {
+      return Err(DatabaseFailure('Failed to move category: $e', cause: e));
+    }
+  }
+
+  @override
+  Stream<CategoryRollup> watchCategoryRollup(
+    String categoryId, {
+    required String baseCurrency,
+  }) {
+    return _dao.watchRollupChanges().asyncMap((_) async {
+      final list = await _computeRollups(
+        categoryId: categoryId,
+        baseCurrency: baseCurrency,
+        includeArchived: true,
+      );
+      if (list.isEmpty) {
+        throw StateError('Category "$categoryId" not found.');
+      }
+      return list.first;
+    });
+  }
+
+  @override
+  Stream<List<CategoryRollup>> watchRootCategoryRollups({
+    required String baseCurrency,
+    bool includeArchived = false,
+  }) {
+    return _dao.watchRollupChanges().asyncMap((_) {
+      return _computeRollups(
+        rootsOnly: true,
+        baseCurrency: baseCurrency,
+        includeArchived: includeArchived,
+      );
+    });
+  }
+
+  @override
+  Stream<List<CategoryRollup>> watchChildCategoryRollups(
+    String parentId, {
+    required String baseCurrency,
+    bool includeArchived = false,
+  }) {
+    return _dao.watchRollupChanges().asyncMap((_) {
+      return _computeRollups(
+        parentId: parentId,
+        baseCurrency: baseCurrency,
+        includeArchived: includeArchived,
+      );
+    });
+  }
+
+  Future<List<CategoryRollup>> _computeRollups({
+    String? categoryId,
+    String? parentId,
+    bool rootsOnly = false,
+    required String baseCurrency,
+    required bool includeArchived,
+  }) async {
+    final normalizedBase = baseCurrency.trim().toUpperCase();
+
+    final targets = await _dao.fetchTargets(
+      categoryId: categoryId,
+      parentId: parentId,
+      rootsOnly: rootsOnly,
+      includeArchived: includeArchived,
+    );
+    if (targets.isEmpty) return const [];
+
+    final cashRows = await _dao.fetchRecursiveCashTotals(
+      categoryId: categoryId,
+      parentId: parentId,
+      rootsOnly: rootsOnly,
+      includeArchived: includeArchived,
+    );
+    final positionRows = await _dao.fetchRecursivePositions(
+      categoryId: categoryId,
+      parentId: parentId,
+      rootsOnly: rootsOnly,
+      includeArchived: includeArchived,
+    );
+    final fxRows = await _dao.fetchAllFxRates();
+    final fxTable = FxRateTable(
+      fxRows
+          .map(
+            (r) => (
+              base: r.baseCurrency,
+              quote: r.quoteCurrency,
+              rate: r.rate,
+            ),
+          )
+          .toList(growable: false),
+    );
+
+    final cashByTarget = <String, Map<String, int>>{};
+    for (final row in cashRows) {
+      final bucket = cashByTarget.putIfAbsent(row.targetId, () => {});
+      bucket[row.currency] = (bucket[row.currency] ?? 0) + row.cashMinor;
+    }
+
+    final positionsByTarget = <String, List<RawCategoryPositionRow>>{};
+    for (final row in positionRows) {
+      positionsByTarget.putIfAbsent(row.targetId, () => []).add(row);
+    }
+
+    return targets.map((catRow) {
+      final nativeCash = cashByTarget[catRow.id] ?? const <String, int>{};
+      var cashBaseMinor = 0;
+      var missingFx = false;
+
+      for (final entry in nativeCash.entries) {
+        final converted = fxTable.convertMinor(
+          amountMinor: entry.value,
+          fromCurrency: entry.key,
+          toCurrency: normalizedBase,
+        );
+        cashBaseMinor += converted.amountMinor;
+        missingFx = missingFx || converted.missingRate;
+      }
+
+      var totalInvestedBase = 0;
+      var totalMarketValueBase = 0;
+      var realizedPlBase = 0;
+      var dividendsBase = 0;
+
+      final positions =
+          positionsByTarget[catRow.id] ?? const <RawCategoryPositionRow>[];
+      for (final pos in positions) {
+        final costConv = fxTable.convertMinor(
+          amountMinor: pos.totalCostBasisMinor,
+          fromCurrency: pos.positionCurrency,
+          toCurrency: normalizedBase,
+        );
+        totalInvestedBase += costConv.amountMinor;
+        missingFx = missingFx || costConv.missingRate;
+
+        final realizedConv = fxTable.convertMinor(
+          amountMinor: pos.realizedPlMinor,
+          fromCurrency: pos.positionCurrency,
+          toCurrency: normalizedBase,
+        );
+        realizedPlBase += realizedConv.amountMinor;
+        missingFx = missingFx || realizedConv.missingRate;
+
+        final divConv = fxTable.convertMinor(
+          amountMinor: pos.totalDividendsMinor,
+          fromCurrency: pos.positionCurrency,
+          toCurrency: normalizedBase,
+        );
+        dividendsBase += divConv.amountMinor;
+        missingFx = missingFx || divConv.missingRate;
+
+        if (pos.unitsHeld > Decimal.zero && pos.lastPrice > Decimal.zero) {
+          final majorInAssetCurrency = pos.unitsHeld * pos.lastPrice;
+          final assetToBaseRate = fxTable.resolveRate(
+            fromCurrency: pos.assetCurrency,
+            toCurrency: normalizedBase,
+          );
+          if (assetToBaseRate == null) {
+            missingFx = true;
+          } else {
+            totalMarketValueBase += DecimalMath.decimalToMinorUnits(
+              majorInAssetCurrency * assetToBaseRate,
+              normalizedBase,
+            );
+          }
+        }
+      }
+
+      final unrealizedPlBase = totalMarketValueBase - totalInvestedBase;
+      final unrealizedPct = DecimalMath.computeReturnPercent(
+        profitLossMinor: unrealizedPlBase,
+        costBasisMinor: totalInvestedBase,
+      );
+
+      return CategoryRollup(
+        category: _mapRow(catRow),
+        baseCurrency: normalizedBase,
+        uninvestedCashMinor: cashBaseMinor,
+        uninvestedCashByCurrency: Map.unmodifiable(nativeCash),
+        totalInvestedMinor: totalInvestedBase,
+        currentPortfolioValueMinor: totalMarketValueBase,
+        unrealizedPlMinor: unrealizedPlBase,
+        unrealizedPlPercent: unrealizedPct,
+        realizedPlMinor: realizedPlBase,
+        totalDividendsMinor: dividendsBase,
+        hasMissingFxRate: missingFx,
+      );
+    }).toList(growable: false);
+  }
+
+  Category _mapRow(CategoryRow row) {
+    return Category(
+      id: row.id,
+      parentId: row.parentId,
+      name: row.name,
+      categoryType: CategoryType.fromDb(row.categoryType),
+      depth: row.depth,
+      icon: row.icon,
+      colorHex: row.colorHex,
+      isArchived: row.isArchived,
+      sortOrder: row.sortOrder,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    );
+  }
+}

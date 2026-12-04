@@ -1,0 +1,178 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
+import 'package:moneymanager_mobile/features/accounts/domain/repositories/account_repository.dart';
+import 'package:moneymanager_mobile/features/backup/domain/repositories/backup_repository.dart';
+import 'package:moneymanager_mobile/features/backup/domain/usecases/backup_usecases.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
+import 'package:moneymanager_mobile/features/categories/domain/repositories/category_repository.dart';
+import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
+import 'package:moneymanager_mobile/features/investments/domain/entities/asset_holding_summary.dart';
+import 'package:moneymanager_mobile/features/investments/domain/repositories/investment_repository.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/cash_flow_summary.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/split_template.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/repositories/ledger_repository.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_account_transfer_usecase.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_asset_buy_usecase.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_asset_sell_usecase.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_balance_adjustment_usecase.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_category_reallocation_usecase.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_deposit_usecase.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_dividend_usecase.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_withdrawal_usecase.dart';
+import 'package:moneymanager_mobile/features/market_sync/domain/entities/sync_status.dart';
+import 'package:moneymanager_mobile/features/market_sync/domain/repositories/market_cache_repository.dart';
+import 'package:moneymanager_mobile/features/market_sync/domain/usecases/batch_manual_price_update_usecase.dart';
+import 'package:moneymanager_mobile/features/market_sync/domain/usecases/price_sync_service.dart';
+
+// ---- Repository & Service Contracts (overridden in main.dart) ----
+
+final accountRepositoryProvider = Provider<AccountRepository>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+final categoryRepositoryProvider = Provider<CategoryRepository>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+final ledgerRepositoryProvider = Provider<LedgerRepository>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+final investmentRepositoryProvider = Provider<InvestmentRepository>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+final marketCacheRepositoryProvider = Provider<MarketCacheRepository>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+final backupRepositoryProvider = Provider<BackupRepository>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+final priceSyncServiceProvider = Provider<PriceSyncService>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+// ---- Pure-Domain UseCases ----
+
+final recordDepositUseCaseProvider = Provider(
+  (ref) => RecordDepositUseCase(ref.watch(ledgerRepositoryProvider)),
+);
+final recordWithdrawalUseCaseProvider = Provider(
+  (ref) => RecordWithdrawalUseCase(ref.watch(ledgerRepositoryProvider)),
+);
+final recordAccountTransferUseCaseProvider = Provider(
+  (ref) => RecordAccountTransferUseCase(ref.watch(ledgerRepositoryProvider)),
+);
+final recordCategoryReallocationUseCaseProvider = Provider(
+  (ref) => RecordCategoryReallocationUseCase(ref.watch(ledgerRepositoryProvider)),
+);
+final recordAssetBuyUseCaseProvider = Provider(
+  (ref) => RecordAssetBuyUseCase(ref.watch(ledgerRepositoryProvider)),
+);
+final recordAssetSellUseCaseProvider = Provider(
+  (ref) => RecordAssetSellUseCase(
+    ref.watch(ledgerRepositoryProvider),
+    ref.watch(investmentRepositoryProvider),
+  ),
+);
+final recordDividendUseCaseProvider = Provider(
+  (ref) => RecordDividendUseCase(ref.watch(ledgerRepositoryProvider)),
+);
+final recordBalanceAdjustmentUseCaseProvider = Provider(
+  (ref) => RecordBalanceAdjustmentUseCase(ref.watch(ledgerRepositoryProvider)),
+);
+final batchManualPriceUpdateUseCaseProvider = Provider(
+  (ref) => BatchManualPriceUpdateUseCase(ref.watch(marketCacheRepositoryProvider)),
+);
+final exportEncryptedBackupUseCaseProvider = Provider(
+  (ref) => ExportEncryptedBackupUseCase(ref.watch(backupRepositoryProvider)),
+);
+final importEncryptedBackupUseCaseProvider = Provider(
+  (ref) => ImportEncryptedBackupUseCase(ref.watch(backupRepositoryProvider)),
+);
+final exportLedgerCsvUseCaseProvider = Provider(
+  (ref) => ExportLedgerCsvUseCase(ref.watch(backupRepositoryProvider)),
+);
+
+// ---- Reactive Streams for Presentation ----
+
+final baseCurrencyProvider = StreamProvider<String>((ref) {
+  return ref.watch(marketCacheRepositoryProvider).watchBaseCurrency();
+});
+
+final accountsWithBalancesProvider =
+    StreamProvider<List<AccountWithBalance>>((ref) {
+  return ref.watch(accountRepositoryProvider).watchAccountsWithBalances();
+});
+
+final allCategoriesProvider = StreamProvider<List<Category>>((ref) {
+  return ref.watch(categoryRepositoryProvider).watchAllCategories();
+});
+
+final allAssetsProvider = StreamProvider<List<Asset>>((ref) {
+  return ref.watch(investmentRepositoryProvider).watchAllAssets();
+});
+
+final splitTemplatesProvider = StreamProvider<List<SplitTemplate>>((ref) {
+  return ref.watch(ledgerRepositoryProvider).watchSplitTemplates();
+});
+
+final recentTransactionsProvider =
+    StreamProvider<List<LedgerTransaction>>((ref) {
+  return ref.watch(ledgerRepositoryProvider).watchRecentTransactions(limit: 50);
+});
+
+final marketSyncStatusProvider = StreamProvider<MarketSyncSummary>((ref) async* {
+  final service = ref.watch(priceSyncServiceProvider);
+  yield service.latestSummary;
+  yield* service.statusStream;
+});
+
+final rootCategoryRollupsProvider = StreamProvider<List<CategoryRollup>>((ref) {
+  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  return ref
+      .watch(categoryRepositoryProvider)
+      .watchRootCategoryRollups(baseCurrency: baseCurrency);
+});
+
+final categoryRollupFamily =
+    StreamProvider.family<CategoryRollup, String>((ref, categoryId) {
+  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  return ref
+      .watch(categoryRepositoryProvider)
+      .watchCategoryRollup(categoryId, baseCurrency: baseCurrency);
+});
+
+final childCategoryRollupsFamily =
+    StreamProvider.family<List<CategoryRollup>, String>((ref, parentId) {
+  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  return ref
+      .watch(categoryRepositoryProvider)
+      .watchChildCategoryRollups(parentId, baseCurrency: baseCurrency);
+});
+
+final holdingsInSubtreeFamily =
+    StreamProvider.family<List<AssetHoldingSummary>, String>((ref, categoryId) {
+  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  return ref
+      .watch(investmentRepositoryProvider)
+      .watchHoldingsInCategorySubtree(categoryId, baseCurrency: baseCurrency);
+});
+
+final monthlyCashFlowProvider = StreamProvider<CashFlowSummary>((ref) {
+  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  final now = DateTime.now().toUtc();
+  final monthStart = DateTime.utc(now.year, now.month, 1);
+  final nextMonthStart = now.month == 12
+      ? DateTime.utc(now.year + 1, 1, 1)
+      : DateTime.utc(now.year, now.month + 1, 1);
+  return ref.watch(ledgerRepositoryProvider).watchCashFlowSummary(
+        from: monthStart,
+        to: nextMonthStart,
+        baseCurrency: baseCurrency,
+      );
+});
