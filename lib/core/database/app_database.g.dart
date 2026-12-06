@@ -1,0 +1,7982 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'app_database.dart';
+
+// ignore_for_file: type=lint
+class $AccountsTable extends Accounts
+    with TableInfo<$AccountsTable, AccountRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AccountsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+      'name', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 100),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _accountTypeMeta =
+      const VerificationMeta('accountType');
+  @override
+  late final GeneratedColumn<String> accountType = GeneratedColumn<String>(
+      'account_type', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _currencyMeta =
+      const VerificationMeta('currency');
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+      'currency', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 3, maxTextLength: 6),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _iconMeta = const VerificationMeta('icon');
+  @override
+  late final GeneratedColumn<String> icon = GeneratedColumn<String>(
+      'icon', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _colorHexMeta =
+      const VerificationMeta('colorHex');
+  @override
+  late final GeneratedColumn<String> colorHex = GeneratedColumn<String>(
+      'color_hex', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _isArchivedMeta =
+      const VerificationMeta('isArchived');
+  @override
+  late final GeneratedColumn<bool> isArchived = GeneratedColumn<bool>(
+      'is_archived', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_archived" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  static const VerificationMeta _sortOrderMeta =
+      const VerificationMeta('sortOrder');
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+      'sort_order', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>('created_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($AccountsTable.$convertercreatedAt);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>('updated_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($AccountsTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        name,
+        accountType,
+        currency,
+        icon,
+        colorHex,
+        isArchived,
+        sortOrder,
+        createdAt,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'accounts';
+  @override
+  VerificationContext validateIntegrity(Insertable<AccountRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('account_type')) {
+      context.handle(
+          _accountTypeMeta,
+          accountType.isAcceptableOrUnknown(
+              data['account_type']!, _accountTypeMeta));
+    } else if (isInserting) {
+      context.missing(_accountTypeMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(_currencyMeta,
+          currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta));
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('icon')) {
+      context.handle(
+          _iconMeta, icon.isAcceptableOrUnknown(data['icon']!, _iconMeta));
+    }
+    if (data.containsKey('color_hex')) {
+      context.handle(_colorHexMeta,
+          colorHex.isAcceptableOrUnknown(data['color_hex']!, _colorHexMeta));
+    }
+    if (data.containsKey('is_archived')) {
+      context.handle(
+          _isArchivedMeta,
+          isArchived.isAcceptableOrUnknown(
+              data['is_archived']!, _isArchivedMeta));
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(_sortOrderMeta,
+          sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AccountRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AccountRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      name: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      accountType: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}account_type'])!,
+      currency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}currency'])!,
+      icon: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}icon']),
+      colorHex: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}color_hex']),
+      isArchived: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_archived'])!,
+      sortOrder: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
+      createdAt: $AccountsTable.$convertercreatedAt.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
+      updatedAt: $AccountsTable.$converterupdatedAt.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!),
+    );
+  }
+
+  @override
+  $AccountsTable createAlias(String alias) {
+    return $AccountsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const EpochMillisConverter();
+}
+
+class AccountRow extends DataClass implements Insertable<AccountRow> {
+  final String id;
+  final String name;
+
+  /// One of: 'bank', 'ewallet', 'broker', 'cash'.
+  final String accountType;
+
+  /// Uppercase ISO 4217 code (e.g., 'IDR', 'USD', 'SGD').
+  final String currency;
+  final String? icon;
+  final String? colorHex;
+  final bool isArchived;
+  final int sortOrder;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const AccountRow(
+      {required this.id,
+      required this.name,
+      required this.accountType,
+      required this.currency,
+      this.icon,
+      this.colorHex,
+      required this.isArchived,
+      required this.sortOrder,
+      required this.createdAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['account_type'] = Variable<String>(accountType);
+    map['currency'] = Variable<String>(currency);
+    if (!nullToAbsent || icon != null) {
+      map['icon'] = Variable<String>(icon);
+    }
+    if (!nullToAbsent || colorHex != null) {
+      map['color_hex'] = Variable<String>(colorHex);
+    }
+    map['is_archived'] = Variable<bool>(isArchived);
+    map['sort_order'] = Variable<int>(sortOrder);
+    {
+      map['created_at'] =
+          Variable<int>($AccountsTable.$convertercreatedAt.toSql(createdAt));
+    }
+    {
+      map['updated_at'] =
+          Variable<int>($AccountsTable.$converterupdatedAt.toSql(updatedAt));
+    }
+    return map;
+  }
+
+  AccountsCompanion toCompanion(bool nullToAbsent) {
+    return AccountsCompanion(
+      id: Value(id),
+      name: Value(name),
+      accountType: Value(accountType),
+      currency: Value(currency),
+      icon: icon == null && nullToAbsent ? const Value.absent() : Value(icon),
+      colorHex: colorHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorHex),
+      isArchived: Value(isArchived),
+      sortOrder: Value(sortOrder),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory AccountRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AccountRow(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      accountType: serializer.fromJson<String>(json['accountType']),
+      currency: serializer.fromJson<String>(json['currency']),
+      icon: serializer.fromJson<String?>(json['icon']),
+      colorHex: serializer.fromJson<String?>(json['colorHex']),
+      isArchived: serializer.fromJson<bool>(json['isArchived']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'accountType': serializer.toJson<String>(accountType),
+      'currency': serializer.toJson<String>(currency),
+      'icon': serializer.toJson<String?>(icon),
+      'colorHex': serializer.toJson<String?>(colorHex),
+      'isArchived': serializer.toJson<bool>(isArchived),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  AccountRow copyWith(
+          {String? id,
+          String? name,
+          String? accountType,
+          String? currency,
+          Value<String?> icon = const Value.absent(),
+          Value<String?> colorHex = const Value.absent(),
+          bool? isArchived,
+          int? sortOrder,
+          DateTime? createdAt,
+          DateTime? updatedAt}) =>
+      AccountRow(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        accountType: accountType ?? this.accountType,
+        currency: currency ?? this.currency,
+        icon: icon.present ? icon.value : this.icon,
+        colorHex: colorHex.present ? colorHex.value : this.colorHex,
+        isArchived: isArchived ?? this.isArchived,
+        sortOrder: sortOrder ?? this.sortOrder,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  AccountRow copyWithCompanion(AccountsCompanion data) {
+    return AccountRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      accountType:
+          data.accountType.present ? data.accountType.value : this.accountType,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      icon: data.icon.present ? data.icon.value : this.icon,
+      colorHex: data.colorHex.present ? data.colorHex.value : this.colorHex,
+      isArchived:
+          data.isArchived.present ? data.isArchived.value : this.isArchived,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('accountType: $accountType, ')
+          ..write('currency: $currency, ')
+          ..write('icon: $icon, ')
+          ..write('colorHex: $colorHex, ')
+          ..write('isArchived: $isArchived, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, accountType, currency, icon,
+      colorHex, isArchived, sortOrder, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AccountRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.accountType == this.accountType &&
+          other.currency == this.currency &&
+          other.icon == this.icon &&
+          other.colorHex == this.colorHex &&
+          other.isArchived == this.isArchived &&
+          other.sortOrder == this.sortOrder &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class AccountsCompanion extends UpdateCompanion<AccountRow> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> accountType;
+  final Value<String> currency;
+  final Value<String?> icon;
+  final Value<String?> colorHex;
+  final Value<bool> isArchived;
+  final Value<int> sortOrder;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const AccountsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.accountType = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.icon = const Value.absent(),
+    this.colorHex = const Value.absent(),
+    this.isArchived = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AccountsCompanion.insert({
+    required String id,
+    required String name,
+    required String accountType,
+    required String currency,
+    this.icon = const Value.absent(),
+    this.colorHex = const Value.absent(),
+    this.isArchived = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        name = Value(name),
+        accountType = Value(accountType),
+        currency = Value(currency),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<AccountRow> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? accountType,
+    Expression<String>? currency,
+    Expression<String>? icon,
+    Expression<String>? colorHex,
+    Expression<bool>? isArchived,
+    Expression<int>? sortOrder,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (accountType != null) 'account_type': accountType,
+      if (currency != null) 'currency': currency,
+      if (icon != null) 'icon': icon,
+      if (colorHex != null) 'color_hex': colorHex,
+      if (isArchived != null) 'is_archived': isArchived,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AccountsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? name,
+      Value<String>? accountType,
+      Value<String>? currency,
+      Value<String?>? icon,
+      Value<String?>? colorHex,
+      Value<bool>? isArchived,
+      Value<int>? sortOrder,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return AccountsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      accountType: accountType ?? this.accountType,
+      currency: currency ?? this.currency,
+      icon: icon ?? this.icon,
+      colorHex: colorHex ?? this.colorHex,
+      isArchived: isArchived ?? this.isArchived,
+      sortOrder: sortOrder ?? this.sortOrder,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (accountType.present) {
+      map['account_type'] = Variable<String>(accountType.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (icon.present) {
+      map['icon'] = Variable<String>(icon.value);
+    }
+    if (colorHex.present) {
+      map['color_hex'] = Variable<String>(colorHex.value);
+    }
+    if (isArchived.present) {
+      map['is_archived'] = Variable<bool>(isArchived.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(
+          $AccountsTable.$convertercreatedAt.toSql(createdAt.value));
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(
+          $AccountsTable.$converterupdatedAt.toSql(updatedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('accountType: $accountType, ')
+          ..write('currency: $currency, ')
+          ..write('icon: $icon, ')
+          ..write('colorHex: $colorHex, ')
+          ..write('isArchived: $isArchived, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CategoriesTable extends Categories
+    with TableInfo<$CategoriesTable, CategoryRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CategoriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _parentIdMeta =
+      const VerificationMeta('parentId');
+  @override
+  late final GeneratedColumn<String> parentId = GeneratedColumn<String>(
+      'parent_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+      'name', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 100),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _categoryTypeMeta =
+      const VerificationMeta('categoryType');
+  @override
+  late final GeneratedColumn<String> categoryType = GeneratedColumn<String>(
+      'category_type', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _depthMeta = const VerificationMeta('depth');
+  @override
+  late final GeneratedColumn<int> depth = GeneratedColumn<int>(
+      'depth', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _iconMeta = const VerificationMeta('icon');
+  @override
+  late final GeneratedColumn<String> icon = GeneratedColumn<String>(
+      'icon', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _colorHexMeta =
+      const VerificationMeta('colorHex');
+  @override
+  late final GeneratedColumn<String> colorHex = GeneratedColumn<String>(
+      'color_hex', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _isArchivedMeta =
+      const VerificationMeta('isArchived');
+  @override
+  late final GeneratedColumn<bool> isArchived = GeneratedColumn<bool>(
+      'is_archived', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_archived" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  static const VerificationMeta _sortOrderMeta =
+      const VerificationMeta('sortOrder');
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+      'sort_order', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>('created_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($CategoriesTable.$convertercreatedAt);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>('updated_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($CategoriesTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        parentId,
+        name,
+        categoryType,
+        depth,
+        icon,
+        colorHex,
+        isArchived,
+        sortOrder,
+        createdAt,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'categories';
+  @override
+  VerificationContext validateIntegrity(Insertable<CategoryRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('parent_id')) {
+      context.handle(_parentIdMeta,
+          parentId.isAcceptableOrUnknown(data['parent_id']!, _parentIdMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('category_type')) {
+      context.handle(
+          _categoryTypeMeta,
+          categoryType.isAcceptableOrUnknown(
+              data['category_type']!, _categoryTypeMeta));
+    } else if (isInserting) {
+      context.missing(_categoryTypeMeta);
+    }
+    if (data.containsKey('depth')) {
+      context.handle(
+          _depthMeta, depth.isAcceptableOrUnknown(data['depth']!, _depthMeta));
+    }
+    if (data.containsKey('icon')) {
+      context.handle(
+          _iconMeta, icon.isAcceptableOrUnknown(data['icon']!, _iconMeta));
+    }
+    if (data.containsKey('color_hex')) {
+      context.handle(_colorHexMeta,
+          colorHex.isAcceptableOrUnknown(data['color_hex']!, _colorHexMeta));
+    }
+    if (data.containsKey('is_archived')) {
+      context.handle(
+          _isArchivedMeta,
+          isArchived.isAcceptableOrUnknown(
+              data['is_archived']!, _isArchivedMeta));
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(_sortOrderMeta,
+          sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CategoryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CategoryRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      parentId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}parent_id']),
+      name: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      categoryType: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category_type'])!,
+      depth: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}depth'])!,
+      icon: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}icon']),
+      colorHex: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}color_hex']),
+      isArchived: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_archived'])!,
+      sortOrder: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
+      createdAt: $CategoriesTable.$convertercreatedAt.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
+      updatedAt: $CategoriesTable.$converterupdatedAt.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!),
+    );
+  }
+
+  @override
+  $CategoriesTable createAlias(String alias) {
+    return $CategoriesTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const EpochMillisConverter();
+}
+
+class CategoryRow extends DataClass implements Insertable<CategoryRow> {
+  final String id;
+  final String? parentId;
+  final String name;
+
+  /// One of: 'expense', 'savings', 'investment'.
+  final String categoryType;
+  final int depth;
+  final String? icon;
+  final String? colorHex;
+  final bool isArchived;
+  final int sortOrder;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const CategoryRow(
+      {required this.id,
+      this.parentId,
+      required this.name,
+      required this.categoryType,
+      required this.depth,
+      this.icon,
+      this.colorHex,
+      required this.isArchived,
+      required this.sortOrder,
+      required this.createdAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || parentId != null) {
+      map['parent_id'] = Variable<String>(parentId);
+    }
+    map['name'] = Variable<String>(name);
+    map['category_type'] = Variable<String>(categoryType);
+    map['depth'] = Variable<int>(depth);
+    if (!nullToAbsent || icon != null) {
+      map['icon'] = Variable<String>(icon);
+    }
+    if (!nullToAbsent || colorHex != null) {
+      map['color_hex'] = Variable<String>(colorHex);
+    }
+    map['is_archived'] = Variable<bool>(isArchived);
+    map['sort_order'] = Variable<int>(sortOrder);
+    {
+      map['created_at'] =
+          Variable<int>($CategoriesTable.$convertercreatedAt.toSql(createdAt));
+    }
+    {
+      map['updated_at'] =
+          Variable<int>($CategoriesTable.$converterupdatedAt.toSql(updatedAt));
+    }
+    return map;
+  }
+
+  CategoriesCompanion toCompanion(bool nullToAbsent) {
+    return CategoriesCompanion(
+      id: Value(id),
+      parentId: parentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentId),
+      name: Value(name),
+      categoryType: Value(categoryType),
+      depth: Value(depth),
+      icon: icon == null && nullToAbsent ? const Value.absent() : Value(icon),
+      colorHex: colorHex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorHex),
+      isArchived: Value(isArchived),
+      sortOrder: Value(sortOrder),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CategoryRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CategoryRow(
+      id: serializer.fromJson<String>(json['id']),
+      parentId: serializer.fromJson<String?>(json['parentId']),
+      name: serializer.fromJson<String>(json['name']),
+      categoryType: serializer.fromJson<String>(json['categoryType']),
+      depth: serializer.fromJson<int>(json['depth']),
+      icon: serializer.fromJson<String?>(json['icon']),
+      colorHex: serializer.fromJson<String?>(json['colorHex']),
+      isArchived: serializer.fromJson<bool>(json['isArchived']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'parentId': serializer.toJson<String?>(parentId),
+      'name': serializer.toJson<String>(name),
+      'categoryType': serializer.toJson<String>(categoryType),
+      'depth': serializer.toJson<int>(depth),
+      'icon': serializer.toJson<String?>(icon),
+      'colorHex': serializer.toJson<String?>(colorHex),
+      'isArchived': serializer.toJson<bool>(isArchived),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CategoryRow copyWith(
+          {String? id,
+          Value<String?> parentId = const Value.absent(),
+          String? name,
+          String? categoryType,
+          int? depth,
+          Value<String?> icon = const Value.absent(),
+          Value<String?> colorHex = const Value.absent(),
+          bool? isArchived,
+          int? sortOrder,
+          DateTime? createdAt,
+          DateTime? updatedAt}) =>
+      CategoryRow(
+        id: id ?? this.id,
+        parentId: parentId.present ? parentId.value : this.parentId,
+        name: name ?? this.name,
+        categoryType: categoryType ?? this.categoryType,
+        depth: depth ?? this.depth,
+        icon: icon.present ? icon.value : this.icon,
+        colorHex: colorHex.present ? colorHex.value : this.colorHex,
+        isArchived: isArchived ?? this.isArchived,
+        sortOrder: sortOrder ?? this.sortOrder,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  CategoryRow copyWithCompanion(CategoriesCompanion data) {
+    return CategoryRow(
+      id: data.id.present ? data.id.value : this.id,
+      parentId: data.parentId.present ? data.parentId.value : this.parentId,
+      name: data.name.present ? data.name.value : this.name,
+      categoryType: data.categoryType.present
+          ? data.categoryType.value
+          : this.categoryType,
+      depth: data.depth.present ? data.depth.value : this.depth,
+      icon: data.icon.present ? data.icon.value : this.icon,
+      colorHex: data.colorHex.present ? data.colorHex.value : this.colorHex,
+      isArchived:
+          data.isArchived.present ? data.isArchived.value : this.isArchived,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CategoryRow(')
+          ..write('id: $id, ')
+          ..write('parentId: $parentId, ')
+          ..write('name: $name, ')
+          ..write('categoryType: $categoryType, ')
+          ..write('depth: $depth, ')
+          ..write('icon: $icon, ')
+          ..write('colorHex: $colorHex, ')
+          ..write('isArchived: $isArchived, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, parentId, name, categoryType, depth, icon,
+      colorHex, isArchived, sortOrder, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CategoryRow &&
+          other.id == this.id &&
+          other.parentId == this.parentId &&
+          other.name == this.name &&
+          other.categoryType == this.categoryType &&
+          other.depth == this.depth &&
+          other.icon == this.icon &&
+          other.colorHex == this.colorHex &&
+          other.isArchived == this.isArchived &&
+          other.sortOrder == this.sortOrder &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
+  final Value<String> id;
+  final Value<String?> parentId;
+  final Value<String> name;
+  final Value<String> categoryType;
+  final Value<int> depth;
+  final Value<String?> icon;
+  final Value<String?> colorHex;
+  final Value<bool> isArchived;
+  final Value<int> sortOrder;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const CategoriesCompanion({
+    this.id = const Value.absent(),
+    this.parentId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.categoryType = const Value.absent(),
+    this.depth = const Value.absent(),
+    this.icon = const Value.absent(),
+    this.colorHex = const Value.absent(),
+    this.isArchived = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CategoriesCompanion.insert({
+    required String id,
+    this.parentId = const Value.absent(),
+    required String name,
+    required String categoryType,
+    this.depth = const Value.absent(),
+    this.icon = const Value.absent(),
+    this.colorHex = const Value.absent(),
+    this.isArchived = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        name = Value(name),
+        categoryType = Value(categoryType),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<CategoryRow> custom({
+    Expression<String>? id,
+    Expression<String>? parentId,
+    Expression<String>? name,
+    Expression<String>? categoryType,
+    Expression<int>? depth,
+    Expression<String>? icon,
+    Expression<String>? colorHex,
+    Expression<bool>? isArchived,
+    Expression<int>? sortOrder,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (parentId != null) 'parent_id': parentId,
+      if (name != null) 'name': name,
+      if (categoryType != null) 'category_type': categoryType,
+      if (depth != null) 'depth': depth,
+      if (icon != null) 'icon': icon,
+      if (colorHex != null) 'color_hex': colorHex,
+      if (isArchived != null) 'is_archived': isArchived,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CategoriesCompanion copyWith(
+      {Value<String>? id,
+      Value<String?>? parentId,
+      Value<String>? name,
+      Value<String>? categoryType,
+      Value<int>? depth,
+      Value<String?>? icon,
+      Value<String?>? colorHex,
+      Value<bool>? isArchived,
+      Value<int>? sortOrder,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return CategoriesCompanion(
+      id: id ?? this.id,
+      parentId: parentId ?? this.parentId,
+      name: name ?? this.name,
+      categoryType: categoryType ?? this.categoryType,
+      depth: depth ?? this.depth,
+      icon: icon ?? this.icon,
+      colorHex: colorHex ?? this.colorHex,
+      isArchived: isArchived ?? this.isArchived,
+      sortOrder: sortOrder ?? this.sortOrder,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (parentId.present) {
+      map['parent_id'] = Variable<String>(parentId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (categoryType.present) {
+      map['category_type'] = Variable<String>(categoryType.value);
+    }
+    if (depth.present) {
+      map['depth'] = Variable<int>(depth.value);
+    }
+    if (icon.present) {
+      map['icon'] = Variable<String>(icon.value);
+    }
+    if (colorHex.present) {
+      map['color_hex'] = Variable<String>(colorHex.value);
+    }
+    if (isArchived.present) {
+      map['is_archived'] = Variable<bool>(isArchived.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(
+          $CategoriesTable.$convertercreatedAt.toSql(createdAt.value));
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(
+          $CategoriesTable.$converterupdatedAt.toSql(updatedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CategoriesCompanion(')
+          ..write('id: $id, ')
+          ..write('parentId: $parentId, ')
+          ..write('name: $name, ')
+          ..write('categoryType: $categoryType, ')
+          ..write('depth: $depth, ')
+          ..write('icon: $icon, ')
+          ..write('colorHex: $colorHex, ')
+          ..write('isArchived: $isArchived, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AssetsTable extends Assets with TableInfo<$AssetsTable, AssetRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AssetsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _tickerMeta = const VerificationMeta('ticker');
+  @override
+  late final GeneratedColumn<String> ticker = GeneratedColumn<String>(
+      'ticker', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 32),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+      'name', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 120),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _assetClassMeta =
+      const VerificationMeta('assetClass');
+  @override
+  late final GeneratedColumn<String> assetClass = GeneratedColumn<String>(
+      'asset_class', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _currencyMeta =
+      const VerificationMeta('currency');
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+      'currency', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 3, maxTextLength: 6),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _priceSourceMeta =
+      const VerificationMeta('priceSource');
+  @override
+  late final GeneratedColumn<String> priceSource = GeneratedColumn<String>(
+      'price_source', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _externalIdMeta =
+      const VerificationMeta('externalId');
+  @override
+  late final GeneratedColumn<String> externalId = GeneratedColumn<String>(
+      'external_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal, String> lastPrice =
+      GeneratedColumn<String>('last_price', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: false,
+              defaultValue: Constant(Decimal.zero.toString()))
+          .withConverter<Decimal>($AssetsTable.$converterlastPrice);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, int> lastPriceAt =
+      GeneratedColumn<int>('last_price_at', aliasedName, true,
+              type: DriftSqlType.int, requiredDuringInsert: false)
+          .withConverter<DateTime?>($AssetsTable.$converterlastPriceAtn);
+  static const VerificationMeta _isManualOverrideMeta =
+      const VerificationMeta('isManualOverride');
+  @override
+  late final GeneratedColumn<bool> isManualOverride = GeneratedColumn<bool>(
+      'is_manual_override', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("is_manual_override" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>('created_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($AssetsTable.$convertercreatedAt);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>('updated_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($AssetsTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        ticker,
+        name,
+        assetClass,
+        currency,
+        priceSource,
+        externalId,
+        lastPrice,
+        lastPriceAt,
+        isManualOverride,
+        createdAt,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'assets';
+  @override
+  VerificationContext validateIntegrity(Insertable<AssetRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('ticker')) {
+      context.handle(_tickerMeta,
+          ticker.isAcceptableOrUnknown(data['ticker']!, _tickerMeta));
+    } else if (isInserting) {
+      context.missing(_tickerMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('asset_class')) {
+      context.handle(
+          _assetClassMeta,
+          assetClass.isAcceptableOrUnknown(
+              data['asset_class']!, _assetClassMeta));
+    } else if (isInserting) {
+      context.missing(_assetClassMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(_currencyMeta,
+          currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta));
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('price_source')) {
+      context.handle(
+          _priceSourceMeta,
+          priceSource.isAcceptableOrUnknown(
+              data['price_source']!, _priceSourceMeta));
+    } else if (isInserting) {
+      context.missing(_priceSourceMeta);
+    }
+    if (data.containsKey('external_id')) {
+      context.handle(
+          _externalIdMeta,
+          externalId.isAcceptableOrUnknown(
+              data['external_id']!, _externalIdMeta));
+    }
+    if (data.containsKey('is_manual_override')) {
+      context.handle(
+          _isManualOverrideMeta,
+          isManualOverride.isAcceptableOrUnknown(
+              data['is_manual_override']!, _isManualOverrideMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AssetRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AssetRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      ticker: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}ticker'])!,
+      name: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      assetClass: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}asset_class'])!,
+      currency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}currency'])!,
+      priceSource: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}price_source'])!,
+      externalId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}external_id']),
+      lastPrice: $AssetsTable.$converterlastPrice.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}last_price'])!),
+      lastPriceAt: $AssetsTable.$converterlastPriceAtn.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}last_price_at'])),
+      isManualOverride: attachedDatabase.typeMapping.read(
+          DriftSqlType.bool, data['${effectivePrefix}is_manual_override'])!,
+      createdAt: $AssetsTable.$convertercreatedAt.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
+      updatedAt: $AssetsTable.$converterupdatedAt.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!),
+    );
+  }
+
+  @override
+  $AssetsTable createAlias(String alias) {
+    return $AssetsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Decimal, String> $converterlastPrice =
+      const DecimalTextConverter();
+  static TypeConverter<DateTime, int> $converterlastPriceAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime?, int?> $converterlastPriceAtn =
+      NullAwareTypeConverter.wrap($converterlastPriceAt);
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const EpochMillisConverter();
+}
+
+class AssetRow extends DataClass implements Insertable<AssetRow> {
+  final String id;
+  final String ticker;
+  final String name;
+
+  /// One of: 'stock', 'etf', 'crypto', 'mutual_fund', 'bond', 'commodity', 'other'.
+  final String assetClass;
+
+  /// Quote currency of [lastPrice] (e.g., 'IDR', 'USD').
+  final String currency;
+
+  /// One of: 'yahoo', 'coingecko', 'manual'.
+  final String priceSource;
+
+  /// Provider-specific identifier (e.g., CoinGecko id `'bitcoin'`, Yahoo symbol `'BBCA.JK'`).
+  final String? externalId;
+
+  /// Latest cached unit price stored as exact Decimal TEXT.
+  final Decimal lastPrice;
+
+  /// Epoch millis when [lastPrice] was last updated (null if never priced).
+  final DateTime? lastPriceAt;
+
+  /// When true, automatic background sync skips overwriting this asset's price.
+  final bool isManualOverride;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const AssetRow(
+      {required this.id,
+      required this.ticker,
+      required this.name,
+      required this.assetClass,
+      required this.currency,
+      required this.priceSource,
+      this.externalId,
+      required this.lastPrice,
+      this.lastPriceAt,
+      required this.isManualOverride,
+      required this.createdAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['ticker'] = Variable<String>(ticker);
+    map['name'] = Variable<String>(name);
+    map['asset_class'] = Variable<String>(assetClass);
+    map['currency'] = Variable<String>(currency);
+    map['price_source'] = Variable<String>(priceSource);
+    if (!nullToAbsent || externalId != null) {
+      map['external_id'] = Variable<String>(externalId);
+    }
+    {
+      map['last_price'] =
+          Variable<String>($AssetsTable.$converterlastPrice.toSql(lastPrice));
+    }
+    if (!nullToAbsent || lastPriceAt != null) {
+      map['last_price_at'] =
+          Variable<int>($AssetsTable.$converterlastPriceAtn.toSql(lastPriceAt));
+    }
+    map['is_manual_override'] = Variable<bool>(isManualOverride);
+    {
+      map['created_at'] =
+          Variable<int>($AssetsTable.$convertercreatedAt.toSql(createdAt));
+    }
+    {
+      map['updated_at'] =
+          Variable<int>($AssetsTable.$converterupdatedAt.toSql(updatedAt));
+    }
+    return map;
+  }
+
+  AssetsCompanion toCompanion(bool nullToAbsent) {
+    return AssetsCompanion(
+      id: Value(id),
+      ticker: Value(ticker),
+      name: Value(name),
+      assetClass: Value(assetClass),
+      currency: Value(currency),
+      priceSource: Value(priceSource),
+      externalId: externalId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(externalId),
+      lastPrice: Value(lastPrice),
+      lastPriceAt: lastPriceAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastPriceAt),
+      isManualOverride: Value(isManualOverride),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory AssetRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AssetRow(
+      id: serializer.fromJson<String>(json['id']),
+      ticker: serializer.fromJson<String>(json['ticker']),
+      name: serializer.fromJson<String>(json['name']),
+      assetClass: serializer.fromJson<String>(json['assetClass']),
+      currency: serializer.fromJson<String>(json['currency']),
+      priceSource: serializer.fromJson<String>(json['priceSource']),
+      externalId: serializer.fromJson<String?>(json['externalId']),
+      lastPrice: serializer.fromJson<Decimal>(json['lastPrice']),
+      lastPriceAt: serializer.fromJson<DateTime?>(json['lastPriceAt']),
+      isManualOverride: serializer.fromJson<bool>(json['isManualOverride']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'ticker': serializer.toJson<String>(ticker),
+      'name': serializer.toJson<String>(name),
+      'assetClass': serializer.toJson<String>(assetClass),
+      'currency': serializer.toJson<String>(currency),
+      'priceSource': serializer.toJson<String>(priceSource),
+      'externalId': serializer.toJson<String?>(externalId),
+      'lastPrice': serializer.toJson<Decimal>(lastPrice),
+      'lastPriceAt': serializer.toJson<DateTime?>(lastPriceAt),
+      'isManualOverride': serializer.toJson<bool>(isManualOverride),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  AssetRow copyWith(
+          {String? id,
+          String? ticker,
+          String? name,
+          String? assetClass,
+          String? currency,
+          String? priceSource,
+          Value<String?> externalId = const Value.absent(),
+          Decimal? lastPrice,
+          Value<DateTime?> lastPriceAt = const Value.absent(),
+          bool? isManualOverride,
+          DateTime? createdAt,
+          DateTime? updatedAt}) =>
+      AssetRow(
+        id: id ?? this.id,
+        ticker: ticker ?? this.ticker,
+        name: name ?? this.name,
+        assetClass: assetClass ?? this.assetClass,
+        currency: currency ?? this.currency,
+        priceSource: priceSource ?? this.priceSource,
+        externalId: externalId.present ? externalId.value : this.externalId,
+        lastPrice: lastPrice ?? this.lastPrice,
+        lastPriceAt: lastPriceAt.present ? lastPriceAt.value : this.lastPriceAt,
+        isManualOverride: isManualOverride ?? this.isManualOverride,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  AssetRow copyWithCompanion(AssetsCompanion data) {
+    return AssetRow(
+      id: data.id.present ? data.id.value : this.id,
+      ticker: data.ticker.present ? data.ticker.value : this.ticker,
+      name: data.name.present ? data.name.value : this.name,
+      assetClass:
+          data.assetClass.present ? data.assetClass.value : this.assetClass,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      priceSource:
+          data.priceSource.present ? data.priceSource.value : this.priceSource,
+      externalId:
+          data.externalId.present ? data.externalId.value : this.externalId,
+      lastPrice: data.lastPrice.present ? data.lastPrice.value : this.lastPrice,
+      lastPriceAt:
+          data.lastPriceAt.present ? data.lastPriceAt.value : this.lastPriceAt,
+      isManualOverride: data.isManualOverride.present
+          ? data.isManualOverride.value
+          : this.isManualOverride,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssetRow(')
+          ..write('id: $id, ')
+          ..write('ticker: $ticker, ')
+          ..write('name: $name, ')
+          ..write('assetClass: $assetClass, ')
+          ..write('currency: $currency, ')
+          ..write('priceSource: $priceSource, ')
+          ..write('externalId: $externalId, ')
+          ..write('lastPrice: $lastPrice, ')
+          ..write('lastPriceAt: $lastPriceAt, ')
+          ..write('isManualOverride: $isManualOverride, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      ticker,
+      name,
+      assetClass,
+      currency,
+      priceSource,
+      externalId,
+      lastPrice,
+      lastPriceAt,
+      isManualOverride,
+      createdAt,
+      updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AssetRow &&
+          other.id == this.id &&
+          other.ticker == this.ticker &&
+          other.name == this.name &&
+          other.assetClass == this.assetClass &&
+          other.currency == this.currency &&
+          other.priceSource == this.priceSource &&
+          other.externalId == this.externalId &&
+          other.lastPrice == this.lastPrice &&
+          other.lastPriceAt == this.lastPriceAt &&
+          other.isManualOverride == this.isManualOverride &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class AssetsCompanion extends UpdateCompanion<AssetRow> {
+  final Value<String> id;
+  final Value<String> ticker;
+  final Value<String> name;
+  final Value<String> assetClass;
+  final Value<String> currency;
+  final Value<String> priceSource;
+  final Value<String?> externalId;
+  final Value<Decimal> lastPrice;
+  final Value<DateTime?> lastPriceAt;
+  final Value<bool> isManualOverride;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const AssetsCompanion({
+    this.id = const Value.absent(),
+    this.ticker = const Value.absent(),
+    this.name = const Value.absent(),
+    this.assetClass = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.priceSource = const Value.absent(),
+    this.externalId = const Value.absent(),
+    this.lastPrice = const Value.absent(),
+    this.lastPriceAt = const Value.absent(),
+    this.isManualOverride = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AssetsCompanion.insert({
+    required String id,
+    required String ticker,
+    required String name,
+    required String assetClass,
+    required String currency,
+    required String priceSource,
+    this.externalId = const Value.absent(),
+    this.lastPrice = const Value.absent(),
+    this.lastPriceAt = const Value.absent(),
+    this.isManualOverride = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        ticker = Value(ticker),
+        name = Value(name),
+        assetClass = Value(assetClass),
+        currency = Value(currency),
+        priceSource = Value(priceSource),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<AssetRow> custom({
+    Expression<String>? id,
+    Expression<String>? ticker,
+    Expression<String>? name,
+    Expression<String>? assetClass,
+    Expression<String>? currency,
+    Expression<String>? priceSource,
+    Expression<String>? externalId,
+    Expression<String>? lastPrice,
+    Expression<int>? lastPriceAt,
+    Expression<bool>? isManualOverride,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (ticker != null) 'ticker': ticker,
+      if (name != null) 'name': name,
+      if (assetClass != null) 'asset_class': assetClass,
+      if (currency != null) 'currency': currency,
+      if (priceSource != null) 'price_source': priceSource,
+      if (externalId != null) 'external_id': externalId,
+      if (lastPrice != null) 'last_price': lastPrice,
+      if (lastPriceAt != null) 'last_price_at': lastPriceAt,
+      if (isManualOverride != null) 'is_manual_override': isManualOverride,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AssetsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? ticker,
+      Value<String>? name,
+      Value<String>? assetClass,
+      Value<String>? currency,
+      Value<String>? priceSource,
+      Value<String?>? externalId,
+      Value<Decimal>? lastPrice,
+      Value<DateTime?>? lastPriceAt,
+      Value<bool>? isManualOverride,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return AssetsCompanion(
+      id: id ?? this.id,
+      ticker: ticker ?? this.ticker,
+      name: name ?? this.name,
+      assetClass: assetClass ?? this.assetClass,
+      currency: currency ?? this.currency,
+      priceSource: priceSource ?? this.priceSource,
+      externalId: externalId ?? this.externalId,
+      lastPrice: lastPrice ?? this.lastPrice,
+      lastPriceAt: lastPriceAt ?? this.lastPriceAt,
+      isManualOverride: isManualOverride ?? this.isManualOverride,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (ticker.present) {
+      map['ticker'] = Variable<String>(ticker.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (assetClass.present) {
+      map['asset_class'] = Variable<String>(assetClass.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (priceSource.present) {
+      map['price_source'] = Variable<String>(priceSource.value);
+    }
+    if (externalId.present) {
+      map['external_id'] = Variable<String>(externalId.value);
+    }
+    if (lastPrice.present) {
+      map['last_price'] = Variable<String>(
+          $AssetsTable.$converterlastPrice.toSql(lastPrice.value));
+    }
+    if (lastPriceAt.present) {
+      map['last_price_at'] = Variable<int>(
+          $AssetsTable.$converterlastPriceAtn.toSql(lastPriceAt.value));
+    }
+    if (isManualOverride.present) {
+      map['is_manual_override'] = Variable<bool>(isManualOverride.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(
+          $AssetsTable.$convertercreatedAt.toSql(createdAt.value));
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(
+          $AssetsTable.$converterupdatedAt.toSql(updatedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssetsCompanion(')
+          ..write('id: $id, ')
+          ..write('ticker: $ticker, ')
+          ..write('name: $name, ')
+          ..write('assetClass: $assetClass, ')
+          ..write('currency: $currency, ')
+          ..write('priceSource: $priceSource, ')
+          ..write('externalId: $externalId, ')
+          ..write('lastPrice: $lastPrice, ')
+          ..write('lastPriceAt: $lastPriceAt, ')
+          ..write('isManualOverride: $isManualOverride, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TransactionsTable extends Transactions
+    with TableInfo<$TransactionsTable, TransactionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TransactionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _txTypeMeta = const VerificationMeta('txType');
+  @override
+  late final GeneratedColumn<String> txType = GeneratedColumn<String>(
+      'tx_type', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> occurredAt =
+      GeneratedColumn<int>('occurred_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($TransactionsTable.$converteroccurredAt);
+  static const VerificationMeta _descriptionMeta =
+      const VerificationMeta('description');
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+      'description', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+      'note', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _baseCurrencyMeta =
+      const VerificationMeta('baseCurrency');
+  @override
+  late final GeneratedColumn<String> baseCurrency = GeneratedColumn<String>(
+      'base_currency', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 3, maxTextLength: 6),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _txCurrencyMeta =
+      const VerificationMeta('txCurrency');
+  @override
+  late final GeneratedColumn<String> txCurrency = GeneratedColumn<String>(
+      'tx_currency', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 3, maxTextLength: 6),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal, String> fxRateToBase =
+      GeneratedColumn<String>('fx_rate_to_base', aliasedName, false,
+              type: DriftSqlType.string, requiredDuringInsert: true)
+          .withConverter<Decimal>($TransactionsTable.$converterfxRateToBase);
+  static const VerificationMeta _externalRefMeta =
+      const VerificationMeta('externalRef');
+  @override
+  late final GeneratedColumn<String> externalRef = GeneratedColumn<String>(
+      'external_ref', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>('created_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($TransactionsTable.$convertercreatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        txType,
+        occurredAt,
+        description,
+        note,
+        baseCurrency,
+        txCurrency,
+        fxRateToBase,
+        externalRef,
+        createdAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transactions';
+  @override
+  VerificationContext validateIntegrity(Insertable<TransactionRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('tx_type')) {
+      context.handle(_txTypeMeta,
+          txType.isAcceptableOrUnknown(data['tx_type']!, _txTypeMeta));
+    } else if (isInserting) {
+      context.missing(_txTypeMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+          _descriptionMeta,
+          description.isAcceptableOrUnknown(
+              data['description']!, _descriptionMeta));
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+          _noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
+    }
+    if (data.containsKey('base_currency')) {
+      context.handle(
+          _baseCurrencyMeta,
+          baseCurrency.isAcceptableOrUnknown(
+              data['base_currency']!, _baseCurrencyMeta));
+    } else if (isInserting) {
+      context.missing(_baseCurrencyMeta);
+    }
+    if (data.containsKey('tx_currency')) {
+      context.handle(
+          _txCurrencyMeta,
+          txCurrency.isAcceptableOrUnknown(
+              data['tx_currency']!, _txCurrencyMeta));
+    } else if (isInserting) {
+      context.missing(_txCurrencyMeta);
+    }
+    if (data.containsKey('external_ref')) {
+      context.handle(
+          _externalRefMeta,
+          externalRef.isAcceptableOrUnknown(
+              data['external_ref']!, _externalRefMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TransactionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TransactionRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      txType: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}tx_type'])!,
+      occurredAt: $TransactionsTable.$converteroccurredAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}occurred_at'])!),
+      description: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}description'])!,
+      note: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}note']),
+      baseCurrency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}base_currency'])!,
+      txCurrency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}tx_currency'])!,
+      fxRateToBase: $TransactionsTable.$converterfxRateToBase.fromSql(
+          attachedDatabase.typeMapping.read(
+              DriftSqlType.string, data['${effectivePrefix}fx_rate_to_base'])!),
+      externalRef: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}external_ref']),
+      createdAt: $TransactionsTable.$convertercreatedAt.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
+    );
+  }
+
+  @override
+  $TransactionsTable createAlias(String alias) {
+    return $TransactionsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $converteroccurredAt =
+      const EpochMillisConverter();
+  static TypeConverter<Decimal, String> $converterfxRateToBase =
+      const DecimalTextConverter();
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const EpochMillisConverter();
+}
+
+class TransactionRow extends DataClass implements Insertable<TransactionRow> {
+  final String id;
+
+  /// One of:
+  /// 'deposit', 'withdrawal', 'account_transfer', 'category_reallocation',
+  /// 'asset_buy', 'asset_sell', 'dividend', 'balance_adjustment'.
+  final String txType;
+  final DateTime occurredAt;
+  final String description;
+  final String? note;
+
+  /// User base currency snapshot at transaction time (e.g., 'IDR').
+  final String baseCurrency;
+
+  /// Primary currency of this financial event.
+  final String txCurrency;
+
+  /// Historical FX rate (`1 txCurrency = fxRateToBase baseCurrency`) stored as
+  /// exact Decimal TEXT.
+  final Decimal fxRateToBase;
+  final String? externalRef;
+  final DateTime createdAt;
+  const TransactionRow(
+      {required this.id,
+      required this.txType,
+      required this.occurredAt,
+      required this.description,
+      this.note,
+      required this.baseCurrency,
+      required this.txCurrency,
+      required this.fxRateToBase,
+      this.externalRef,
+      required this.createdAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['tx_type'] = Variable<String>(txType);
+    {
+      map['occurred_at'] = Variable<int>(
+          $TransactionsTable.$converteroccurredAt.toSql(occurredAt));
+    }
+    map['description'] = Variable<String>(description);
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    map['base_currency'] = Variable<String>(baseCurrency);
+    map['tx_currency'] = Variable<String>(txCurrency);
+    {
+      map['fx_rate_to_base'] = Variable<String>(
+          $TransactionsTable.$converterfxRateToBase.toSql(fxRateToBase));
+    }
+    if (!nullToAbsent || externalRef != null) {
+      map['external_ref'] = Variable<String>(externalRef);
+    }
+    {
+      map['created_at'] = Variable<int>(
+          $TransactionsTable.$convertercreatedAt.toSql(createdAt));
+    }
+    return map;
+  }
+
+  TransactionsCompanion toCompanion(bool nullToAbsent) {
+    return TransactionsCompanion(
+      id: Value(id),
+      txType: Value(txType),
+      occurredAt: Value(occurredAt),
+      description: Value(description),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      baseCurrency: Value(baseCurrency),
+      txCurrency: Value(txCurrency),
+      fxRateToBase: Value(fxRateToBase),
+      externalRef: externalRef == null && nullToAbsent
+          ? const Value.absent()
+          : Value(externalRef),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory TransactionRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TransactionRow(
+      id: serializer.fromJson<String>(json['id']),
+      txType: serializer.fromJson<String>(json['txType']),
+      occurredAt: serializer.fromJson<DateTime>(json['occurredAt']),
+      description: serializer.fromJson<String>(json['description']),
+      note: serializer.fromJson<String?>(json['note']),
+      baseCurrency: serializer.fromJson<String>(json['baseCurrency']),
+      txCurrency: serializer.fromJson<String>(json['txCurrency']),
+      fxRateToBase: serializer.fromJson<Decimal>(json['fxRateToBase']),
+      externalRef: serializer.fromJson<String?>(json['externalRef']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'txType': serializer.toJson<String>(txType),
+      'occurredAt': serializer.toJson<DateTime>(occurredAt),
+      'description': serializer.toJson<String>(description),
+      'note': serializer.toJson<String?>(note),
+      'baseCurrency': serializer.toJson<String>(baseCurrency),
+      'txCurrency': serializer.toJson<String>(txCurrency),
+      'fxRateToBase': serializer.toJson<Decimal>(fxRateToBase),
+      'externalRef': serializer.toJson<String?>(externalRef),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  TransactionRow copyWith(
+          {String? id,
+          String? txType,
+          DateTime? occurredAt,
+          String? description,
+          Value<String?> note = const Value.absent(),
+          String? baseCurrency,
+          String? txCurrency,
+          Decimal? fxRateToBase,
+          Value<String?> externalRef = const Value.absent(),
+          DateTime? createdAt}) =>
+      TransactionRow(
+        id: id ?? this.id,
+        txType: txType ?? this.txType,
+        occurredAt: occurredAt ?? this.occurredAt,
+        description: description ?? this.description,
+        note: note.present ? note.value : this.note,
+        baseCurrency: baseCurrency ?? this.baseCurrency,
+        txCurrency: txCurrency ?? this.txCurrency,
+        fxRateToBase: fxRateToBase ?? this.fxRateToBase,
+        externalRef: externalRef.present ? externalRef.value : this.externalRef,
+        createdAt: createdAt ?? this.createdAt,
+      );
+  TransactionRow copyWithCompanion(TransactionsCompanion data) {
+    return TransactionRow(
+      id: data.id.present ? data.id.value : this.id,
+      txType: data.txType.present ? data.txType.value : this.txType,
+      occurredAt:
+          data.occurredAt.present ? data.occurredAt.value : this.occurredAt,
+      description:
+          data.description.present ? data.description.value : this.description,
+      note: data.note.present ? data.note.value : this.note,
+      baseCurrency: data.baseCurrency.present
+          ? data.baseCurrency.value
+          : this.baseCurrency,
+      txCurrency:
+          data.txCurrency.present ? data.txCurrency.value : this.txCurrency,
+      fxRateToBase: data.fxRateToBase.present
+          ? data.fxRateToBase.value
+          : this.fxRateToBase,
+      externalRef:
+          data.externalRef.present ? data.externalRef.value : this.externalRef,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionRow(')
+          ..write('id: $id, ')
+          ..write('txType: $txType, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('description: $description, ')
+          ..write('note: $note, ')
+          ..write('baseCurrency: $baseCurrency, ')
+          ..write('txCurrency: $txCurrency, ')
+          ..write('fxRateToBase: $fxRateToBase, ')
+          ..write('externalRef: $externalRef, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, txType, occurredAt, description, note,
+      baseCurrency, txCurrency, fxRateToBase, externalRef, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TransactionRow &&
+          other.id == this.id &&
+          other.txType == this.txType &&
+          other.occurredAt == this.occurredAt &&
+          other.description == this.description &&
+          other.note == this.note &&
+          other.baseCurrency == this.baseCurrency &&
+          other.txCurrency == this.txCurrency &&
+          other.fxRateToBase == this.fxRateToBase &&
+          other.externalRef == this.externalRef &&
+          other.createdAt == this.createdAt);
+}
+
+class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
+  final Value<String> id;
+  final Value<String> txType;
+  final Value<DateTime> occurredAt;
+  final Value<String> description;
+  final Value<String?> note;
+  final Value<String> baseCurrency;
+  final Value<String> txCurrency;
+  final Value<Decimal> fxRateToBase;
+  final Value<String?> externalRef;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const TransactionsCompanion({
+    this.id = const Value.absent(),
+    this.txType = const Value.absent(),
+    this.occurredAt = const Value.absent(),
+    this.description = const Value.absent(),
+    this.note = const Value.absent(),
+    this.baseCurrency = const Value.absent(),
+    this.txCurrency = const Value.absent(),
+    this.fxRateToBase = const Value.absent(),
+    this.externalRef = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TransactionsCompanion.insert({
+    required String id,
+    required String txType,
+    required DateTime occurredAt,
+    this.description = const Value.absent(),
+    this.note = const Value.absent(),
+    required String baseCurrency,
+    required String txCurrency,
+    required Decimal fxRateToBase,
+    this.externalRef = const Value.absent(),
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        txType = Value(txType),
+        occurredAt = Value(occurredAt),
+        baseCurrency = Value(baseCurrency),
+        txCurrency = Value(txCurrency),
+        fxRateToBase = Value(fxRateToBase),
+        createdAt = Value(createdAt);
+  static Insertable<TransactionRow> custom({
+    Expression<String>? id,
+    Expression<String>? txType,
+    Expression<int>? occurredAt,
+    Expression<String>? description,
+    Expression<String>? note,
+    Expression<String>? baseCurrency,
+    Expression<String>? txCurrency,
+    Expression<String>? fxRateToBase,
+    Expression<String>? externalRef,
+    Expression<int>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (txType != null) 'tx_type': txType,
+      if (occurredAt != null) 'occurred_at': occurredAt,
+      if (description != null) 'description': description,
+      if (note != null) 'note': note,
+      if (baseCurrency != null) 'base_currency': baseCurrency,
+      if (txCurrency != null) 'tx_currency': txCurrency,
+      if (fxRateToBase != null) 'fx_rate_to_base': fxRateToBase,
+      if (externalRef != null) 'external_ref': externalRef,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TransactionsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? txType,
+      Value<DateTime>? occurredAt,
+      Value<String>? description,
+      Value<String?>? note,
+      Value<String>? baseCurrency,
+      Value<String>? txCurrency,
+      Value<Decimal>? fxRateToBase,
+      Value<String?>? externalRef,
+      Value<DateTime>? createdAt,
+      Value<int>? rowid}) {
+    return TransactionsCompanion(
+      id: id ?? this.id,
+      txType: txType ?? this.txType,
+      occurredAt: occurredAt ?? this.occurredAt,
+      description: description ?? this.description,
+      note: note ?? this.note,
+      baseCurrency: baseCurrency ?? this.baseCurrency,
+      txCurrency: txCurrency ?? this.txCurrency,
+      fxRateToBase: fxRateToBase ?? this.fxRateToBase,
+      externalRef: externalRef ?? this.externalRef,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (txType.present) {
+      map['tx_type'] = Variable<String>(txType.value);
+    }
+    if (occurredAt.present) {
+      map['occurred_at'] = Variable<int>(
+          $TransactionsTable.$converteroccurredAt.toSql(occurredAt.value));
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (baseCurrency.present) {
+      map['base_currency'] = Variable<String>(baseCurrency.value);
+    }
+    if (txCurrency.present) {
+      map['tx_currency'] = Variable<String>(txCurrency.value);
+    }
+    if (fxRateToBase.present) {
+      map['fx_rate_to_base'] = Variable<String>(
+          $TransactionsTable.$converterfxRateToBase.toSql(fxRateToBase.value));
+    }
+    if (externalRef.present) {
+      map['external_ref'] = Variable<String>(externalRef.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(
+          $TransactionsTable.$convertercreatedAt.toSql(createdAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionsCompanion(')
+          ..write('id: $id, ')
+          ..write('txType: $txType, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('description: $description, ')
+          ..write('note: $note, ')
+          ..write('baseCurrency: $baseCurrency, ')
+          ..write('txCurrency: $txCurrency, ')
+          ..write('fxRateToBase: $fxRateToBase, ')
+          ..write('externalRef: $externalRef, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LedgerEntriesTable extends LedgerEntries
+    with TableInfo<$LedgerEntriesTable, LedgerEntryRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LedgerEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _transactionIdMeta =
+      const VerificationMeta('transactionId');
+  @override
+  late final GeneratedColumn<String> transactionId = GeneratedColumn<String>(
+      'transaction_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _accountIdMeta =
+      const VerificationMeta('accountId');
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+      'account_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _categoryIdMeta =
+      const VerificationMeta('categoryId');
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+      'category_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _entryRoleMeta =
+      const VerificationMeta('entryRole');
+  @override
+  late final GeneratedColumn<String> entryRole = GeneratedColumn<String>(
+      'entry_role', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _amountMinorMeta =
+      const VerificationMeta('amountMinor');
+  @override
+  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
+      'amount_minor', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _currencyMeta =
+      const VerificationMeta('currency');
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+      'currency', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 3, maxTextLength: 6),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal, String> fxRateToBase =
+      GeneratedColumn<String>('fx_rate_to_base', aliasedName, false,
+              type: DriftSqlType.string, requiredDuringInsert: true)
+          .withConverter<Decimal>($LedgerEntriesTable.$converterfxRateToBase);
+  static const VerificationMeta _memoMeta = const VerificationMeta('memo');
+  @override
+  late final GeneratedColumn<String> memo = GeneratedColumn<String>(
+      'memo', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>('created_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($LedgerEntriesTable.$convertercreatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        transactionId,
+        accountId,
+        categoryId,
+        entryRole,
+        amountMinor,
+        currency,
+        fxRateToBase,
+        memo,
+        createdAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'ledger_entries';
+  @override
+  VerificationContext validateIntegrity(Insertable<LedgerEntryRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+          _transactionIdMeta,
+          transactionId.isAcceptableOrUnknown(
+              data['transaction_id']!, _transactionIdMeta));
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(_accountIdMeta,
+          accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta));
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+          _categoryIdMeta,
+          categoryId.isAcceptableOrUnknown(
+              data['category_id']!, _categoryIdMeta));
+    } else if (isInserting) {
+      context.missing(_categoryIdMeta);
+    }
+    if (data.containsKey('entry_role')) {
+      context.handle(_entryRoleMeta,
+          entryRole.isAcceptableOrUnknown(data['entry_role']!, _entryRoleMeta));
+    } else if (isInserting) {
+      context.missing(_entryRoleMeta);
+    }
+    if (data.containsKey('amount_minor')) {
+      context.handle(
+          _amountMinorMeta,
+          amountMinor.isAcceptableOrUnknown(
+              data['amount_minor']!, _amountMinorMeta));
+    } else if (isInserting) {
+      context.missing(_amountMinorMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(_currencyMeta,
+          currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta));
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('memo')) {
+      context.handle(
+          _memoMeta, memo.isAcceptableOrUnknown(data['memo']!, _memoMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LedgerEntryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LedgerEntryRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      transactionId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}transaction_id'])!,
+      accountId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}account_id'])!,
+      categoryId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category_id'])!,
+      entryRole: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}entry_role'])!,
+      amountMinor: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}amount_minor'])!,
+      currency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}currency'])!,
+      fxRateToBase: $LedgerEntriesTable.$converterfxRateToBase.fromSql(
+          attachedDatabase.typeMapping.read(
+              DriftSqlType.string, data['${effectivePrefix}fx_rate_to_base'])!),
+      memo: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}memo']),
+      createdAt: $LedgerEntriesTable.$convertercreatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
+    );
+  }
+
+  @override
+  $LedgerEntriesTable createAlias(String alias) {
+    return $LedgerEntriesTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Decimal, String> $converterfxRateToBase =
+      const DecimalTextConverter();
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const EpochMillisConverter();
+}
+
+class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
+  final String id;
+  final String transactionId;
+  final String accountId;
+  final String categoryId;
+
+  /// Semantic leg role for strict double-entry validation and reporting.
+  final String entryRole;
+
+  /// Signed cash delta in minor units of [currency] (non-zero).
+  final int amountMinor;
+
+  /// Must match the referenced account's native currency (enforced by trigger).
+  final String currency;
+
+  /// Historical FX rate (`1 currency = fxRateToBase baseCurrency`) at event time.
+  final Decimal fxRateToBase;
+  final String? memo;
+  final DateTime createdAt;
+  const LedgerEntryRow(
+      {required this.id,
+      required this.transactionId,
+      required this.accountId,
+      required this.categoryId,
+      required this.entryRole,
+      required this.amountMinor,
+      required this.currency,
+      required this.fxRateToBase,
+      this.memo,
+      required this.createdAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['transaction_id'] = Variable<String>(transactionId);
+    map['account_id'] = Variable<String>(accountId);
+    map['category_id'] = Variable<String>(categoryId);
+    map['entry_role'] = Variable<String>(entryRole);
+    map['amount_minor'] = Variable<int>(amountMinor);
+    map['currency'] = Variable<String>(currency);
+    {
+      map['fx_rate_to_base'] = Variable<String>(
+          $LedgerEntriesTable.$converterfxRateToBase.toSql(fxRateToBase));
+    }
+    if (!nullToAbsent || memo != null) {
+      map['memo'] = Variable<String>(memo);
+    }
+    {
+      map['created_at'] = Variable<int>(
+          $LedgerEntriesTable.$convertercreatedAt.toSql(createdAt));
+    }
+    return map;
+  }
+
+  LedgerEntriesCompanion toCompanion(bool nullToAbsent) {
+    return LedgerEntriesCompanion(
+      id: Value(id),
+      transactionId: Value(transactionId),
+      accountId: Value(accountId),
+      categoryId: Value(categoryId),
+      entryRole: Value(entryRole),
+      amountMinor: Value(amountMinor),
+      currency: Value(currency),
+      fxRateToBase: Value(fxRateToBase),
+      memo: memo == null && nullToAbsent ? const Value.absent() : Value(memo),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory LedgerEntryRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LedgerEntryRow(
+      id: serializer.fromJson<String>(json['id']),
+      transactionId: serializer.fromJson<String>(json['transactionId']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      categoryId: serializer.fromJson<String>(json['categoryId']),
+      entryRole: serializer.fromJson<String>(json['entryRole']),
+      amountMinor: serializer.fromJson<int>(json['amountMinor']),
+      currency: serializer.fromJson<String>(json['currency']),
+      fxRateToBase: serializer.fromJson<Decimal>(json['fxRateToBase']),
+      memo: serializer.fromJson<String?>(json['memo']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'transactionId': serializer.toJson<String>(transactionId),
+      'accountId': serializer.toJson<String>(accountId),
+      'categoryId': serializer.toJson<String>(categoryId),
+      'entryRole': serializer.toJson<String>(entryRole),
+      'amountMinor': serializer.toJson<int>(amountMinor),
+      'currency': serializer.toJson<String>(currency),
+      'fxRateToBase': serializer.toJson<Decimal>(fxRateToBase),
+      'memo': serializer.toJson<String?>(memo),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  LedgerEntryRow copyWith(
+          {String? id,
+          String? transactionId,
+          String? accountId,
+          String? categoryId,
+          String? entryRole,
+          int? amountMinor,
+          String? currency,
+          Decimal? fxRateToBase,
+          Value<String?> memo = const Value.absent(),
+          DateTime? createdAt}) =>
+      LedgerEntryRow(
+        id: id ?? this.id,
+        transactionId: transactionId ?? this.transactionId,
+        accountId: accountId ?? this.accountId,
+        categoryId: categoryId ?? this.categoryId,
+        entryRole: entryRole ?? this.entryRole,
+        amountMinor: amountMinor ?? this.amountMinor,
+        currency: currency ?? this.currency,
+        fxRateToBase: fxRateToBase ?? this.fxRateToBase,
+        memo: memo.present ? memo.value : this.memo,
+        createdAt: createdAt ?? this.createdAt,
+      );
+  LedgerEntryRow copyWithCompanion(LedgerEntriesCompanion data) {
+    return LedgerEntryRow(
+      id: data.id.present ? data.id.value : this.id,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      categoryId:
+          data.categoryId.present ? data.categoryId.value : this.categoryId,
+      entryRole: data.entryRole.present ? data.entryRole.value : this.entryRole,
+      amountMinor:
+          data.amountMinor.present ? data.amountMinor.value : this.amountMinor,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      fxRateToBase: data.fxRateToBase.present
+          ? data.fxRateToBase.value
+          : this.fxRateToBase,
+      memo: data.memo.present ? data.memo.value : this.memo,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LedgerEntryRow(')
+          ..write('id: $id, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('accountId: $accountId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('entryRole: $entryRole, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('currency: $currency, ')
+          ..write('fxRateToBase: $fxRateToBase, ')
+          ..write('memo: $memo, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, transactionId, accountId, categoryId,
+      entryRole, amountMinor, currency, fxRateToBase, memo, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LedgerEntryRow &&
+          other.id == this.id &&
+          other.transactionId == this.transactionId &&
+          other.accountId == this.accountId &&
+          other.categoryId == this.categoryId &&
+          other.entryRole == this.entryRole &&
+          other.amountMinor == this.amountMinor &&
+          other.currency == this.currency &&
+          other.fxRateToBase == this.fxRateToBase &&
+          other.memo == this.memo &&
+          other.createdAt == this.createdAt);
+}
+
+class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
+  final Value<String> id;
+  final Value<String> transactionId;
+  final Value<String> accountId;
+  final Value<String> categoryId;
+  final Value<String> entryRole;
+  final Value<int> amountMinor;
+  final Value<String> currency;
+  final Value<Decimal> fxRateToBase;
+  final Value<String?> memo;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const LedgerEntriesCompanion({
+    this.id = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.entryRole = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.fxRateToBase = const Value.absent(),
+    this.memo = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LedgerEntriesCompanion.insert({
+    required String id,
+    required String transactionId,
+    required String accountId,
+    required String categoryId,
+    required String entryRole,
+    required int amountMinor,
+    required String currency,
+    required Decimal fxRateToBase,
+    this.memo = const Value.absent(),
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        transactionId = Value(transactionId),
+        accountId = Value(accountId),
+        categoryId = Value(categoryId),
+        entryRole = Value(entryRole),
+        amountMinor = Value(amountMinor),
+        currency = Value(currency),
+        fxRateToBase = Value(fxRateToBase),
+        createdAt = Value(createdAt);
+  static Insertable<LedgerEntryRow> custom({
+    Expression<String>? id,
+    Expression<String>? transactionId,
+    Expression<String>? accountId,
+    Expression<String>? categoryId,
+    Expression<String>? entryRole,
+    Expression<int>? amountMinor,
+    Expression<String>? currency,
+    Expression<String>? fxRateToBase,
+    Expression<String>? memo,
+    Expression<int>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (accountId != null) 'account_id': accountId,
+      if (categoryId != null) 'category_id': categoryId,
+      if (entryRole != null) 'entry_role': entryRole,
+      if (amountMinor != null) 'amount_minor': amountMinor,
+      if (currency != null) 'currency': currency,
+      if (fxRateToBase != null) 'fx_rate_to_base': fxRateToBase,
+      if (memo != null) 'memo': memo,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LedgerEntriesCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? transactionId,
+      Value<String>? accountId,
+      Value<String>? categoryId,
+      Value<String>? entryRole,
+      Value<int>? amountMinor,
+      Value<String>? currency,
+      Value<Decimal>? fxRateToBase,
+      Value<String?>? memo,
+      Value<DateTime>? createdAt,
+      Value<int>? rowid}) {
+    return LedgerEntriesCompanion(
+      id: id ?? this.id,
+      transactionId: transactionId ?? this.transactionId,
+      accountId: accountId ?? this.accountId,
+      categoryId: categoryId ?? this.categoryId,
+      entryRole: entryRole ?? this.entryRole,
+      amountMinor: amountMinor ?? this.amountMinor,
+      currency: currency ?? this.currency,
+      fxRateToBase: fxRateToBase ?? this.fxRateToBase,
+      memo: memo ?? this.memo,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<String>(transactionId.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (entryRole.present) {
+      map['entry_role'] = Variable<String>(entryRole.value);
+    }
+    if (amountMinor.present) {
+      map['amount_minor'] = Variable<int>(amountMinor.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (fxRateToBase.present) {
+      map['fx_rate_to_base'] = Variable<String>(
+          $LedgerEntriesTable.$converterfxRateToBase.toSql(fxRateToBase.value));
+    }
+    if (memo.present) {
+      map['memo'] = Variable<String>(memo.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(
+          $LedgerEntriesTable.$convertercreatedAt.toSql(createdAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LedgerEntriesCompanion(')
+          ..write('id: $id, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('accountId: $accountId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('entryRole: $entryRole, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('currency: $currency, ')
+          ..write('fxRateToBase: $fxRateToBase, ')
+          ..write('memo: $memo, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AssetLotsOrPositionsTable extends AssetLotsOrPositions
+    with TableInfo<$AssetLotsOrPositionsTable, AssetPositionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AssetLotsOrPositionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _accountIdMeta =
+      const VerificationMeta('accountId');
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+      'account_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _categoryIdMeta =
+      const VerificationMeta('categoryId');
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+      'category_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _assetIdMeta =
+      const VerificationMeta('assetId');
+  @override
+  late final GeneratedColumn<String> assetId = GeneratedColumn<String>(
+      'asset_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal, String> unitsHeld =
+      GeneratedColumn<String>('units_held', aliasedName, false,
+              type: DriftSqlType.string,
+              requiredDuringInsert: false,
+              defaultValue: Constant(Decimal.zero.toString()))
+          .withConverter<Decimal>(
+              $AssetLotsOrPositionsTable.$converterunitsHeld);
+  static const VerificationMeta _totalCostBasisMinorMeta =
+      const VerificationMeta('totalCostBasisMinor');
+  @override
+  late final GeneratedColumn<int> totalCostBasisMinor = GeneratedColumn<int>(
+      'total_cost_basis_minor', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _realizedPlMinorMeta =
+      const VerificationMeta('realizedPlMinor');
+  @override
+  late final GeneratedColumn<int> realizedPlMinor = GeneratedColumn<int>(
+      'realized_pl_minor', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _totalDividendsMinorMeta =
+      const VerificationMeta('totalDividendsMinor');
+  @override
+  late final GeneratedColumn<int> totalDividendsMinor = GeneratedColumn<int>(
+      'total_dividends_minor', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _currencyMeta =
+      const VerificationMeta('currency');
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+      'currency', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 3, maxTextLength: 6),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>('updated_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $AssetLotsOrPositionsTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        accountId,
+        categoryId,
+        assetId,
+        unitsHeld,
+        totalCostBasisMinor,
+        realizedPlMinor,
+        totalDividendsMinor,
+        currency,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'asset_lots_or_positions';
+  @override
+  VerificationContext validateIntegrity(Insertable<AssetPositionRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(_accountIdMeta,
+          accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta));
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+          _categoryIdMeta,
+          categoryId.isAcceptableOrUnknown(
+              data['category_id']!, _categoryIdMeta));
+    } else if (isInserting) {
+      context.missing(_categoryIdMeta);
+    }
+    if (data.containsKey('asset_id')) {
+      context.handle(_assetIdMeta,
+          assetId.isAcceptableOrUnknown(data['asset_id']!, _assetIdMeta));
+    } else if (isInserting) {
+      context.missing(_assetIdMeta);
+    }
+    if (data.containsKey('total_cost_basis_minor')) {
+      context.handle(
+          _totalCostBasisMinorMeta,
+          totalCostBasisMinor.isAcceptableOrUnknown(
+              data['total_cost_basis_minor']!, _totalCostBasisMinorMeta));
+    }
+    if (data.containsKey('realized_pl_minor')) {
+      context.handle(
+          _realizedPlMinorMeta,
+          realizedPlMinor.isAcceptableOrUnknown(
+              data['realized_pl_minor']!, _realizedPlMinorMeta));
+    }
+    if (data.containsKey('total_dividends_minor')) {
+      context.handle(
+          _totalDividendsMinorMeta,
+          totalDividendsMinor.isAcceptableOrUnknown(
+              data['total_dividends_minor']!, _totalDividendsMinorMeta));
+    }
+    if (data.containsKey('currency')) {
+      context.handle(_currencyMeta,
+          currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta));
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AssetPositionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AssetPositionRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      accountId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}account_id'])!,
+      categoryId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category_id'])!,
+      assetId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}asset_id'])!,
+      unitsHeld: $AssetLotsOrPositionsTable.$converterunitsHeld.fromSql(
+          attachedDatabase.typeMapping.read(
+              DriftSqlType.string, data['${effectivePrefix}units_held'])!),
+      totalCostBasisMinor: attachedDatabase.typeMapping.read(
+          DriftSqlType.int, data['${effectivePrefix}total_cost_basis_minor'])!,
+      realizedPlMinor: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}realized_pl_minor'])!,
+      totalDividendsMinor: attachedDatabase.typeMapping.read(
+          DriftSqlType.int, data['${effectivePrefix}total_dividends_minor'])!,
+      currency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}currency'])!,
+      updatedAt: $AssetLotsOrPositionsTable.$converterupdatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!),
+    );
+  }
+
+  @override
+  $AssetLotsOrPositionsTable createAlias(String alias) {
+    return $AssetLotsOrPositionsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Decimal, String> $converterunitsHeld =
+      const DecimalTextConverter();
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const EpochMillisConverter();
+}
+
+class AssetPositionRow extends DataClass
+    implements Insertable<AssetPositionRow> {
+  final String id;
+  final String accountId;
+  final String categoryId;
+  final String assetId;
+
+  /// Fractional quantity currently held, stored as exact Decimal TEXT.
+  final Decimal unitsHeld;
+
+  /// Total remaining cost basis (including buy fees) in [currency] minor units.
+  final int totalCostBasisMinor;
+
+  /// Cumulative realized P/L locked in from historical sells in [currency] minor units.
+  final int realizedPlMinor;
+
+  /// Cumulative dividend/yield cash received for this position in [currency] minor units.
+  final int totalDividendsMinor;
+
+  /// Must match the account's native currency (enforced by SQLite trigger).
+  final String currency;
+  final DateTime updatedAt;
+  const AssetPositionRow(
+      {required this.id,
+      required this.accountId,
+      required this.categoryId,
+      required this.assetId,
+      required this.unitsHeld,
+      required this.totalCostBasisMinor,
+      required this.realizedPlMinor,
+      required this.totalDividendsMinor,
+      required this.currency,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['account_id'] = Variable<String>(accountId);
+    map['category_id'] = Variable<String>(categoryId);
+    map['asset_id'] = Variable<String>(assetId);
+    {
+      map['units_held'] = Variable<String>(
+          $AssetLotsOrPositionsTable.$converterunitsHeld.toSql(unitsHeld));
+    }
+    map['total_cost_basis_minor'] = Variable<int>(totalCostBasisMinor);
+    map['realized_pl_minor'] = Variable<int>(realizedPlMinor);
+    map['total_dividends_minor'] = Variable<int>(totalDividendsMinor);
+    map['currency'] = Variable<String>(currency);
+    {
+      map['updated_at'] = Variable<int>(
+          $AssetLotsOrPositionsTable.$converterupdatedAt.toSql(updatedAt));
+    }
+    return map;
+  }
+
+  AssetLotsOrPositionsCompanion toCompanion(bool nullToAbsent) {
+    return AssetLotsOrPositionsCompanion(
+      id: Value(id),
+      accountId: Value(accountId),
+      categoryId: Value(categoryId),
+      assetId: Value(assetId),
+      unitsHeld: Value(unitsHeld),
+      totalCostBasisMinor: Value(totalCostBasisMinor),
+      realizedPlMinor: Value(realizedPlMinor),
+      totalDividendsMinor: Value(totalDividendsMinor),
+      currency: Value(currency),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory AssetPositionRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AssetPositionRow(
+      id: serializer.fromJson<String>(json['id']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      categoryId: serializer.fromJson<String>(json['categoryId']),
+      assetId: serializer.fromJson<String>(json['assetId']),
+      unitsHeld: serializer.fromJson<Decimal>(json['unitsHeld']),
+      totalCostBasisMinor:
+          serializer.fromJson<int>(json['totalCostBasisMinor']),
+      realizedPlMinor: serializer.fromJson<int>(json['realizedPlMinor']),
+      totalDividendsMinor:
+          serializer.fromJson<int>(json['totalDividendsMinor']),
+      currency: serializer.fromJson<String>(json['currency']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'accountId': serializer.toJson<String>(accountId),
+      'categoryId': serializer.toJson<String>(categoryId),
+      'assetId': serializer.toJson<String>(assetId),
+      'unitsHeld': serializer.toJson<Decimal>(unitsHeld),
+      'totalCostBasisMinor': serializer.toJson<int>(totalCostBasisMinor),
+      'realizedPlMinor': serializer.toJson<int>(realizedPlMinor),
+      'totalDividendsMinor': serializer.toJson<int>(totalDividendsMinor),
+      'currency': serializer.toJson<String>(currency),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  AssetPositionRow copyWith(
+          {String? id,
+          String? accountId,
+          String? categoryId,
+          String? assetId,
+          Decimal? unitsHeld,
+          int? totalCostBasisMinor,
+          int? realizedPlMinor,
+          int? totalDividendsMinor,
+          String? currency,
+          DateTime? updatedAt}) =>
+      AssetPositionRow(
+        id: id ?? this.id,
+        accountId: accountId ?? this.accountId,
+        categoryId: categoryId ?? this.categoryId,
+        assetId: assetId ?? this.assetId,
+        unitsHeld: unitsHeld ?? this.unitsHeld,
+        totalCostBasisMinor: totalCostBasisMinor ?? this.totalCostBasisMinor,
+        realizedPlMinor: realizedPlMinor ?? this.realizedPlMinor,
+        totalDividendsMinor: totalDividendsMinor ?? this.totalDividendsMinor,
+        currency: currency ?? this.currency,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  AssetPositionRow copyWithCompanion(AssetLotsOrPositionsCompanion data) {
+    return AssetPositionRow(
+      id: data.id.present ? data.id.value : this.id,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      categoryId:
+          data.categoryId.present ? data.categoryId.value : this.categoryId,
+      assetId: data.assetId.present ? data.assetId.value : this.assetId,
+      unitsHeld: data.unitsHeld.present ? data.unitsHeld.value : this.unitsHeld,
+      totalCostBasisMinor: data.totalCostBasisMinor.present
+          ? data.totalCostBasisMinor.value
+          : this.totalCostBasisMinor,
+      realizedPlMinor: data.realizedPlMinor.present
+          ? data.realizedPlMinor.value
+          : this.realizedPlMinor,
+      totalDividendsMinor: data.totalDividendsMinor.present
+          ? data.totalDividendsMinor.value
+          : this.totalDividendsMinor,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssetPositionRow(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('assetId: $assetId, ')
+          ..write('unitsHeld: $unitsHeld, ')
+          ..write('totalCostBasisMinor: $totalCostBasisMinor, ')
+          ..write('realizedPlMinor: $realizedPlMinor, ')
+          ..write('totalDividendsMinor: $totalDividendsMinor, ')
+          ..write('currency: $currency, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      accountId,
+      categoryId,
+      assetId,
+      unitsHeld,
+      totalCostBasisMinor,
+      realizedPlMinor,
+      totalDividendsMinor,
+      currency,
+      updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AssetPositionRow &&
+          other.id == this.id &&
+          other.accountId == this.accountId &&
+          other.categoryId == this.categoryId &&
+          other.assetId == this.assetId &&
+          other.unitsHeld == this.unitsHeld &&
+          other.totalCostBasisMinor == this.totalCostBasisMinor &&
+          other.realizedPlMinor == this.realizedPlMinor &&
+          other.totalDividendsMinor == this.totalDividendsMinor &&
+          other.currency == this.currency &&
+          other.updatedAt == this.updatedAt);
+}
+
+class AssetLotsOrPositionsCompanion extends UpdateCompanion<AssetPositionRow> {
+  final Value<String> id;
+  final Value<String> accountId;
+  final Value<String> categoryId;
+  final Value<String> assetId;
+  final Value<Decimal> unitsHeld;
+  final Value<int> totalCostBasisMinor;
+  final Value<int> realizedPlMinor;
+  final Value<int> totalDividendsMinor;
+  final Value<String> currency;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const AssetLotsOrPositionsCompanion({
+    this.id = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.assetId = const Value.absent(),
+    this.unitsHeld = const Value.absent(),
+    this.totalCostBasisMinor = const Value.absent(),
+    this.realizedPlMinor = const Value.absent(),
+    this.totalDividendsMinor = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AssetLotsOrPositionsCompanion.insert({
+    required String id,
+    required String accountId,
+    required String categoryId,
+    required String assetId,
+    this.unitsHeld = const Value.absent(),
+    this.totalCostBasisMinor = const Value.absent(),
+    this.realizedPlMinor = const Value.absent(),
+    this.totalDividendsMinor = const Value.absent(),
+    required String currency,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        accountId = Value(accountId),
+        categoryId = Value(categoryId),
+        assetId = Value(assetId),
+        currency = Value(currency),
+        updatedAt = Value(updatedAt);
+  static Insertable<AssetPositionRow> custom({
+    Expression<String>? id,
+    Expression<String>? accountId,
+    Expression<String>? categoryId,
+    Expression<String>? assetId,
+    Expression<String>? unitsHeld,
+    Expression<int>? totalCostBasisMinor,
+    Expression<int>? realizedPlMinor,
+    Expression<int>? totalDividendsMinor,
+    Expression<String>? currency,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (accountId != null) 'account_id': accountId,
+      if (categoryId != null) 'category_id': categoryId,
+      if (assetId != null) 'asset_id': assetId,
+      if (unitsHeld != null) 'units_held': unitsHeld,
+      if (totalCostBasisMinor != null)
+        'total_cost_basis_minor': totalCostBasisMinor,
+      if (realizedPlMinor != null) 'realized_pl_minor': realizedPlMinor,
+      if (totalDividendsMinor != null)
+        'total_dividends_minor': totalDividendsMinor,
+      if (currency != null) 'currency': currency,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AssetLotsOrPositionsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? accountId,
+      Value<String>? categoryId,
+      Value<String>? assetId,
+      Value<Decimal>? unitsHeld,
+      Value<int>? totalCostBasisMinor,
+      Value<int>? realizedPlMinor,
+      Value<int>? totalDividendsMinor,
+      Value<String>? currency,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return AssetLotsOrPositionsCompanion(
+      id: id ?? this.id,
+      accountId: accountId ?? this.accountId,
+      categoryId: categoryId ?? this.categoryId,
+      assetId: assetId ?? this.assetId,
+      unitsHeld: unitsHeld ?? this.unitsHeld,
+      totalCostBasisMinor: totalCostBasisMinor ?? this.totalCostBasisMinor,
+      realizedPlMinor: realizedPlMinor ?? this.realizedPlMinor,
+      totalDividendsMinor: totalDividendsMinor ?? this.totalDividendsMinor,
+      currency: currency ?? this.currency,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (assetId.present) {
+      map['asset_id'] = Variable<String>(assetId.value);
+    }
+    if (unitsHeld.present) {
+      map['units_held'] = Variable<String>($AssetLotsOrPositionsTable
+          .$converterunitsHeld
+          .toSql(unitsHeld.value));
+    }
+    if (totalCostBasisMinor.present) {
+      map['total_cost_basis_minor'] = Variable<int>(totalCostBasisMinor.value);
+    }
+    if (realizedPlMinor.present) {
+      map['realized_pl_minor'] = Variable<int>(realizedPlMinor.value);
+    }
+    if (totalDividendsMinor.present) {
+      map['total_dividends_minor'] = Variable<int>(totalDividendsMinor.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>($AssetLotsOrPositionsTable
+          .$converterupdatedAt
+          .toSql(updatedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssetLotsOrPositionsCompanion(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('assetId: $assetId, ')
+          ..write('unitsHeld: $unitsHeld, ')
+          ..write('totalCostBasisMinor: $totalCostBasisMinor, ')
+          ..write('realizedPlMinor: $realizedPlMinor, ')
+          ..write('totalDividendsMinor: $totalDividendsMinor, ')
+          ..write('currency: $currency, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AssetTradeRecordsTable extends AssetTradeRecords
+    with TableInfo<$AssetTradeRecordsTable, AssetTradeRecordRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AssetTradeRecordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _transactionIdMeta =
+      const VerificationMeta('transactionId');
+  @override
+  late final GeneratedColumn<String> transactionId = GeneratedColumn<String>(
+      'transaction_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _positionIdMeta =
+      const VerificationMeta('positionId');
+  @override
+  late final GeneratedColumn<String> positionId = GeneratedColumn<String>(
+      'position_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _accountIdMeta =
+      const VerificationMeta('accountId');
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+      'account_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _categoryIdMeta =
+      const VerificationMeta('categoryId');
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+      'category_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _assetIdMeta =
+      const VerificationMeta('assetId');
+  @override
+  late final GeneratedColumn<String> assetId = GeneratedColumn<String>(
+      'asset_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _tradeTypeMeta =
+      const VerificationMeta('tradeType');
+  @override
+  late final GeneratedColumn<String> tradeType = GeneratedColumn<String>(
+      'trade_type', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal, String> units =
+      GeneratedColumn<String>('units', aliasedName, false,
+              type: DriftSqlType.string, requiredDuringInsert: true)
+          .withConverter<Decimal>($AssetTradeRecordsTable.$converterunits);
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal, String> unitPrice =
+      GeneratedColumn<String>('unit_price', aliasedName, false,
+              type: DriftSqlType.string, requiredDuringInsert: true)
+          .withConverter<Decimal>($AssetTradeRecordsTable.$converterunitPrice);
+  static const VerificationMeta _grossAmountMinorMeta =
+      const VerificationMeta('grossAmountMinor');
+  @override
+  late final GeneratedColumn<int> grossAmountMinor = GeneratedColumn<int>(
+      'gross_amount_minor', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _feeMinorMeta =
+      const VerificationMeta('feeMinor');
+  @override
+  late final GeneratedColumn<int> feeMinor = GeneratedColumn<int>(
+      'fee_minor', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _netCashImpactMinorMeta =
+      const VerificationMeta('netCashImpactMinor');
+  @override
+  late final GeneratedColumn<int> netCashImpactMinor = GeneratedColumn<int>(
+      'net_cash_impact_minor', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _costBasisDeltaMinorMeta =
+      const VerificationMeta('costBasisDeltaMinor');
+  @override
+  late final GeneratedColumn<int> costBasisDeltaMinor = GeneratedColumn<int>(
+      'cost_basis_delta_minor', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _realizedPlMinorMeta =
+      const VerificationMeta('realizedPlMinor');
+  @override
+  late final GeneratedColumn<int> realizedPlMinor = GeneratedColumn<int>(
+      'realized_pl_minor', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> executedAt =
+      GeneratedColumn<int>('executed_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $AssetTradeRecordsTable.$converterexecutedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        transactionId,
+        positionId,
+        accountId,
+        categoryId,
+        assetId,
+        tradeType,
+        units,
+        unitPrice,
+        grossAmountMinor,
+        feeMinor,
+        netCashImpactMinor,
+        costBasisDeltaMinor,
+        realizedPlMinor,
+        executedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'asset_trade_records';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<AssetTradeRecordRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+          _transactionIdMeta,
+          transactionId.isAcceptableOrUnknown(
+              data['transaction_id']!, _transactionIdMeta));
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('position_id')) {
+      context.handle(
+          _positionIdMeta,
+          positionId.isAcceptableOrUnknown(
+              data['position_id']!, _positionIdMeta));
+    } else if (isInserting) {
+      context.missing(_positionIdMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(_accountIdMeta,
+          accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta));
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+          _categoryIdMeta,
+          categoryId.isAcceptableOrUnknown(
+              data['category_id']!, _categoryIdMeta));
+    } else if (isInserting) {
+      context.missing(_categoryIdMeta);
+    }
+    if (data.containsKey('asset_id')) {
+      context.handle(_assetIdMeta,
+          assetId.isAcceptableOrUnknown(data['asset_id']!, _assetIdMeta));
+    } else if (isInserting) {
+      context.missing(_assetIdMeta);
+    }
+    if (data.containsKey('trade_type')) {
+      context.handle(_tradeTypeMeta,
+          tradeType.isAcceptableOrUnknown(data['trade_type']!, _tradeTypeMeta));
+    } else if (isInserting) {
+      context.missing(_tradeTypeMeta);
+    }
+    if (data.containsKey('gross_amount_minor')) {
+      context.handle(
+          _grossAmountMinorMeta,
+          grossAmountMinor.isAcceptableOrUnknown(
+              data['gross_amount_minor']!, _grossAmountMinorMeta));
+    } else if (isInserting) {
+      context.missing(_grossAmountMinorMeta);
+    }
+    if (data.containsKey('fee_minor')) {
+      context.handle(_feeMinorMeta,
+          feeMinor.isAcceptableOrUnknown(data['fee_minor']!, _feeMinorMeta));
+    }
+    if (data.containsKey('net_cash_impact_minor')) {
+      context.handle(
+          _netCashImpactMinorMeta,
+          netCashImpactMinor.isAcceptableOrUnknown(
+              data['net_cash_impact_minor']!, _netCashImpactMinorMeta));
+    } else if (isInserting) {
+      context.missing(_netCashImpactMinorMeta);
+    }
+    if (data.containsKey('cost_basis_delta_minor')) {
+      context.handle(
+          _costBasisDeltaMinorMeta,
+          costBasisDeltaMinor.isAcceptableOrUnknown(
+              data['cost_basis_delta_minor']!, _costBasisDeltaMinorMeta));
+    } else if (isInserting) {
+      context.missing(_costBasisDeltaMinorMeta);
+    }
+    if (data.containsKey('realized_pl_minor')) {
+      context.handle(
+          _realizedPlMinorMeta,
+          realizedPlMinor.isAcceptableOrUnknown(
+              data['realized_pl_minor']!, _realizedPlMinorMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AssetTradeRecordRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AssetTradeRecordRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      transactionId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}transaction_id'])!,
+      positionId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}position_id'])!,
+      accountId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}account_id'])!,
+      categoryId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category_id'])!,
+      assetId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}asset_id'])!,
+      tradeType: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}trade_type'])!,
+      units: $AssetTradeRecordsTable.$converterunits.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}units'])!),
+      unitPrice: $AssetTradeRecordsTable.$converterunitPrice.fromSql(
+          attachedDatabase.typeMapping.read(
+              DriftSqlType.string, data['${effectivePrefix}unit_price'])!),
+      grossAmountMinor: attachedDatabase.typeMapping.read(
+          DriftSqlType.int, data['${effectivePrefix}gross_amount_minor'])!,
+      feeMinor: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}fee_minor'])!,
+      netCashImpactMinor: attachedDatabase.typeMapping.read(
+          DriftSqlType.int, data['${effectivePrefix}net_cash_impact_minor'])!,
+      costBasisDeltaMinor: attachedDatabase.typeMapping.read(
+          DriftSqlType.int, data['${effectivePrefix}cost_basis_delta_minor'])!,
+      realizedPlMinor: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}realized_pl_minor'])!,
+      executedAt: $AssetTradeRecordsTable.$converterexecutedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}executed_at'])!),
+    );
+  }
+
+  @override
+  $AssetTradeRecordsTable createAlias(String alias) {
+    return $AssetTradeRecordsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Decimal, String> $converterunits =
+      const DecimalTextConverter();
+  static TypeConverter<Decimal, String> $converterunitPrice =
+      const DecimalTextConverter();
+  static TypeConverter<DateTime, int> $converterexecutedAt =
+      const EpochMillisConverter();
+}
+
+class AssetTradeRecordRow extends DataClass
+    implements Insertable<AssetTradeRecordRow> {
+  final String id;
+  final String transactionId;
+  final String positionId;
+  final String accountId;
+  final String categoryId;
+  final String assetId;
+
+  /// One of: 'buy', 'sell', 'dividend'.
+  final String tradeType;
+
+  /// Trade quantity ('0' for dividend) as exact Decimal TEXT.
+  final Decimal units;
+
+  /// Unit execution price ('0' or per-unit yield for dividend) as exact Decimal TEXT.
+  final Decimal unitPrice;
+  final int grossAmountMinor;
+  final int feeMinor;
+
+  /// Signed cash impact on `(account_id, category_id)`:
+  /// buy = `-(gross + fee)`, sell = `gross - fee`, dividend = `gross - fee`.
+  final int netCashImpactMinor;
+
+  /// Signed change to `asset_lots_or_positions.total_cost_basis_minor`:
+  /// buy = `+(gross + fee)`, sell = `-released_cost_basis`, dividend = `0`.
+  final int costBasisDeltaMinor;
+
+  /// Realized P/L recognized by this trade (`0` for buy/dividend).
+  final int realizedPlMinor;
+  final DateTime executedAt;
+  const AssetTradeRecordRow(
+      {required this.id,
+      required this.transactionId,
+      required this.positionId,
+      required this.accountId,
+      required this.categoryId,
+      required this.assetId,
+      required this.tradeType,
+      required this.units,
+      required this.unitPrice,
+      required this.grossAmountMinor,
+      required this.feeMinor,
+      required this.netCashImpactMinor,
+      required this.costBasisDeltaMinor,
+      required this.realizedPlMinor,
+      required this.executedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['transaction_id'] = Variable<String>(transactionId);
+    map['position_id'] = Variable<String>(positionId);
+    map['account_id'] = Variable<String>(accountId);
+    map['category_id'] = Variable<String>(categoryId);
+    map['asset_id'] = Variable<String>(assetId);
+    map['trade_type'] = Variable<String>(tradeType);
+    {
+      map['units'] = Variable<String>(
+          $AssetTradeRecordsTable.$converterunits.toSql(units));
+    }
+    {
+      map['unit_price'] = Variable<String>(
+          $AssetTradeRecordsTable.$converterunitPrice.toSql(unitPrice));
+    }
+    map['gross_amount_minor'] = Variable<int>(grossAmountMinor);
+    map['fee_minor'] = Variable<int>(feeMinor);
+    map['net_cash_impact_minor'] = Variable<int>(netCashImpactMinor);
+    map['cost_basis_delta_minor'] = Variable<int>(costBasisDeltaMinor);
+    map['realized_pl_minor'] = Variable<int>(realizedPlMinor);
+    {
+      map['executed_at'] = Variable<int>(
+          $AssetTradeRecordsTable.$converterexecutedAt.toSql(executedAt));
+    }
+    return map;
+  }
+
+  AssetTradeRecordsCompanion toCompanion(bool nullToAbsent) {
+    return AssetTradeRecordsCompanion(
+      id: Value(id),
+      transactionId: Value(transactionId),
+      positionId: Value(positionId),
+      accountId: Value(accountId),
+      categoryId: Value(categoryId),
+      assetId: Value(assetId),
+      tradeType: Value(tradeType),
+      units: Value(units),
+      unitPrice: Value(unitPrice),
+      grossAmountMinor: Value(grossAmountMinor),
+      feeMinor: Value(feeMinor),
+      netCashImpactMinor: Value(netCashImpactMinor),
+      costBasisDeltaMinor: Value(costBasisDeltaMinor),
+      realizedPlMinor: Value(realizedPlMinor),
+      executedAt: Value(executedAt),
+    );
+  }
+
+  factory AssetTradeRecordRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AssetTradeRecordRow(
+      id: serializer.fromJson<String>(json['id']),
+      transactionId: serializer.fromJson<String>(json['transactionId']),
+      positionId: serializer.fromJson<String>(json['positionId']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      categoryId: serializer.fromJson<String>(json['categoryId']),
+      assetId: serializer.fromJson<String>(json['assetId']),
+      tradeType: serializer.fromJson<String>(json['tradeType']),
+      units: serializer.fromJson<Decimal>(json['units']),
+      unitPrice: serializer.fromJson<Decimal>(json['unitPrice']),
+      grossAmountMinor: serializer.fromJson<int>(json['grossAmountMinor']),
+      feeMinor: serializer.fromJson<int>(json['feeMinor']),
+      netCashImpactMinor: serializer.fromJson<int>(json['netCashImpactMinor']),
+      costBasisDeltaMinor:
+          serializer.fromJson<int>(json['costBasisDeltaMinor']),
+      realizedPlMinor: serializer.fromJson<int>(json['realizedPlMinor']),
+      executedAt: serializer.fromJson<DateTime>(json['executedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'transactionId': serializer.toJson<String>(transactionId),
+      'positionId': serializer.toJson<String>(positionId),
+      'accountId': serializer.toJson<String>(accountId),
+      'categoryId': serializer.toJson<String>(categoryId),
+      'assetId': serializer.toJson<String>(assetId),
+      'tradeType': serializer.toJson<String>(tradeType),
+      'units': serializer.toJson<Decimal>(units),
+      'unitPrice': serializer.toJson<Decimal>(unitPrice),
+      'grossAmountMinor': serializer.toJson<int>(grossAmountMinor),
+      'feeMinor': serializer.toJson<int>(feeMinor),
+      'netCashImpactMinor': serializer.toJson<int>(netCashImpactMinor),
+      'costBasisDeltaMinor': serializer.toJson<int>(costBasisDeltaMinor),
+      'realizedPlMinor': serializer.toJson<int>(realizedPlMinor),
+      'executedAt': serializer.toJson<DateTime>(executedAt),
+    };
+  }
+
+  AssetTradeRecordRow copyWith(
+          {String? id,
+          String? transactionId,
+          String? positionId,
+          String? accountId,
+          String? categoryId,
+          String? assetId,
+          String? tradeType,
+          Decimal? units,
+          Decimal? unitPrice,
+          int? grossAmountMinor,
+          int? feeMinor,
+          int? netCashImpactMinor,
+          int? costBasisDeltaMinor,
+          int? realizedPlMinor,
+          DateTime? executedAt}) =>
+      AssetTradeRecordRow(
+        id: id ?? this.id,
+        transactionId: transactionId ?? this.transactionId,
+        positionId: positionId ?? this.positionId,
+        accountId: accountId ?? this.accountId,
+        categoryId: categoryId ?? this.categoryId,
+        assetId: assetId ?? this.assetId,
+        tradeType: tradeType ?? this.tradeType,
+        units: units ?? this.units,
+        unitPrice: unitPrice ?? this.unitPrice,
+        grossAmountMinor: grossAmountMinor ?? this.grossAmountMinor,
+        feeMinor: feeMinor ?? this.feeMinor,
+        netCashImpactMinor: netCashImpactMinor ?? this.netCashImpactMinor,
+        costBasisDeltaMinor: costBasisDeltaMinor ?? this.costBasisDeltaMinor,
+        realizedPlMinor: realizedPlMinor ?? this.realizedPlMinor,
+        executedAt: executedAt ?? this.executedAt,
+      );
+  AssetTradeRecordRow copyWithCompanion(AssetTradeRecordsCompanion data) {
+    return AssetTradeRecordRow(
+      id: data.id.present ? data.id.value : this.id,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      positionId:
+          data.positionId.present ? data.positionId.value : this.positionId,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      categoryId:
+          data.categoryId.present ? data.categoryId.value : this.categoryId,
+      assetId: data.assetId.present ? data.assetId.value : this.assetId,
+      tradeType: data.tradeType.present ? data.tradeType.value : this.tradeType,
+      units: data.units.present ? data.units.value : this.units,
+      unitPrice: data.unitPrice.present ? data.unitPrice.value : this.unitPrice,
+      grossAmountMinor: data.grossAmountMinor.present
+          ? data.grossAmountMinor.value
+          : this.grossAmountMinor,
+      feeMinor: data.feeMinor.present ? data.feeMinor.value : this.feeMinor,
+      netCashImpactMinor: data.netCashImpactMinor.present
+          ? data.netCashImpactMinor.value
+          : this.netCashImpactMinor,
+      costBasisDeltaMinor: data.costBasisDeltaMinor.present
+          ? data.costBasisDeltaMinor.value
+          : this.costBasisDeltaMinor,
+      realizedPlMinor: data.realizedPlMinor.present
+          ? data.realizedPlMinor.value
+          : this.realizedPlMinor,
+      executedAt:
+          data.executedAt.present ? data.executedAt.value : this.executedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssetTradeRecordRow(')
+          ..write('id: $id, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('positionId: $positionId, ')
+          ..write('accountId: $accountId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('assetId: $assetId, ')
+          ..write('tradeType: $tradeType, ')
+          ..write('units: $units, ')
+          ..write('unitPrice: $unitPrice, ')
+          ..write('grossAmountMinor: $grossAmountMinor, ')
+          ..write('feeMinor: $feeMinor, ')
+          ..write('netCashImpactMinor: $netCashImpactMinor, ')
+          ..write('costBasisDeltaMinor: $costBasisDeltaMinor, ')
+          ..write('realizedPlMinor: $realizedPlMinor, ')
+          ..write('executedAt: $executedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      transactionId,
+      positionId,
+      accountId,
+      categoryId,
+      assetId,
+      tradeType,
+      units,
+      unitPrice,
+      grossAmountMinor,
+      feeMinor,
+      netCashImpactMinor,
+      costBasisDeltaMinor,
+      realizedPlMinor,
+      executedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AssetTradeRecordRow &&
+          other.id == this.id &&
+          other.transactionId == this.transactionId &&
+          other.positionId == this.positionId &&
+          other.accountId == this.accountId &&
+          other.categoryId == this.categoryId &&
+          other.assetId == this.assetId &&
+          other.tradeType == this.tradeType &&
+          other.units == this.units &&
+          other.unitPrice == this.unitPrice &&
+          other.grossAmountMinor == this.grossAmountMinor &&
+          other.feeMinor == this.feeMinor &&
+          other.netCashImpactMinor == this.netCashImpactMinor &&
+          other.costBasisDeltaMinor == this.costBasisDeltaMinor &&
+          other.realizedPlMinor == this.realizedPlMinor &&
+          other.executedAt == this.executedAt);
+}
+
+class AssetTradeRecordsCompanion extends UpdateCompanion<AssetTradeRecordRow> {
+  final Value<String> id;
+  final Value<String> transactionId;
+  final Value<String> positionId;
+  final Value<String> accountId;
+  final Value<String> categoryId;
+  final Value<String> assetId;
+  final Value<String> tradeType;
+  final Value<Decimal> units;
+  final Value<Decimal> unitPrice;
+  final Value<int> grossAmountMinor;
+  final Value<int> feeMinor;
+  final Value<int> netCashImpactMinor;
+  final Value<int> costBasisDeltaMinor;
+  final Value<int> realizedPlMinor;
+  final Value<DateTime> executedAt;
+  final Value<int> rowid;
+  const AssetTradeRecordsCompanion({
+    this.id = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.positionId = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.assetId = const Value.absent(),
+    this.tradeType = const Value.absent(),
+    this.units = const Value.absent(),
+    this.unitPrice = const Value.absent(),
+    this.grossAmountMinor = const Value.absent(),
+    this.feeMinor = const Value.absent(),
+    this.netCashImpactMinor = const Value.absent(),
+    this.costBasisDeltaMinor = const Value.absent(),
+    this.realizedPlMinor = const Value.absent(),
+    this.executedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AssetTradeRecordsCompanion.insert({
+    required String id,
+    required String transactionId,
+    required String positionId,
+    required String accountId,
+    required String categoryId,
+    required String assetId,
+    required String tradeType,
+    required Decimal units,
+    required Decimal unitPrice,
+    required int grossAmountMinor,
+    this.feeMinor = const Value.absent(),
+    required int netCashImpactMinor,
+    required int costBasisDeltaMinor,
+    this.realizedPlMinor = const Value.absent(),
+    required DateTime executedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        transactionId = Value(transactionId),
+        positionId = Value(positionId),
+        accountId = Value(accountId),
+        categoryId = Value(categoryId),
+        assetId = Value(assetId),
+        tradeType = Value(tradeType),
+        units = Value(units),
+        unitPrice = Value(unitPrice),
+        grossAmountMinor = Value(grossAmountMinor),
+        netCashImpactMinor = Value(netCashImpactMinor),
+        costBasisDeltaMinor = Value(costBasisDeltaMinor),
+        executedAt = Value(executedAt);
+  static Insertable<AssetTradeRecordRow> custom({
+    Expression<String>? id,
+    Expression<String>? transactionId,
+    Expression<String>? positionId,
+    Expression<String>? accountId,
+    Expression<String>? categoryId,
+    Expression<String>? assetId,
+    Expression<String>? tradeType,
+    Expression<String>? units,
+    Expression<String>? unitPrice,
+    Expression<int>? grossAmountMinor,
+    Expression<int>? feeMinor,
+    Expression<int>? netCashImpactMinor,
+    Expression<int>? costBasisDeltaMinor,
+    Expression<int>? realizedPlMinor,
+    Expression<int>? executedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (positionId != null) 'position_id': positionId,
+      if (accountId != null) 'account_id': accountId,
+      if (categoryId != null) 'category_id': categoryId,
+      if (assetId != null) 'asset_id': assetId,
+      if (tradeType != null) 'trade_type': tradeType,
+      if (units != null) 'units': units,
+      if (unitPrice != null) 'unit_price': unitPrice,
+      if (grossAmountMinor != null) 'gross_amount_minor': grossAmountMinor,
+      if (feeMinor != null) 'fee_minor': feeMinor,
+      if (netCashImpactMinor != null)
+        'net_cash_impact_minor': netCashImpactMinor,
+      if (costBasisDeltaMinor != null)
+        'cost_basis_delta_minor': costBasisDeltaMinor,
+      if (realizedPlMinor != null) 'realized_pl_minor': realizedPlMinor,
+      if (executedAt != null) 'executed_at': executedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AssetTradeRecordsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? transactionId,
+      Value<String>? positionId,
+      Value<String>? accountId,
+      Value<String>? categoryId,
+      Value<String>? assetId,
+      Value<String>? tradeType,
+      Value<Decimal>? units,
+      Value<Decimal>? unitPrice,
+      Value<int>? grossAmountMinor,
+      Value<int>? feeMinor,
+      Value<int>? netCashImpactMinor,
+      Value<int>? costBasisDeltaMinor,
+      Value<int>? realizedPlMinor,
+      Value<DateTime>? executedAt,
+      Value<int>? rowid}) {
+    return AssetTradeRecordsCompanion(
+      id: id ?? this.id,
+      transactionId: transactionId ?? this.transactionId,
+      positionId: positionId ?? this.positionId,
+      accountId: accountId ?? this.accountId,
+      categoryId: categoryId ?? this.categoryId,
+      assetId: assetId ?? this.assetId,
+      tradeType: tradeType ?? this.tradeType,
+      units: units ?? this.units,
+      unitPrice: unitPrice ?? this.unitPrice,
+      grossAmountMinor: grossAmountMinor ?? this.grossAmountMinor,
+      feeMinor: feeMinor ?? this.feeMinor,
+      netCashImpactMinor: netCashImpactMinor ?? this.netCashImpactMinor,
+      costBasisDeltaMinor: costBasisDeltaMinor ?? this.costBasisDeltaMinor,
+      realizedPlMinor: realizedPlMinor ?? this.realizedPlMinor,
+      executedAt: executedAt ?? this.executedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<String>(transactionId.value);
+    }
+    if (positionId.present) {
+      map['position_id'] = Variable<String>(positionId.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (assetId.present) {
+      map['asset_id'] = Variable<String>(assetId.value);
+    }
+    if (tradeType.present) {
+      map['trade_type'] = Variable<String>(tradeType.value);
+    }
+    if (units.present) {
+      map['units'] = Variable<String>(
+          $AssetTradeRecordsTable.$converterunits.toSql(units.value));
+    }
+    if (unitPrice.present) {
+      map['unit_price'] = Variable<String>(
+          $AssetTradeRecordsTable.$converterunitPrice.toSql(unitPrice.value));
+    }
+    if (grossAmountMinor.present) {
+      map['gross_amount_minor'] = Variable<int>(grossAmountMinor.value);
+    }
+    if (feeMinor.present) {
+      map['fee_minor'] = Variable<int>(feeMinor.value);
+    }
+    if (netCashImpactMinor.present) {
+      map['net_cash_impact_minor'] = Variable<int>(netCashImpactMinor.value);
+    }
+    if (costBasisDeltaMinor.present) {
+      map['cost_basis_delta_minor'] = Variable<int>(costBasisDeltaMinor.value);
+    }
+    if (realizedPlMinor.present) {
+      map['realized_pl_minor'] = Variable<int>(realizedPlMinor.value);
+    }
+    if (executedAt.present) {
+      map['executed_at'] = Variable<int>(
+          $AssetTradeRecordsTable.$converterexecutedAt.toSql(executedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssetTradeRecordsCompanion(')
+          ..write('id: $id, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('positionId: $positionId, ')
+          ..write('accountId: $accountId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('assetId: $assetId, ')
+          ..write('tradeType: $tradeType, ')
+          ..write('units: $units, ')
+          ..write('unitPrice: $unitPrice, ')
+          ..write('grossAmountMinor: $grossAmountMinor, ')
+          ..write('feeMinor: $feeMinor, ')
+          ..write('netCashImpactMinor: $netCashImpactMinor, ')
+          ..write('costBasisDeltaMinor: $costBasisDeltaMinor, ')
+          ..write('realizedPlMinor: $realizedPlMinor, ')
+          ..write('executedAt: $executedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $FxRatesTable extends FxRates with TableInfo<$FxRatesTable, FxRateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FxRatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _baseCurrencyMeta =
+      const VerificationMeta('baseCurrency');
+  @override
+  late final GeneratedColumn<String> baseCurrency = GeneratedColumn<String>(
+      'base_currency', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 3, maxTextLength: 6),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _quoteCurrencyMeta =
+      const VerificationMeta('quoteCurrency');
+  @override
+  late final GeneratedColumn<String> quoteCurrency = GeneratedColumn<String>(
+      'quote_currency', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 3, maxTextLength: 6),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal, String> rate =
+      GeneratedColumn<String>('rate', aliasedName, false,
+              type: DriftSqlType.string, requiredDuringInsert: true)
+          .withConverter<Decimal>($FxRatesTable.$converterrate);
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+      'source', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> fetchedAt =
+      GeneratedColumn<int>('fetched_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($FxRatesTable.$converterfetchedAt);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [baseCurrency, quoteCurrency, rate, source, fetchedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'fx_rates';
+  @override
+  VerificationContext validateIntegrity(Insertable<FxRateRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('base_currency')) {
+      context.handle(
+          _baseCurrencyMeta,
+          baseCurrency.isAcceptableOrUnknown(
+              data['base_currency']!, _baseCurrencyMeta));
+    } else if (isInserting) {
+      context.missing(_baseCurrencyMeta);
+    }
+    if (data.containsKey('quote_currency')) {
+      context.handle(
+          _quoteCurrencyMeta,
+          quoteCurrency.isAcceptableOrUnknown(
+              data['quote_currency']!, _quoteCurrencyMeta));
+    } else if (isInserting) {
+      context.missing(_quoteCurrencyMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(_sourceMeta,
+          source.isAcceptableOrUnknown(data['source']!, _sourceMeta));
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {baseCurrency, quoteCurrency};
+  @override
+  FxRateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FxRateRow(
+      baseCurrency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}base_currency'])!,
+      quoteCurrency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}quote_currency'])!,
+      rate: $FxRatesTable.$converterrate.fromSql(attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}rate'])!),
+      source: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}source'])!,
+      fetchedAt: $FxRatesTable.$converterfetchedAt.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}fetched_at'])!),
+    );
+  }
+
+  @override
+  $FxRatesTable createAlias(String alias) {
+    return $FxRatesTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Decimal, String> $converterrate =
+      const DecimalTextConverter();
+  static TypeConverter<DateTime, int> $converterfetchedAt =
+      const EpochMillisConverter();
+}
+
+class FxRateRow extends DataClass implements Insertable<FxRateRow> {
+  final String baseCurrency;
+  final String quoteCurrency;
+
+  /// Exchange multiplier stored as exact Decimal TEXT.
+  final Decimal rate;
+
+  /// One of: 'frankfurter', 'manual'.
+  final String source;
+  final DateTime fetchedAt;
+  const FxRateRow(
+      {required this.baseCurrency,
+      required this.quoteCurrency,
+      required this.rate,
+      required this.source,
+      required this.fetchedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['base_currency'] = Variable<String>(baseCurrency);
+    map['quote_currency'] = Variable<String>(quoteCurrency);
+    {
+      map['rate'] = Variable<String>($FxRatesTable.$converterrate.toSql(rate));
+    }
+    map['source'] = Variable<String>(source);
+    {
+      map['fetched_at'] =
+          Variable<int>($FxRatesTable.$converterfetchedAt.toSql(fetchedAt));
+    }
+    return map;
+  }
+
+  FxRatesCompanion toCompanion(bool nullToAbsent) {
+    return FxRatesCompanion(
+      baseCurrency: Value(baseCurrency),
+      quoteCurrency: Value(quoteCurrency),
+      rate: Value(rate),
+      source: Value(source),
+      fetchedAt: Value(fetchedAt),
+    );
+  }
+
+  factory FxRateRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FxRateRow(
+      baseCurrency: serializer.fromJson<String>(json['baseCurrency']),
+      quoteCurrency: serializer.fromJson<String>(json['quoteCurrency']),
+      rate: serializer.fromJson<Decimal>(json['rate']),
+      source: serializer.fromJson<String>(json['source']),
+      fetchedAt: serializer.fromJson<DateTime>(json['fetchedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'baseCurrency': serializer.toJson<String>(baseCurrency),
+      'quoteCurrency': serializer.toJson<String>(quoteCurrency),
+      'rate': serializer.toJson<Decimal>(rate),
+      'source': serializer.toJson<String>(source),
+      'fetchedAt': serializer.toJson<DateTime>(fetchedAt),
+    };
+  }
+
+  FxRateRow copyWith(
+          {String? baseCurrency,
+          String? quoteCurrency,
+          Decimal? rate,
+          String? source,
+          DateTime? fetchedAt}) =>
+      FxRateRow(
+        baseCurrency: baseCurrency ?? this.baseCurrency,
+        quoteCurrency: quoteCurrency ?? this.quoteCurrency,
+        rate: rate ?? this.rate,
+        source: source ?? this.source,
+        fetchedAt: fetchedAt ?? this.fetchedAt,
+      );
+  FxRateRow copyWithCompanion(FxRatesCompanion data) {
+    return FxRateRow(
+      baseCurrency: data.baseCurrency.present
+          ? data.baseCurrency.value
+          : this.baseCurrency,
+      quoteCurrency: data.quoteCurrency.present
+          ? data.quoteCurrency.value
+          : this.quoteCurrency,
+      rate: data.rate.present ? data.rate.value : this.rate,
+      source: data.source.present ? data.source.value : this.source,
+      fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FxRateRow(')
+          ..write('baseCurrency: $baseCurrency, ')
+          ..write('quoteCurrency: $quoteCurrency, ')
+          ..write('rate: $rate, ')
+          ..write('source: $source, ')
+          ..write('fetchedAt: $fetchedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(baseCurrency, quoteCurrency, rate, source, fetchedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FxRateRow &&
+          other.baseCurrency == this.baseCurrency &&
+          other.quoteCurrency == this.quoteCurrency &&
+          other.rate == this.rate &&
+          other.source == this.source &&
+          other.fetchedAt == this.fetchedAt);
+}
+
+class FxRatesCompanion extends UpdateCompanion<FxRateRow> {
+  final Value<String> baseCurrency;
+  final Value<String> quoteCurrency;
+  final Value<Decimal> rate;
+  final Value<String> source;
+  final Value<DateTime> fetchedAt;
+  final Value<int> rowid;
+  const FxRatesCompanion({
+    this.baseCurrency = const Value.absent(),
+    this.quoteCurrency = const Value.absent(),
+    this.rate = const Value.absent(),
+    this.source = const Value.absent(),
+    this.fetchedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FxRatesCompanion.insert({
+    required String baseCurrency,
+    required String quoteCurrency,
+    required Decimal rate,
+    required String source,
+    required DateTime fetchedAt,
+    this.rowid = const Value.absent(),
+  })  : baseCurrency = Value(baseCurrency),
+        quoteCurrency = Value(quoteCurrency),
+        rate = Value(rate),
+        source = Value(source),
+        fetchedAt = Value(fetchedAt);
+  static Insertable<FxRateRow> custom({
+    Expression<String>? baseCurrency,
+    Expression<String>? quoteCurrency,
+    Expression<String>? rate,
+    Expression<String>? source,
+    Expression<int>? fetchedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (baseCurrency != null) 'base_currency': baseCurrency,
+      if (quoteCurrency != null) 'quote_currency': quoteCurrency,
+      if (rate != null) 'rate': rate,
+      if (source != null) 'source': source,
+      if (fetchedAt != null) 'fetched_at': fetchedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FxRatesCompanion copyWith(
+      {Value<String>? baseCurrency,
+      Value<String>? quoteCurrency,
+      Value<Decimal>? rate,
+      Value<String>? source,
+      Value<DateTime>? fetchedAt,
+      Value<int>? rowid}) {
+    return FxRatesCompanion(
+      baseCurrency: baseCurrency ?? this.baseCurrency,
+      quoteCurrency: quoteCurrency ?? this.quoteCurrency,
+      rate: rate ?? this.rate,
+      source: source ?? this.source,
+      fetchedAt: fetchedAt ?? this.fetchedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (baseCurrency.present) {
+      map['base_currency'] = Variable<String>(baseCurrency.value);
+    }
+    if (quoteCurrency.present) {
+      map['quote_currency'] = Variable<String>(quoteCurrency.value);
+    }
+    if (rate.present) {
+      map['rate'] =
+          Variable<String>($FxRatesTable.$converterrate.toSql(rate.value));
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (fetchedAt.present) {
+      map['fetched_at'] = Variable<int>(
+          $FxRatesTable.$converterfetchedAt.toSql(fetchedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FxRatesCompanion(')
+          ..write('baseCurrency: $baseCurrency, ')
+          ..write('quoteCurrency: $quoteCurrency, ')
+          ..write('rate: $rate, ')
+          ..write('source: $source, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SplitTemplatesTable extends SplitTemplates
+    with TableInfo<$SplitTemplatesTable, SplitTemplateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SplitTemplatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+      'name', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 100),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _defaultAccountIdMeta =
+      const VerificationMeta('defaultAccountId');
+  @override
+  late final GeneratedColumn<String> defaultAccountId = GeneratedColumn<String>(
+      'default_account_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _isActiveMeta =
+      const VerificationMeta('isActive');
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+      'is_active', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_active" IN (0, 1))'),
+      defaultValue: const Constant(true));
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>('created_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($SplitTemplatesTable.$convertercreatedAt);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>('updated_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($SplitTemplatesTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [id, name, defaultAccountId, isActive, createdAt, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'split_templates';
+  @override
+  VerificationContext validateIntegrity(Insertable<SplitTemplateRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('default_account_id')) {
+      context.handle(
+          _defaultAccountIdMeta,
+          defaultAccountId.isAcceptableOrUnknown(
+              data['default_account_id']!, _defaultAccountIdMeta));
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(_isActiveMeta,
+          isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SplitTemplateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SplitTemplateRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      name: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      defaultAccountId: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}default_account_id']),
+      isActive: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_active'])!,
+      createdAt: $SplitTemplatesTable.$convertercreatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
+      updatedAt: $SplitTemplatesTable.$converterupdatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!),
+    );
+  }
+
+  @override
+  $SplitTemplatesTable createAlias(String alias) {
+    return $SplitTemplatesTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const EpochMillisConverter();
+}
+
+class SplitTemplateRow extends DataClass
+    implements Insertable<SplitTemplateRow> {
+  final String id;
+  final String name;
+  final String? defaultAccountId;
+  final bool isActive;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const SplitTemplateRow(
+      {required this.id,
+      required this.name,
+      this.defaultAccountId,
+      required this.isActive,
+      required this.createdAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || defaultAccountId != null) {
+      map['default_account_id'] = Variable<String>(defaultAccountId);
+    }
+    map['is_active'] = Variable<bool>(isActive);
+    {
+      map['created_at'] = Variable<int>(
+          $SplitTemplatesTable.$convertercreatedAt.toSql(createdAt));
+    }
+    {
+      map['updated_at'] = Variable<int>(
+          $SplitTemplatesTable.$converterupdatedAt.toSql(updatedAt));
+    }
+    return map;
+  }
+
+  SplitTemplatesCompanion toCompanion(bool nullToAbsent) {
+    return SplitTemplatesCompanion(
+      id: Value(id),
+      name: Value(name),
+      defaultAccountId: defaultAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(defaultAccountId),
+      isActive: Value(isActive),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory SplitTemplateRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SplitTemplateRow(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      defaultAccountId: serializer.fromJson<String?>(json['defaultAccountId']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'defaultAccountId': serializer.toJson<String?>(defaultAccountId),
+      'isActive': serializer.toJson<bool>(isActive),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  SplitTemplateRow copyWith(
+          {String? id,
+          String? name,
+          Value<String?> defaultAccountId = const Value.absent(),
+          bool? isActive,
+          DateTime? createdAt,
+          DateTime? updatedAt}) =>
+      SplitTemplateRow(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        defaultAccountId: defaultAccountId.present
+            ? defaultAccountId.value
+            : this.defaultAccountId,
+        isActive: isActive ?? this.isActive,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  SplitTemplateRow copyWithCompanion(SplitTemplatesCompanion data) {
+    return SplitTemplateRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      defaultAccountId: data.defaultAccountId.present
+          ? data.defaultAccountId.value
+          : this.defaultAccountId,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SplitTemplateRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('defaultAccountId: $defaultAccountId, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, name, defaultAccountId, isActive, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SplitTemplateRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.defaultAccountId == this.defaultAccountId &&
+          other.isActive == this.isActive &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class SplitTemplatesCompanion extends UpdateCompanion<SplitTemplateRow> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String?> defaultAccountId;
+  final Value<bool> isActive;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const SplitTemplatesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.defaultAccountId = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SplitTemplatesCompanion.insert({
+    required String id,
+    required String name,
+    this.defaultAccountId = const Value.absent(),
+    this.isActive = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        name = Value(name),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<SplitTemplateRow> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? defaultAccountId,
+    Expression<bool>? isActive,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (defaultAccountId != null) 'default_account_id': defaultAccountId,
+      if (isActive != null) 'is_active': isActive,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SplitTemplatesCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? name,
+      Value<String?>? defaultAccountId,
+      Value<bool>? isActive,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return SplitTemplatesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      defaultAccountId: defaultAccountId ?? this.defaultAccountId,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (defaultAccountId.present) {
+      map['default_account_id'] = Variable<String>(defaultAccountId.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(
+          $SplitTemplatesTable.$convertercreatedAt.toSql(createdAt.value));
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(
+          $SplitTemplatesTable.$converterupdatedAt.toSql(updatedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SplitTemplatesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('defaultAccountId: $defaultAccountId, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SplitTemplateItemsTable extends SplitTemplateItems
+    with TableInfo<$SplitTemplateItemsTable, SplitTemplateItemRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SplitTemplateItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _templateIdMeta =
+      const VerificationMeta('templateId');
+  @override
+  late final GeneratedColumn<String> templateId = GeneratedColumn<String>(
+      'template_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _categoryIdMeta =
+      const VerificationMeta('categoryId');
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+      'category_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _allocationBpsMeta =
+      const VerificationMeta('allocationBps');
+  @override
+  late final GeneratedColumn<int> allocationBps = GeneratedColumn<int>(
+      'allocation_bps', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _sortOrderMeta =
+      const VerificationMeta('sortOrder');
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+      'sort_order', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  @override
+  List<GeneratedColumn> get $columns =>
+      [id, templateId, categoryId, allocationBps, sortOrder];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'split_template_items';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<SplitTemplateItemRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('template_id')) {
+      context.handle(
+          _templateIdMeta,
+          templateId.isAcceptableOrUnknown(
+              data['template_id']!, _templateIdMeta));
+    } else if (isInserting) {
+      context.missing(_templateIdMeta);
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+          _categoryIdMeta,
+          categoryId.isAcceptableOrUnknown(
+              data['category_id']!, _categoryIdMeta));
+    } else if (isInserting) {
+      context.missing(_categoryIdMeta);
+    }
+    if (data.containsKey('allocation_bps')) {
+      context.handle(
+          _allocationBpsMeta,
+          allocationBps.isAcceptableOrUnknown(
+              data['allocation_bps']!, _allocationBpsMeta));
+    } else if (isInserting) {
+      context.missing(_allocationBpsMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(_sortOrderMeta,
+          sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SplitTemplateItemRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SplitTemplateItemRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      templateId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}template_id'])!,
+      categoryId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category_id'])!,
+      allocationBps: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}allocation_bps'])!,
+      sortOrder: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
+    );
+  }
+
+  @override
+  $SplitTemplateItemsTable createAlias(String alias) {
+    return $SplitTemplateItemsTable(attachedDatabase, alias);
+  }
+}
+
+class SplitTemplateItemRow extends DataClass
+    implements Insertable<SplitTemplateItemRow> {
+  final String id;
+  final String templateId;
+  final String categoryId;
+
+  /// Basis points in `(0, 10000]` (e.g., `2550` = `25.50%`).
+  final int allocationBps;
+  final int sortOrder;
+  const SplitTemplateItemRow(
+      {required this.id,
+      required this.templateId,
+      required this.categoryId,
+      required this.allocationBps,
+      required this.sortOrder});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['template_id'] = Variable<String>(templateId);
+    map['category_id'] = Variable<String>(categoryId);
+    map['allocation_bps'] = Variable<int>(allocationBps);
+    map['sort_order'] = Variable<int>(sortOrder);
+    return map;
+  }
+
+  SplitTemplateItemsCompanion toCompanion(bool nullToAbsent) {
+    return SplitTemplateItemsCompanion(
+      id: Value(id),
+      templateId: Value(templateId),
+      categoryId: Value(categoryId),
+      allocationBps: Value(allocationBps),
+      sortOrder: Value(sortOrder),
+    );
+  }
+
+  factory SplitTemplateItemRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SplitTemplateItemRow(
+      id: serializer.fromJson<String>(json['id']),
+      templateId: serializer.fromJson<String>(json['templateId']),
+      categoryId: serializer.fromJson<String>(json['categoryId']),
+      allocationBps: serializer.fromJson<int>(json['allocationBps']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'templateId': serializer.toJson<String>(templateId),
+      'categoryId': serializer.toJson<String>(categoryId),
+      'allocationBps': serializer.toJson<int>(allocationBps),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+    };
+  }
+
+  SplitTemplateItemRow copyWith(
+          {String? id,
+          String? templateId,
+          String? categoryId,
+          int? allocationBps,
+          int? sortOrder}) =>
+      SplitTemplateItemRow(
+        id: id ?? this.id,
+        templateId: templateId ?? this.templateId,
+        categoryId: categoryId ?? this.categoryId,
+        allocationBps: allocationBps ?? this.allocationBps,
+        sortOrder: sortOrder ?? this.sortOrder,
+      );
+  SplitTemplateItemRow copyWithCompanion(SplitTemplateItemsCompanion data) {
+    return SplitTemplateItemRow(
+      id: data.id.present ? data.id.value : this.id,
+      templateId:
+          data.templateId.present ? data.templateId.value : this.templateId,
+      categoryId:
+          data.categoryId.present ? data.categoryId.value : this.categoryId,
+      allocationBps: data.allocationBps.present
+          ? data.allocationBps.value
+          : this.allocationBps,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SplitTemplateItemRow(')
+          ..write('id: $id, ')
+          ..write('templateId: $templateId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('allocationBps: $allocationBps, ')
+          ..write('sortOrder: $sortOrder')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, templateId, categoryId, allocationBps, sortOrder);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SplitTemplateItemRow &&
+          other.id == this.id &&
+          other.templateId == this.templateId &&
+          other.categoryId == this.categoryId &&
+          other.allocationBps == this.allocationBps &&
+          other.sortOrder == this.sortOrder);
+}
+
+class SplitTemplateItemsCompanion
+    extends UpdateCompanion<SplitTemplateItemRow> {
+  final Value<String> id;
+  final Value<String> templateId;
+  final Value<String> categoryId;
+  final Value<int> allocationBps;
+  final Value<int> sortOrder;
+  final Value<int> rowid;
+  const SplitTemplateItemsCompanion({
+    this.id = const Value.absent(),
+    this.templateId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.allocationBps = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SplitTemplateItemsCompanion.insert({
+    required String id,
+    required String templateId,
+    required String categoryId,
+    required int allocationBps,
+    this.sortOrder = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        templateId = Value(templateId),
+        categoryId = Value(categoryId),
+        allocationBps = Value(allocationBps);
+  static Insertable<SplitTemplateItemRow> custom({
+    Expression<String>? id,
+    Expression<String>? templateId,
+    Expression<String>? categoryId,
+    Expression<int>? allocationBps,
+    Expression<int>? sortOrder,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (templateId != null) 'template_id': templateId,
+      if (categoryId != null) 'category_id': categoryId,
+      if (allocationBps != null) 'allocation_bps': allocationBps,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SplitTemplateItemsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? templateId,
+      Value<String>? categoryId,
+      Value<int>? allocationBps,
+      Value<int>? sortOrder,
+      Value<int>? rowid}) {
+    return SplitTemplateItemsCompanion(
+      id: id ?? this.id,
+      templateId: templateId ?? this.templateId,
+      categoryId: categoryId ?? this.categoryId,
+      allocationBps: allocationBps ?? this.allocationBps,
+      sortOrder: sortOrder ?? this.sortOrder,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (templateId.present) {
+      map['template_id'] = Variable<String>(templateId.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (allocationBps.present) {
+      map['allocation_bps'] = Variable<int>(allocationBps.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SplitTemplateItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('templateId: $templateId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('allocationBps: $allocationBps, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AppSettingsTable extends AppSettings
+    with TableInfo<$AppSettingsTable, AppSettingRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AppSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+      'key', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+      'value', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>('updated_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>($AppSettingsTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [key, value, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'app_settings';
+  @override
+  VerificationContext validateIntegrity(Insertable<AppSettingRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+          _keyMeta, key.isAcceptableOrUnknown(data['key']!, _keyMeta));
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+          _valueMeta, value.isAcceptableOrUnknown(data['value']!, _valueMeta));
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  AppSettingRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AppSettingRow(
+      key: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}key'])!,
+      value: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}value'])!,
+      updatedAt: $AppSettingsTable.$converterupdatedAt.fromSql(attachedDatabase
+          .typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!),
+    );
+  }
+
+  @override
+  $AppSettingsTable createAlias(String alias) {
+    return $AppSettingsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const EpochMillisConverter();
+}
+
+class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
+  final String key;
+  final String value;
+  final DateTime updatedAt;
+  const AppSettingRow(
+      {required this.key, required this.value, required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    {
+      map['updated_at'] =
+          Variable<int>($AppSettingsTable.$converterupdatedAt.toSql(updatedAt));
+    }
+    return map;
+  }
+
+  AppSettingsCompanion toCompanion(bool nullToAbsent) {
+    return AppSettingsCompanion(
+      key: Value(key),
+      value: Value(value),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory AppSettingRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AppSettingRow(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  AppSettingRow copyWith({String? key, String? value, DateTime? updatedAt}) =>
+      AppSettingRow(
+        key: key ?? this.key,
+        value: value ?? this.value,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  AppSettingRow copyWithCompanion(AppSettingsCompanion data) {
+    return AppSettingRow(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppSettingRow(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AppSettingRow &&
+          other.key == this.key &&
+          other.value == this.value &&
+          other.updatedAt == this.updatedAt);
+}
+
+class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const AppSettingsCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AppSettingsCompanion.insert({
+    required String key,
+    required String value,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : key = Value(key),
+        value = Value(value),
+        updatedAt = Value(updatedAt);
+  static Insertable<AppSettingRow> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AppSettingsCompanion copyWith(
+      {Value<String>? key,
+      Value<String>? value,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return AppSettingsCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(
+          $AppSettingsTable.$converterupdatedAt.toSql(updatedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppSettingsCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+abstract class _$AppDatabase extends GeneratedDatabase {
+  _$AppDatabase(QueryExecutor e) : super(e);
+  $AppDatabaseManager get managers => $AppDatabaseManager(this);
+  late final $AccountsTable accounts = $AccountsTable(this);
+  late final $CategoriesTable categories = $CategoriesTable(this);
+  late final $AssetsTable assets = $AssetsTable(this);
+  late final $TransactionsTable transactions = $TransactionsTable(this);
+  late final $LedgerEntriesTable ledgerEntries = $LedgerEntriesTable(this);
+  late final $AssetLotsOrPositionsTable assetLotsOrPositions =
+      $AssetLotsOrPositionsTable(this);
+  late final $AssetTradeRecordsTable assetTradeRecords =
+      $AssetTradeRecordsTable(this);
+  late final $FxRatesTable fxRates = $FxRatesTable(this);
+  late final $SplitTemplatesTable splitTemplates = $SplitTemplatesTable(this);
+  late final $SplitTemplateItemsTable splitTemplateItems =
+      $SplitTemplateItemsTable(this);
+  late final $AppSettingsTable appSettings = $AppSettingsTable(this);
+  late final AccountDao accountDao = AccountDao(this as AppDatabase);
+  late final CategoryDao categoryDao = CategoryDao(this as AppDatabase);
+  late final InvestmentDao investmentDao = InvestmentDao(this as AppDatabase);
+  late final LedgerDao ledgerDao = LedgerDao(this as AppDatabase);
+  late final MarketCacheDao marketCacheDao =
+      MarketCacheDao(this as AppDatabase);
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables =>
+      allSchemaEntities.whereType<TableInfo<Table, Object?>>();
+  @override
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+        accounts,
+        categories,
+        assets,
+        transactions,
+        ledgerEntries,
+        assetLotsOrPositions,
+        assetTradeRecords,
+        fxRates,
+        splitTemplates,
+        splitTemplateItems,
+        appSettings
+      ];
+}
+
+typedef $$AccountsTableCreateCompanionBuilder = AccountsCompanion Function({
+  required String id,
+  required String name,
+  required String accountType,
+  required String currency,
+  Value<String?> icon,
+  Value<String?> colorHex,
+  Value<bool> isArchived,
+  Value<int> sortOrder,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$AccountsTableUpdateCompanionBuilder = AccountsCompanion Function({
+  Value<String> id,
+  Value<String> name,
+  Value<String> accountType,
+  Value<String> currency,
+  Value<String?> icon,
+  Value<String?> colorHex,
+  Value<bool> isArchived,
+  Value<int> sortOrder,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$AccountsTableFilterComposer
+    extends Composer<_$AppDatabase, $AccountsTable> {
+  $$AccountsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get accountType => $composableBuilder(
+      column: $table.accountType, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get icon => $composableBuilder(
+      column: $table.icon, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get colorHex => $composableBuilder(
+      column: $table.colorHex, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+      column: $table.sortOrder, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+          column: $table.createdAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+          column: $table.updatedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$AccountsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AccountsTable> {
+  $$AccountsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get accountType => $composableBuilder(
+      column: $table.accountType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get icon => $composableBuilder(
+      column: $table.icon, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get colorHex => $composableBuilder(
+      column: $table.colorHex, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+      column: $table.sortOrder, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$AccountsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AccountsTable> {
+  $$AccountsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get accountType => $composableBuilder(
+      column: $table.accountType, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<String> get icon =>
+      $composableBuilder(column: $table.icon, builder: (column) => column);
+
+  GeneratedColumn<String> get colorHex =>
+      $composableBuilder(column: $table.colorHex, builder: (column) => column);
+
+  GeneratedColumn<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$AccountsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $AccountsTable,
+    AccountRow,
+    $$AccountsTableFilterComposer,
+    $$AccountsTableOrderingComposer,
+    $$AccountsTableAnnotationComposer,
+    $$AccountsTableCreateCompanionBuilder,
+    $$AccountsTableUpdateCompanionBuilder,
+    (AccountRow, BaseReferences<_$AppDatabase, $AccountsTable, AccountRow>),
+    AccountRow,
+    PrefetchHooks Function()> {
+  $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AccountsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AccountsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AccountsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<String> accountType = const Value.absent(),
+            Value<String> currency = const Value.absent(),
+            Value<String?> icon = const Value.absent(),
+            Value<String?> colorHex = const Value.absent(),
+            Value<bool> isArchived = const Value.absent(),
+            Value<int> sortOrder = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AccountsCompanion(
+            id: id,
+            name: name,
+            accountType: accountType,
+            currency: currency,
+            icon: icon,
+            colorHex: colorHex,
+            isArchived: isArchived,
+            sortOrder: sortOrder,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String name,
+            required String accountType,
+            required String currency,
+            Value<String?> icon = const Value.absent(),
+            Value<String?> colorHex = const Value.absent(),
+            Value<bool> isArchived = const Value.absent(),
+            Value<int> sortOrder = const Value.absent(),
+            required DateTime createdAt,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AccountsCompanion.insert(
+            id: id,
+            name: name,
+            accountType: accountType,
+            currency: currency,
+            icon: icon,
+            colorHex: colorHex,
+            isArchived: isArchived,
+            sortOrder: sortOrder,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$AccountsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $AccountsTable,
+    AccountRow,
+    $$AccountsTableFilterComposer,
+    $$AccountsTableOrderingComposer,
+    $$AccountsTableAnnotationComposer,
+    $$AccountsTableCreateCompanionBuilder,
+    $$AccountsTableUpdateCompanionBuilder,
+    (AccountRow, BaseReferences<_$AppDatabase, $AccountsTable, AccountRow>),
+    AccountRow,
+    PrefetchHooks Function()>;
+typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
+  required String id,
+  Value<String?> parentId,
+  required String name,
+  required String categoryType,
+  Value<int> depth,
+  Value<String?> icon,
+  Value<String?> colorHex,
+  Value<bool> isArchived,
+  Value<int> sortOrder,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
+  Value<String> id,
+  Value<String?> parentId,
+  Value<String> name,
+  Value<String> categoryType,
+  Value<int> depth,
+  Value<String?> icon,
+  Value<String?> colorHex,
+  Value<bool> isArchived,
+  Value<int> sortOrder,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$CategoriesTableFilterComposer
+    extends Composer<_$AppDatabase, $CategoriesTable> {
+  $$CategoriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get parentId => $composableBuilder(
+      column: $table.parentId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get categoryType => $composableBuilder(
+      column: $table.categoryType, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get depth => $composableBuilder(
+      column: $table.depth, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get icon => $composableBuilder(
+      column: $table.icon, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get colorHex => $composableBuilder(
+      column: $table.colorHex, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+      column: $table.sortOrder, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+          column: $table.createdAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+          column: $table.updatedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$CategoriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CategoriesTable> {
+  $$CategoriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get parentId => $composableBuilder(
+      column: $table.parentId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get categoryType => $composableBuilder(
+      column: $table.categoryType,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get depth => $composableBuilder(
+      column: $table.depth, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get icon => $composableBuilder(
+      column: $table.icon, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get colorHex => $composableBuilder(
+      column: $table.colorHex, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+      column: $table.sortOrder, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CategoriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CategoriesTable> {
+  $$CategoriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get parentId =>
+      $composableBuilder(column: $table.parentId, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryType => $composableBuilder(
+      column: $table.categoryType, builder: (column) => column);
+
+  GeneratedColumn<int> get depth =>
+      $composableBuilder(column: $table.depth, builder: (column) => column);
+
+  GeneratedColumn<String> get icon =>
+      $composableBuilder(column: $table.icon, builder: (column) => column);
+
+  GeneratedColumn<String> get colorHex =>
+      $composableBuilder(column: $table.colorHex, builder: (column) => column);
+
+  GeneratedColumn<bool> get isArchived => $composableBuilder(
+      column: $table.isArchived, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$CategoriesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $CategoriesTable,
+    CategoryRow,
+    $$CategoriesTableFilterComposer,
+    $$CategoriesTableOrderingComposer,
+    $$CategoriesTableAnnotationComposer,
+    $$CategoriesTableCreateCompanionBuilder,
+    $$CategoriesTableUpdateCompanionBuilder,
+    (CategoryRow, BaseReferences<_$AppDatabase, $CategoriesTable, CategoryRow>),
+    CategoryRow,
+    PrefetchHooks Function()> {
+  $$CategoriesTableTableManager(_$AppDatabase db, $CategoriesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CategoriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CategoriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CategoriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String?> parentId = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<String> categoryType = const Value.absent(),
+            Value<int> depth = const Value.absent(),
+            Value<String?> icon = const Value.absent(),
+            Value<String?> colorHex = const Value.absent(),
+            Value<bool> isArchived = const Value.absent(),
+            Value<int> sortOrder = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CategoriesCompanion(
+            id: id,
+            parentId: parentId,
+            name: name,
+            categoryType: categoryType,
+            depth: depth,
+            icon: icon,
+            colorHex: colorHex,
+            isArchived: isArchived,
+            sortOrder: sortOrder,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            Value<String?> parentId = const Value.absent(),
+            required String name,
+            required String categoryType,
+            Value<int> depth = const Value.absent(),
+            Value<String?> icon = const Value.absent(),
+            Value<String?> colorHex = const Value.absent(),
+            Value<bool> isArchived = const Value.absent(),
+            Value<int> sortOrder = const Value.absent(),
+            required DateTime createdAt,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CategoriesCompanion.insert(
+            id: id,
+            parentId: parentId,
+            name: name,
+            categoryType: categoryType,
+            depth: depth,
+            icon: icon,
+            colorHex: colorHex,
+            isArchived: isArchived,
+            sortOrder: sortOrder,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$CategoriesTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $CategoriesTable,
+    CategoryRow,
+    $$CategoriesTableFilterComposer,
+    $$CategoriesTableOrderingComposer,
+    $$CategoriesTableAnnotationComposer,
+    $$CategoriesTableCreateCompanionBuilder,
+    $$CategoriesTableUpdateCompanionBuilder,
+    (CategoryRow, BaseReferences<_$AppDatabase, $CategoriesTable, CategoryRow>),
+    CategoryRow,
+    PrefetchHooks Function()>;
+typedef $$AssetsTableCreateCompanionBuilder = AssetsCompanion Function({
+  required String id,
+  required String ticker,
+  required String name,
+  required String assetClass,
+  required String currency,
+  required String priceSource,
+  Value<String?> externalId,
+  Value<Decimal> lastPrice,
+  Value<DateTime?> lastPriceAt,
+  Value<bool> isManualOverride,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$AssetsTableUpdateCompanionBuilder = AssetsCompanion Function({
+  Value<String> id,
+  Value<String> ticker,
+  Value<String> name,
+  Value<String> assetClass,
+  Value<String> currency,
+  Value<String> priceSource,
+  Value<String?> externalId,
+  Value<Decimal> lastPrice,
+  Value<DateTime?> lastPriceAt,
+  Value<bool> isManualOverride,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$AssetsTableFilterComposer
+    extends Composer<_$AppDatabase, $AssetsTable> {
+  $$AssetsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get ticker => $composableBuilder(
+      column: $table.ticker, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get assetClass => $composableBuilder(
+      column: $table.assetClass, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get priceSource => $composableBuilder(
+      column: $table.priceSource, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get externalId => $composableBuilder(
+      column: $table.externalId, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Decimal, Decimal, String> get lastPrice =>
+      $composableBuilder(
+          column: $table.lastPrice,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get lastPriceAt =>
+      $composableBuilder(
+          column: $table.lastPriceAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<bool> get isManualOverride => $composableBuilder(
+      column: $table.isManualOverride,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+          column: $table.createdAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+          column: $table.updatedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$AssetsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AssetsTable> {
+  $$AssetsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get ticker => $composableBuilder(
+      column: $table.ticker, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get assetClass => $composableBuilder(
+      column: $table.assetClass, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get priceSource => $composableBuilder(
+      column: $table.priceSource, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get externalId => $composableBuilder(
+      column: $table.externalId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get lastPrice => $composableBuilder(
+      column: $table.lastPrice, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get lastPriceAt => $composableBuilder(
+      column: $table.lastPriceAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isManualOverride => $composableBuilder(
+      column: $table.isManualOverride,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$AssetsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AssetsTable> {
+  $$AssetsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get ticker =>
+      $composableBuilder(column: $table.ticker, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get assetClass => $composableBuilder(
+      column: $table.assetClass, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<String> get priceSource => $composableBuilder(
+      column: $table.priceSource, builder: (column) => column);
+
+  GeneratedColumn<String> get externalId => $composableBuilder(
+      column: $table.externalId, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Decimal, String> get lastPrice =>
+      $composableBuilder(column: $table.lastPrice, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime?, int> get lastPriceAt =>
+      $composableBuilder(
+          column: $table.lastPriceAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isManualOverride => $composableBuilder(
+      column: $table.isManualOverride, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$AssetsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $AssetsTable,
+    AssetRow,
+    $$AssetsTableFilterComposer,
+    $$AssetsTableOrderingComposer,
+    $$AssetsTableAnnotationComposer,
+    $$AssetsTableCreateCompanionBuilder,
+    $$AssetsTableUpdateCompanionBuilder,
+    (AssetRow, BaseReferences<_$AppDatabase, $AssetsTable, AssetRow>),
+    AssetRow,
+    PrefetchHooks Function()> {
+  $$AssetsTableTableManager(_$AppDatabase db, $AssetsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AssetsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AssetsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AssetsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> ticker = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<String> assetClass = const Value.absent(),
+            Value<String> currency = const Value.absent(),
+            Value<String> priceSource = const Value.absent(),
+            Value<String?> externalId = const Value.absent(),
+            Value<Decimal> lastPrice = const Value.absent(),
+            Value<DateTime?> lastPriceAt = const Value.absent(),
+            Value<bool> isManualOverride = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AssetsCompanion(
+            id: id,
+            ticker: ticker,
+            name: name,
+            assetClass: assetClass,
+            currency: currency,
+            priceSource: priceSource,
+            externalId: externalId,
+            lastPrice: lastPrice,
+            lastPriceAt: lastPriceAt,
+            isManualOverride: isManualOverride,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String ticker,
+            required String name,
+            required String assetClass,
+            required String currency,
+            required String priceSource,
+            Value<String?> externalId = const Value.absent(),
+            Value<Decimal> lastPrice = const Value.absent(),
+            Value<DateTime?> lastPriceAt = const Value.absent(),
+            Value<bool> isManualOverride = const Value.absent(),
+            required DateTime createdAt,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AssetsCompanion.insert(
+            id: id,
+            ticker: ticker,
+            name: name,
+            assetClass: assetClass,
+            currency: currency,
+            priceSource: priceSource,
+            externalId: externalId,
+            lastPrice: lastPrice,
+            lastPriceAt: lastPriceAt,
+            isManualOverride: isManualOverride,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$AssetsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $AssetsTable,
+    AssetRow,
+    $$AssetsTableFilterComposer,
+    $$AssetsTableOrderingComposer,
+    $$AssetsTableAnnotationComposer,
+    $$AssetsTableCreateCompanionBuilder,
+    $$AssetsTableUpdateCompanionBuilder,
+    (AssetRow, BaseReferences<_$AppDatabase, $AssetsTable, AssetRow>),
+    AssetRow,
+    PrefetchHooks Function()>;
+typedef $$TransactionsTableCreateCompanionBuilder = TransactionsCompanion
+    Function({
+  required String id,
+  required String txType,
+  required DateTime occurredAt,
+  Value<String> description,
+  Value<String?> note,
+  required String baseCurrency,
+  required String txCurrency,
+  required Decimal fxRateToBase,
+  Value<String?> externalRef,
+  required DateTime createdAt,
+  Value<int> rowid,
+});
+typedef $$TransactionsTableUpdateCompanionBuilder = TransactionsCompanion
+    Function({
+  Value<String> id,
+  Value<String> txType,
+  Value<DateTime> occurredAt,
+  Value<String> description,
+  Value<String?> note,
+  Value<String> baseCurrency,
+  Value<String> txCurrency,
+  Value<Decimal> fxRateToBase,
+  Value<String?> externalRef,
+  Value<DateTime> createdAt,
+  Value<int> rowid,
+});
+
+class $$TransactionsTableFilterComposer
+    extends Composer<_$AppDatabase, $TransactionsTable> {
+  $$TransactionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get txType => $composableBuilder(
+      column: $table.txType, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get occurredAt =>
+      $composableBuilder(
+          column: $table.occurredAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<String> get description => $composableBuilder(
+      column: $table.description, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get note => $composableBuilder(
+      column: $table.note, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get baseCurrency => $composableBuilder(
+      column: $table.baseCurrency, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get txCurrency => $composableBuilder(
+      column: $table.txCurrency, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Decimal, Decimal, String> get fxRateToBase =>
+      $composableBuilder(
+          column: $table.fxRateToBase,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<String> get externalRef => $composableBuilder(
+      column: $table.externalRef, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+          column: $table.createdAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$TransactionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TransactionsTable> {
+  $$TransactionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get txType => $composableBuilder(
+      column: $table.txType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get occurredAt => $composableBuilder(
+      column: $table.occurredAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get description => $composableBuilder(
+      column: $table.description, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get note => $composableBuilder(
+      column: $table.note, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get baseCurrency => $composableBuilder(
+      column: $table.baseCurrency,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get txCurrency => $composableBuilder(
+      column: $table.txCurrency, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get fxRateToBase => $composableBuilder(
+      column: $table.fxRateToBase,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get externalRef => $composableBuilder(
+      column: $table.externalRef, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$TransactionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TransactionsTable> {
+  $$TransactionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get txType =>
+      $composableBuilder(column: $table.txType, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get occurredAt =>
+      $composableBuilder(
+          column: $table.occurredAt, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+      column: $table.description, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get baseCurrency => $composableBuilder(
+      column: $table.baseCurrency, builder: (column) => column);
+
+  GeneratedColumn<String> get txCurrency => $composableBuilder(
+      column: $table.txCurrency, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Decimal, String> get fxRateToBase =>
+      $composableBuilder(
+          column: $table.fxRateToBase, builder: (column) => column);
+
+  GeneratedColumn<String> get externalRef => $composableBuilder(
+      column: $table.externalRef, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$TransactionsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $TransactionsTable,
+    TransactionRow,
+    $$TransactionsTableFilterComposer,
+    $$TransactionsTableOrderingComposer,
+    $$TransactionsTableAnnotationComposer,
+    $$TransactionsTableCreateCompanionBuilder,
+    $$TransactionsTableUpdateCompanionBuilder,
+    (
+      TransactionRow,
+      BaseReferences<_$AppDatabase, $TransactionsTable, TransactionRow>
+    ),
+    TransactionRow,
+    PrefetchHooks Function()> {
+  $$TransactionsTableTableManager(_$AppDatabase db, $TransactionsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TransactionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TransactionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TransactionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> txType = const Value.absent(),
+            Value<DateTime> occurredAt = const Value.absent(),
+            Value<String> description = const Value.absent(),
+            Value<String?> note = const Value.absent(),
+            Value<String> baseCurrency = const Value.absent(),
+            Value<String> txCurrency = const Value.absent(),
+            Value<Decimal> fxRateToBase = const Value.absent(),
+            Value<String?> externalRef = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              TransactionsCompanion(
+            id: id,
+            txType: txType,
+            occurredAt: occurredAt,
+            description: description,
+            note: note,
+            baseCurrency: baseCurrency,
+            txCurrency: txCurrency,
+            fxRateToBase: fxRateToBase,
+            externalRef: externalRef,
+            createdAt: createdAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String txType,
+            required DateTime occurredAt,
+            Value<String> description = const Value.absent(),
+            Value<String?> note = const Value.absent(),
+            required String baseCurrency,
+            required String txCurrency,
+            required Decimal fxRateToBase,
+            Value<String?> externalRef = const Value.absent(),
+            required DateTime createdAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              TransactionsCompanion.insert(
+            id: id,
+            txType: txType,
+            occurredAt: occurredAt,
+            description: description,
+            note: note,
+            baseCurrency: baseCurrency,
+            txCurrency: txCurrency,
+            fxRateToBase: fxRateToBase,
+            externalRef: externalRef,
+            createdAt: createdAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$TransactionsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $TransactionsTable,
+    TransactionRow,
+    $$TransactionsTableFilterComposer,
+    $$TransactionsTableOrderingComposer,
+    $$TransactionsTableAnnotationComposer,
+    $$TransactionsTableCreateCompanionBuilder,
+    $$TransactionsTableUpdateCompanionBuilder,
+    (
+      TransactionRow,
+      BaseReferences<_$AppDatabase, $TransactionsTable, TransactionRow>
+    ),
+    TransactionRow,
+    PrefetchHooks Function()>;
+typedef $$LedgerEntriesTableCreateCompanionBuilder = LedgerEntriesCompanion
+    Function({
+  required String id,
+  required String transactionId,
+  required String accountId,
+  required String categoryId,
+  required String entryRole,
+  required int amountMinor,
+  required String currency,
+  required Decimal fxRateToBase,
+  Value<String?> memo,
+  required DateTime createdAt,
+  Value<int> rowid,
+});
+typedef $$LedgerEntriesTableUpdateCompanionBuilder = LedgerEntriesCompanion
+    Function({
+  Value<String> id,
+  Value<String> transactionId,
+  Value<String> accountId,
+  Value<String> categoryId,
+  Value<String> entryRole,
+  Value<int> amountMinor,
+  Value<String> currency,
+  Value<Decimal> fxRateToBase,
+  Value<String?> memo,
+  Value<DateTime> createdAt,
+  Value<int> rowid,
+});
+
+class $$LedgerEntriesTableFilterComposer
+    extends Composer<_$AppDatabase, $LedgerEntriesTable> {
+  $$LedgerEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get transactionId => $composableBuilder(
+      column: $table.transactionId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get entryRole => $composableBuilder(
+      column: $table.entryRole, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get amountMinor => $composableBuilder(
+      column: $table.amountMinor, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Decimal, Decimal, String> get fxRateToBase =>
+      $composableBuilder(
+          column: $table.fxRateToBase,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<String> get memo => $composableBuilder(
+      column: $table.memo, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+          column: $table.createdAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$LedgerEntriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LedgerEntriesTable> {
+  $$LedgerEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get transactionId => $composableBuilder(
+      column: $table.transactionId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get entryRole => $composableBuilder(
+      column: $table.entryRole, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get amountMinor => $composableBuilder(
+      column: $table.amountMinor, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get fxRateToBase => $composableBuilder(
+      column: $table.fxRateToBase,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get memo => $composableBuilder(
+      column: $table.memo, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$LedgerEntriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LedgerEntriesTable> {
+  $$LedgerEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get transactionId => $composableBuilder(
+      column: $table.transactionId, builder: (column) => column);
+
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => column);
+
+  GeneratedColumn<String> get entryRole =>
+      $composableBuilder(column: $table.entryRole, builder: (column) => column);
+
+  GeneratedColumn<int> get amountMinor => $composableBuilder(
+      column: $table.amountMinor, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Decimal, String> get fxRateToBase =>
+      $composableBuilder(
+          column: $table.fxRateToBase, builder: (column) => column);
+
+  GeneratedColumn<String> get memo =>
+      $composableBuilder(column: $table.memo, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$LedgerEntriesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $LedgerEntriesTable,
+    LedgerEntryRow,
+    $$LedgerEntriesTableFilterComposer,
+    $$LedgerEntriesTableOrderingComposer,
+    $$LedgerEntriesTableAnnotationComposer,
+    $$LedgerEntriesTableCreateCompanionBuilder,
+    $$LedgerEntriesTableUpdateCompanionBuilder,
+    (
+      LedgerEntryRow,
+      BaseReferences<_$AppDatabase, $LedgerEntriesTable, LedgerEntryRow>
+    ),
+    LedgerEntryRow,
+    PrefetchHooks Function()> {
+  $$LedgerEntriesTableTableManager(_$AppDatabase db, $LedgerEntriesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LedgerEntriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LedgerEntriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LedgerEntriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> transactionId = const Value.absent(),
+            Value<String> accountId = const Value.absent(),
+            Value<String> categoryId = const Value.absent(),
+            Value<String> entryRole = const Value.absent(),
+            Value<int> amountMinor = const Value.absent(),
+            Value<String> currency = const Value.absent(),
+            Value<Decimal> fxRateToBase = const Value.absent(),
+            Value<String?> memo = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              LedgerEntriesCompanion(
+            id: id,
+            transactionId: transactionId,
+            accountId: accountId,
+            categoryId: categoryId,
+            entryRole: entryRole,
+            amountMinor: amountMinor,
+            currency: currency,
+            fxRateToBase: fxRateToBase,
+            memo: memo,
+            createdAt: createdAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String transactionId,
+            required String accountId,
+            required String categoryId,
+            required String entryRole,
+            required int amountMinor,
+            required String currency,
+            required Decimal fxRateToBase,
+            Value<String?> memo = const Value.absent(),
+            required DateTime createdAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              LedgerEntriesCompanion.insert(
+            id: id,
+            transactionId: transactionId,
+            accountId: accountId,
+            categoryId: categoryId,
+            entryRole: entryRole,
+            amountMinor: amountMinor,
+            currency: currency,
+            fxRateToBase: fxRateToBase,
+            memo: memo,
+            createdAt: createdAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$LedgerEntriesTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $LedgerEntriesTable,
+    LedgerEntryRow,
+    $$LedgerEntriesTableFilterComposer,
+    $$LedgerEntriesTableOrderingComposer,
+    $$LedgerEntriesTableAnnotationComposer,
+    $$LedgerEntriesTableCreateCompanionBuilder,
+    $$LedgerEntriesTableUpdateCompanionBuilder,
+    (
+      LedgerEntryRow,
+      BaseReferences<_$AppDatabase, $LedgerEntriesTable, LedgerEntryRow>
+    ),
+    LedgerEntryRow,
+    PrefetchHooks Function()>;
+typedef $$AssetLotsOrPositionsTableCreateCompanionBuilder
+    = AssetLotsOrPositionsCompanion Function({
+  required String id,
+  required String accountId,
+  required String categoryId,
+  required String assetId,
+  Value<Decimal> unitsHeld,
+  Value<int> totalCostBasisMinor,
+  Value<int> realizedPlMinor,
+  Value<int> totalDividendsMinor,
+  required String currency,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$AssetLotsOrPositionsTableUpdateCompanionBuilder
+    = AssetLotsOrPositionsCompanion Function({
+  Value<String> id,
+  Value<String> accountId,
+  Value<String> categoryId,
+  Value<String> assetId,
+  Value<Decimal> unitsHeld,
+  Value<int> totalCostBasisMinor,
+  Value<int> realizedPlMinor,
+  Value<int> totalDividendsMinor,
+  Value<String> currency,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$AssetLotsOrPositionsTableFilterComposer
+    extends Composer<_$AppDatabase, $AssetLotsOrPositionsTable> {
+  $$AssetLotsOrPositionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get assetId => $composableBuilder(
+      column: $table.assetId, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Decimal, Decimal, String> get unitsHeld =>
+      $composableBuilder(
+          column: $table.unitsHeld,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<int> get totalCostBasisMinor => $composableBuilder(
+      column: $table.totalCostBasisMinor,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get realizedPlMinor => $composableBuilder(
+      column: $table.realizedPlMinor,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get totalDividendsMinor => $composableBuilder(
+      column: $table.totalDividendsMinor,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+          column: $table.updatedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$AssetLotsOrPositionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AssetLotsOrPositionsTable> {
+  $$AssetLotsOrPositionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get assetId => $composableBuilder(
+      column: $table.assetId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get unitsHeld => $composableBuilder(
+      column: $table.unitsHeld, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get totalCostBasisMinor => $composableBuilder(
+      column: $table.totalCostBasisMinor,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get realizedPlMinor => $composableBuilder(
+      column: $table.realizedPlMinor,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get totalDividendsMinor => $composableBuilder(
+      column: $table.totalDividendsMinor,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$AssetLotsOrPositionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AssetLotsOrPositionsTable> {
+  $$AssetLotsOrPositionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => column);
+
+  GeneratedColumn<String> get assetId =>
+      $composableBuilder(column: $table.assetId, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Decimal, String> get unitsHeld =>
+      $composableBuilder(column: $table.unitsHeld, builder: (column) => column);
+
+  GeneratedColumn<int> get totalCostBasisMinor => $composableBuilder(
+      column: $table.totalCostBasisMinor, builder: (column) => column);
+
+  GeneratedColumn<int> get realizedPlMinor => $composableBuilder(
+      column: $table.realizedPlMinor, builder: (column) => column);
+
+  GeneratedColumn<int> get totalDividendsMinor => $composableBuilder(
+      column: $table.totalDividendsMinor, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$AssetLotsOrPositionsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $AssetLotsOrPositionsTable,
+    AssetPositionRow,
+    $$AssetLotsOrPositionsTableFilterComposer,
+    $$AssetLotsOrPositionsTableOrderingComposer,
+    $$AssetLotsOrPositionsTableAnnotationComposer,
+    $$AssetLotsOrPositionsTableCreateCompanionBuilder,
+    $$AssetLotsOrPositionsTableUpdateCompanionBuilder,
+    (
+      AssetPositionRow,
+      BaseReferences<_$AppDatabase, $AssetLotsOrPositionsTable,
+          AssetPositionRow>
+    ),
+    AssetPositionRow,
+    PrefetchHooks Function()> {
+  $$AssetLotsOrPositionsTableTableManager(
+      _$AppDatabase db, $AssetLotsOrPositionsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AssetLotsOrPositionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AssetLotsOrPositionsTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AssetLotsOrPositionsTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> accountId = const Value.absent(),
+            Value<String> categoryId = const Value.absent(),
+            Value<String> assetId = const Value.absent(),
+            Value<Decimal> unitsHeld = const Value.absent(),
+            Value<int> totalCostBasisMinor = const Value.absent(),
+            Value<int> realizedPlMinor = const Value.absent(),
+            Value<int> totalDividendsMinor = const Value.absent(),
+            Value<String> currency = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AssetLotsOrPositionsCompanion(
+            id: id,
+            accountId: accountId,
+            categoryId: categoryId,
+            assetId: assetId,
+            unitsHeld: unitsHeld,
+            totalCostBasisMinor: totalCostBasisMinor,
+            realizedPlMinor: realizedPlMinor,
+            totalDividendsMinor: totalDividendsMinor,
+            currency: currency,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String accountId,
+            required String categoryId,
+            required String assetId,
+            Value<Decimal> unitsHeld = const Value.absent(),
+            Value<int> totalCostBasisMinor = const Value.absent(),
+            Value<int> realizedPlMinor = const Value.absent(),
+            Value<int> totalDividendsMinor = const Value.absent(),
+            required String currency,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AssetLotsOrPositionsCompanion.insert(
+            id: id,
+            accountId: accountId,
+            categoryId: categoryId,
+            assetId: assetId,
+            unitsHeld: unitsHeld,
+            totalCostBasisMinor: totalCostBasisMinor,
+            realizedPlMinor: realizedPlMinor,
+            totalDividendsMinor: totalDividendsMinor,
+            currency: currency,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$AssetLotsOrPositionsTableProcessedTableManager
+    = ProcessedTableManager<
+        _$AppDatabase,
+        $AssetLotsOrPositionsTable,
+        AssetPositionRow,
+        $$AssetLotsOrPositionsTableFilterComposer,
+        $$AssetLotsOrPositionsTableOrderingComposer,
+        $$AssetLotsOrPositionsTableAnnotationComposer,
+        $$AssetLotsOrPositionsTableCreateCompanionBuilder,
+        $$AssetLotsOrPositionsTableUpdateCompanionBuilder,
+        (
+          AssetPositionRow,
+          BaseReferences<_$AppDatabase, $AssetLotsOrPositionsTable,
+              AssetPositionRow>
+        ),
+        AssetPositionRow,
+        PrefetchHooks Function()>;
+typedef $$AssetTradeRecordsTableCreateCompanionBuilder
+    = AssetTradeRecordsCompanion Function({
+  required String id,
+  required String transactionId,
+  required String positionId,
+  required String accountId,
+  required String categoryId,
+  required String assetId,
+  required String tradeType,
+  required Decimal units,
+  required Decimal unitPrice,
+  required int grossAmountMinor,
+  Value<int> feeMinor,
+  required int netCashImpactMinor,
+  required int costBasisDeltaMinor,
+  Value<int> realizedPlMinor,
+  required DateTime executedAt,
+  Value<int> rowid,
+});
+typedef $$AssetTradeRecordsTableUpdateCompanionBuilder
+    = AssetTradeRecordsCompanion Function({
+  Value<String> id,
+  Value<String> transactionId,
+  Value<String> positionId,
+  Value<String> accountId,
+  Value<String> categoryId,
+  Value<String> assetId,
+  Value<String> tradeType,
+  Value<Decimal> units,
+  Value<Decimal> unitPrice,
+  Value<int> grossAmountMinor,
+  Value<int> feeMinor,
+  Value<int> netCashImpactMinor,
+  Value<int> costBasisDeltaMinor,
+  Value<int> realizedPlMinor,
+  Value<DateTime> executedAt,
+  Value<int> rowid,
+});
+
+class $$AssetTradeRecordsTableFilterComposer
+    extends Composer<_$AppDatabase, $AssetTradeRecordsTable> {
+  $$AssetTradeRecordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get transactionId => $composableBuilder(
+      column: $table.transactionId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get positionId => $composableBuilder(
+      column: $table.positionId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get assetId => $composableBuilder(
+      column: $table.assetId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get tradeType => $composableBuilder(
+      column: $table.tradeType, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Decimal, Decimal, String> get units =>
+      $composableBuilder(
+          column: $table.units,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<Decimal, Decimal, String> get unitPrice =>
+      $composableBuilder(
+          column: $table.unitPrice,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<int> get grossAmountMinor => $composableBuilder(
+      column: $table.grossAmountMinor,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get feeMinor => $composableBuilder(
+      column: $table.feeMinor, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get netCashImpactMinor => $composableBuilder(
+      column: $table.netCashImpactMinor,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get costBasisDeltaMinor => $composableBuilder(
+      column: $table.costBasisDeltaMinor,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get realizedPlMinor => $composableBuilder(
+      column: $table.realizedPlMinor,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get executedAt =>
+      $composableBuilder(
+          column: $table.executedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$AssetTradeRecordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AssetTradeRecordsTable> {
+  $$AssetTradeRecordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get transactionId => $composableBuilder(
+      column: $table.transactionId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get positionId => $composableBuilder(
+      column: $table.positionId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get assetId => $composableBuilder(
+      column: $table.assetId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get tradeType => $composableBuilder(
+      column: $table.tradeType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get units => $composableBuilder(
+      column: $table.units, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get unitPrice => $composableBuilder(
+      column: $table.unitPrice, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get grossAmountMinor => $composableBuilder(
+      column: $table.grossAmountMinor,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get feeMinor => $composableBuilder(
+      column: $table.feeMinor, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get netCashImpactMinor => $composableBuilder(
+      column: $table.netCashImpactMinor,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get costBasisDeltaMinor => $composableBuilder(
+      column: $table.costBasisDeltaMinor,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get realizedPlMinor => $composableBuilder(
+      column: $table.realizedPlMinor,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get executedAt => $composableBuilder(
+      column: $table.executedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$AssetTradeRecordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AssetTradeRecordsTable> {
+  $$AssetTradeRecordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get transactionId => $composableBuilder(
+      column: $table.transactionId, builder: (column) => column);
+
+  GeneratedColumn<String> get positionId => $composableBuilder(
+      column: $table.positionId, builder: (column) => column);
+
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => column);
+
+  GeneratedColumn<String> get assetId =>
+      $composableBuilder(column: $table.assetId, builder: (column) => column);
+
+  GeneratedColumn<String> get tradeType =>
+      $composableBuilder(column: $table.tradeType, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Decimal, String> get units =>
+      $composableBuilder(column: $table.units, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Decimal, String> get unitPrice =>
+      $composableBuilder(column: $table.unitPrice, builder: (column) => column);
+
+  GeneratedColumn<int> get grossAmountMinor => $composableBuilder(
+      column: $table.grossAmountMinor, builder: (column) => column);
+
+  GeneratedColumn<int> get feeMinor =>
+      $composableBuilder(column: $table.feeMinor, builder: (column) => column);
+
+  GeneratedColumn<int> get netCashImpactMinor => $composableBuilder(
+      column: $table.netCashImpactMinor, builder: (column) => column);
+
+  GeneratedColumn<int> get costBasisDeltaMinor => $composableBuilder(
+      column: $table.costBasisDeltaMinor, builder: (column) => column);
+
+  GeneratedColumn<int> get realizedPlMinor => $composableBuilder(
+      column: $table.realizedPlMinor, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get executedAt =>
+      $composableBuilder(
+          column: $table.executedAt, builder: (column) => column);
+}
+
+class $$AssetTradeRecordsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $AssetTradeRecordsTable,
+    AssetTradeRecordRow,
+    $$AssetTradeRecordsTableFilterComposer,
+    $$AssetTradeRecordsTableOrderingComposer,
+    $$AssetTradeRecordsTableAnnotationComposer,
+    $$AssetTradeRecordsTableCreateCompanionBuilder,
+    $$AssetTradeRecordsTableUpdateCompanionBuilder,
+    (
+      AssetTradeRecordRow,
+      BaseReferences<_$AppDatabase, $AssetTradeRecordsTable,
+          AssetTradeRecordRow>
+    ),
+    AssetTradeRecordRow,
+    PrefetchHooks Function()> {
+  $$AssetTradeRecordsTableTableManager(
+      _$AppDatabase db, $AssetTradeRecordsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AssetTradeRecordsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AssetTradeRecordsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AssetTradeRecordsTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> transactionId = const Value.absent(),
+            Value<String> positionId = const Value.absent(),
+            Value<String> accountId = const Value.absent(),
+            Value<String> categoryId = const Value.absent(),
+            Value<String> assetId = const Value.absent(),
+            Value<String> tradeType = const Value.absent(),
+            Value<Decimal> units = const Value.absent(),
+            Value<Decimal> unitPrice = const Value.absent(),
+            Value<int> grossAmountMinor = const Value.absent(),
+            Value<int> feeMinor = const Value.absent(),
+            Value<int> netCashImpactMinor = const Value.absent(),
+            Value<int> costBasisDeltaMinor = const Value.absent(),
+            Value<int> realizedPlMinor = const Value.absent(),
+            Value<DateTime> executedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AssetTradeRecordsCompanion(
+            id: id,
+            transactionId: transactionId,
+            positionId: positionId,
+            accountId: accountId,
+            categoryId: categoryId,
+            assetId: assetId,
+            tradeType: tradeType,
+            units: units,
+            unitPrice: unitPrice,
+            grossAmountMinor: grossAmountMinor,
+            feeMinor: feeMinor,
+            netCashImpactMinor: netCashImpactMinor,
+            costBasisDeltaMinor: costBasisDeltaMinor,
+            realizedPlMinor: realizedPlMinor,
+            executedAt: executedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String transactionId,
+            required String positionId,
+            required String accountId,
+            required String categoryId,
+            required String assetId,
+            required String tradeType,
+            required Decimal units,
+            required Decimal unitPrice,
+            required int grossAmountMinor,
+            Value<int> feeMinor = const Value.absent(),
+            required int netCashImpactMinor,
+            required int costBasisDeltaMinor,
+            Value<int> realizedPlMinor = const Value.absent(),
+            required DateTime executedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AssetTradeRecordsCompanion.insert(
+            id: id,
+            transactionId: transactionId,
+            positionId: positionId,
+            accountId: accountId,
+            categoryId: categoryId,
+            assetId: assetId,
+            tradeType: tradeType,
+            units: units,
+            unitPrice: unitPrice,
+            grossAmountMinor: grossAmountMinor,
+            feeMinor: feeMinor,
+            netCashImpactMinor: netCashImpactMinor,
+            costBasisDeltaMinor: costBasisDeltaMinor,
+            realizedPlMinor: realizedPlMinor,
+            executedAt: executedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$AssetTradeRecordsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $AssetTradeRecordsTable,
+    AssetTradeRecordRow,
+    $$AssetTradeRecordsTableFilterComposer,
+    $$AssetTradeRecordsTableOrderingComposer,
+    $$AssetTradeRecordsTableAnnotationComposer,
+    $$AssetTradeRecordsTableCreateCompanionBuilder,
+    $$AssetTradeRecordsTableUpdateCompanionBuilder,
+    (
+      AssetTradeRecordRow,
+      BaseReferences<_$AppDatabase, $AssetTradeRecordsTable,
+          AssetTradeRecordRow>
+    ),
+    AssetTradeRecordRow,
+    PrefetchHooks Function()>;
+typedef $$FxRatesTableCreateCompanionBuilder = FxRatesCompanion Function({
+  required String baseCurrency,
+  required String quoteCurrency,
+  required Decimal rate,
+  required String source,
+  required DateTime fetchedAt,
+  Value<int> rowid,
+});
+typedef $$FxRatesTableUpdateCompanionBuilder = FxRatesCompanion Function({
+  Value<String> baseCurrency,
+  Value<String> quoteCurrency,
+  Value<Decimal> rate,
+  Value<String> source,
+  Value<DateTime> fetchedAt,
+  Value<int> rowid,
+});
+
+class $$FxRatesTableFilterComposer
+    extends Composer<_$AppDatabase, $FxRatesTable> {
+  $$FxRatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get baseCurrency => $composableBuilder(
+      column: $table.baseCurrency, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get quoteCurrency => $composableBuilder(
+      column: $table.quoteCurrency, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Decimal, Decimal, String> get rate =>
+      $composableBuilder(
+          column: $table.rate,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<String> get source => $composableBuilder(
+      column: $table.source, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get fetchedAt =>
+      $composableBuilder(
+          column: $table.fetchedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$FxRatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $FxRatesTable> {
+  $$FxRatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get baseCurrency => $composableBuilder(
+      column: $table.baseCurrency,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get quoteCurrency => $composableBuilder(
+      column: $table.quoteCurrency,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get rate => $composableBuilder(
+      column: $table.rate, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get source => $composableBuilder(
+      column: $table.source, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get fetchedAt => $composableBuilder(
+      column: $table.fetchedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$FxRatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FxRatesTable> {
+  $$FxRatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get baseCurrency => $composableBuilder(
+      column: $table.baseCurrency, builder: (column) => column);
+
+  GeneratedColumn<String> get quoteCurrency => $composableBuilder(
+      column: $table.quoteCurrency, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Decimal, String> get rate =>
+      $composableBuilder(column: $table.rate, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get fetchedAt =>
+      $composableBuilder(column: $table.fetchedAt, builder: (column) => column);
+}
+
+class $$FxRatesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $FxRatesTable,
+    FxRateRow,
+    $$FxRatesTableFilterComposer,
+    $$FxRatesTableOrderingComposer,
+    $$FxRatesTableAnnotationComposer,
+    $$FxRatesTableCreateCompanionBuilder,
+    $$FxRatesTableUpdateCompanionBuilder,
+    (FxRateRow, BaseReferences<_$AppDatabase, $FxRatesTable, FxRateRow>),
+    FxRateRow,
+    PrefetchHooks Function()> {
+  $$FxRatesTableTableManager(_$AppDatabase db, $FxRatesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FxRatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FxRatesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FxRatesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> baseCurrency = const Value.absent(),
+            Value<String> quoteCurrency = const Value.absent(),
+            Value<Decimal> rate = const Value.absent(),
+            Value<String> source = const Value.absent(),
+            Value<DateTime> fetchedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              FxRatesCompanion(
+            baseCurrency: baseCurrency,
+            quoteCurrency: quoteCurrency,
+            rate: rate,
+            source: source,
+            fetchedAt: fetchedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String baseCurrency,
+            required String quoteCurrency,
+            required Decimal rate,
+            required String source,
+            required DateTime fetchedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              FxRatesCompanion.insert(
+            baseCurrency: baseCurrency,
+            quoteCurrency: quoteCurrency,
+            rate: rate,
+            source: source,
+            fetchedAt: fetchedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$FxRatesTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $FxRatesTable,
+    FxRateRow,
+    $$FxRatesTableFilterComposer,
+    $$FxRatesTableOrderingComposer,
+    $$FxRatesTableAnnotationComposer,
+    $$FxRatesTableCreateCompanionBuilder,
+    $$FxRatesTableUpdateCompanionBuilder,
+    (FxRateRow, BaseReferences<_$AppDatabase, $FxRatesTable, FxRateRow>),
+    FxRateRow,
+    PrefetchHooks Function()>;
+typedef $$SplitTemplatesTableCreateCompanionBuilder = SplitTemplatesCompanion
+    Function({
+  required String id,
+  required String name,
+  Value<String?> defaultAccountId,
+  Value<bool> isActive,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$SplitTemplatesTableUpdateCompanionBuilder = SplitTemplatesCompanion
+    Function({
+  Value<String> id,
+  Value<String> name,
+  Value<String?> defaultAccountId,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$SplitTemplatesTableFilterComposer
+    extends Composer<_$AppDatabase, $SplitTemplatesTable> {
+  $$SplitTemplatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get defaultAccountId => $composableBuilder(
+      column: $table.defaultAccountId,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+          column: $table.createdAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+          column: $table.updatedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$SplitTemplatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $SplitTemplatesTable> {
+  $$SplitTemplatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get defaultAccountId => $composableBuilder(
+      column: $table.defaultAccountId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$SplitTemplatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SplitTemplatesTable> {
+  $$SplitTemplatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get defaultAccountId => $composableBuilder(
+      column: $table.defaultAccountId, builder: (column) => column);
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$SplitTemplatesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $SplitTemplatesTable,
+    SplitTemplateRow,
+    $$SplitTemplatesTableFilterComposer,
+    $$SplitTemplatesTableOrderingComposer,
+    $$SplitTemplatesTableAnnotationComposer,
+    $$SplitTemplatesTableCreateCompanionBuilder,
+    $$SplitTemplatesTableUpdateCompanionBuilder,
+    (
+      SplitTemplateRow,
+      BaseReferences<_$AppDatabase, $SplitTemplatesTable, SplitTemplateRow>
+    ),
+    SplitTemplateRow,
+    PrefetchHooks Function()> {
+  $$SplitTemplatesTableTableManager(
+      _$AppDatabase db, $SplitTemplatesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SplitTemplatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SplitTemplatesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SplitTemplatesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<String?> defaultAccountId = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SplitTemplatesCompanion(
+            id: id,
+            name: name,
+            defaultAccountId: defaultAccountId,
+            isActive: isActive,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String name,
+            Value<String?> defaultAccountId = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            required DateTime createdAt,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SplitTemplatesCompanion.insert(
+            id: id,
+            name: name,
+            defaultAccountId: defaultAccountId,
+            isActive: isActive,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$SplitTemplatesTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $SplitTemplatesTable,
+    SplitTemplateRow,
+    $$SplitTemplatesTableFilterComposer,
+    $$SplitTemplatesTableOrderingComposer,
+    $$SplitTemplatesTableAnnotationComposer,
+    $$SplitTemplatesTableCreateCompanionBuilder,
+    $$SplitTemplatesTableUpdateCompanionBuilder,
+    (
+      SplitTemplateRow,
+      BaseReferences<_$AppDatabase, $SplitTemplatesTable, SplitTemplateRow>
+    ),
+    SplitTemplateRow,
+    PrefetchHooks Function()>;
+typedef $$SplitTemplateItemsTableCreateCompanionBuilder
+    = SplitTemplateItemsCompanion Function({
+  required String id,
+  required String templateId,
+  required String categoryId,
+  required int allocationBps,
+  Value<int> sortOrder,
+  Value<int> rowid,
+});
+typedef $$SplitTemplateItemsTableUpdateCompanionBuilder
+    = SplitTemplateItemsCompanion Function({
+  Value<String> id,
+  Value<String> templateId,
+  Value<String> categoryId,
+  Value<int> allocationBps,
+  Value<int> sortOrder,
+  Value<int> rowid,
+});
+
+class $$SplitTemplateItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $SplitTemplateItemsTable> {
+  $$SplitTemplateItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get templateId => $composableBuilder(
+      column: $table.templateId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get allocationBps => $composableBuilder(
+      column: $table.allocationBps, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+      column: $table.sortOrder, builder: (column) => ColumnFilters(column));
+}
+
+class $$SplitTemplateItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SplitTemplateItemsTable> {
+  $$SplitTemplateItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get templateId => $composableBuilder(
+      column: $table.templateId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get allocationBps => $composableBuilder(
+      column: $table.allocationBps,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+      column: $table.sortOrder, builder: (column) => ColumnOrderings(column));
+}
+
+class $$SplitTemplateItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SplitTemplateItemsTable> {
+  $$SplitTemplateItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get templateId => $composableBuilder(
+      column: $table.templateId, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => column);
+
+  GeneratedColumn<int> get allocationBps => $composableBuilder(
+      column: $table.allocationBps, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+}
+
+class $$SplitTemplateItemsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $SplitTemplateItemsTable,
+    SplitTemplateItemRow,
+    $$SplitTemplateItemsTableFilterComposer,
+    $$SplitTemplateItemsTableOrderingComposer,
+    $$SplitTemplateItemsTableAnnotationComposer,
+    $$SplitTemplateItemsTableCreateCompanionBuilder,
+    $$SplitTemplateItemsTableUpdateCompanionBuilder,
+    (
+      SplitTemplateItemRow,
+      BaseReferences<_$AppDatabase, $SplitTemplateItemsTable,
+          SplitTemplateItemRow>
+    ),
+    SplitTemplateItemRow,
+    PrefetchHooks Function()> {
+  $$SplitTemplateItemsTableTableManager(
+      _$AppDatabase db, $SplitTemplateItemsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SplitTemplateItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SplitTemplateItemsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SplitTemplateItemsTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> templateId = const Value.absent(),
+            Value<String> categoryId = const Value.absent(),
+            Value<int> allocationBps = const Value.absent(),
+            Value<int> sortOrder = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SplitTemplateItemsCompanion(
+            id: id,
+            templateId: templateId,
+            categoryId: categoryId,
+            allocationBps: allocationBps,
+            sortOrder: sortOrder,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String templateId,
+            required String categoryId,
+            required int allocationBps,
+            Value<int> sortOrder = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SplitTemplateItemsCompanion.insert(
+            id: id,
+            templateId: templateId,
+            categoryId: categoryId,
+            allocationBps: allocationBps,
+            sortOrder: sortOrder,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$SplitTemplateItemsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $SplitTemplateItemsTable,
+    SplitTemplateItemRow,
+    $$SplitTemplateItemsTableFilterComposer,
+    $$SplitTemplateItemsTableOrderingComposer,
+    $$SplitTemplateItemsTableAnnotationComposer,
+    $$SplitTemplateItemsTableCreateCompanionBuilder,
+    $$SplitTemplateItemsTableUpdateCompanionBuilder,
+    (
+      SplitTemplateItemRow,
+      BaseReferences<_$AppDatabase, $SplitTemplateItemsTable,
+          SplitTemplateItemRow>
+    ),
+    SplitTemplateItemRow,
+    PrefetchHooks Function()>;
+typedef $$AppSettingsTableCreateCompanionBuilder = AppSettingsCompanion
+    Function({
+  required String key,
+  required String value,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$AppSettingsTableUpdateCompanionBuilder = AppSettingsCompanion
+    Function({
+  Value<String> key,
+  Value<String> value,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$AppSettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $AppSettingsTable> {
+  $$AppSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+      column: $table.key, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get value => $composableBuilder(
+      column: $table.value, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+          column: $table.updatedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$AppSettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AppSettingsTable> {
+  $$AppSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+      column: $table.key, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get value => $composableBuilder(
+      column: $table.value, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$AppSettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AppSettingsTable> {
+  $$AppSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$AppSettingsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $AppSettingsTable,
+    AppSettingRow,
+    $$AppSettingsTableFilterComposer,
+    $$AppSettingsTableOrderingComposer,
+    $$AppSettingsTableAnnotationComposer,
+    $$AppSettingsTableCreateCompanionBuilder,
+    $$AppSettingsTableUpdateCompanionBuilder,
+    (
+      AppSettingRow,
+      BaseReferences<_$AppDatabase, $AppSettingsTable, AppSettingRow>
+    ),
+    AppSettingRow,
+    PrefetchHooks Function()> {
+  $$AppSettingsTableTableManager(_$AppDatabase db, $AppSettingsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AppSettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AppSettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AppSettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AppSettingsCompanion(
+            key: key,
+            value: value,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String key,
+            required String value,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              AppSettingsCompanion.insert(
+            key: key,
+            value: value,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$AppSettingsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $AppSettingsTable,
+    AppSettingRow,
+    $$AppSettingsTableFilterComposer,
+    $$AppSettingsTableOrderingComposer,
+    $$AppSettingsTableAnnotationComposer,
+    $$AppSettingsTableCreateCompanionBuilder,
+    $$AppSettingsTableUpdateCompanionBuilder,
+    (
+      AppSettingRow,
+      BaseReferences<_$AppDatabase, $AppSettingsTable, AppSettingRow>
+    ),
+    AppSettingRow,
+    PrefetchHooks Function()>;
+
+class $AppDatabaseManager {
+  final _$AppDatabase _db;
+  $AppDatabaseManager(this._db);
+  $$AccountsTableTableManager get accounts =>
+      $$AccountsTableTableManager(_db, _db.accounts);
+  $$CategoriesTableTableManager get categories =>
+      $$CategoriesTableTableManager(_db, _db.categories);
+  $$AssetsTableTableManager get assets =>
+      $$AssetsTableTableManager(_db, _db.assets);
+  $$TransactionsTableTableManager get transactions =>
+      $$TransactionsTableTableManager(_db, _db.transactions);
+  $$LedgerEntriesTableTableManager get ledgerEntries =>
+      $$LedgerEntriesTableTableManager(_db, _db.ledgerEntries);
+  $$AssetLotsOrPositionsTableTableManager get assetLotsOrPositions =>
+      $$AssetLotsOrPositionsTableTableManager(_db, _db.assetLotsOrPositions);
+  $$AssetTradeRecordsTableTableManager get assetTradeRecords =>
+      $$AssetTradeRecordsTableTableManager(_db, _db.assetTradeRecords);
+  $$FxRatesTableTableManager get fxRates =>
+      $$FxRatesTableTableManager(_db, _db.fxRates);
+  $$SplitTemplatesTableTableManager get splitTemplates =>
+      $$SplitTemplatesTableTableManager(_db, _db.splitTemplates);
+  $$SplitTemplateItemsTableTableManager get splitTemplateItems =>
+      $$SplitTemplateItemsTableTableManager(_db, _db.splitTemplateItems);
+  $$AppSettingsTableTableManager get appSettings =>
+      $$AppSettingsTableTableManager(_db, _db.appSettings);
+}
