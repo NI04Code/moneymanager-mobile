@@ -46,7 +46,7 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
       categoryId:
           widget.categories.isNotEmpty ? widget.categories.first.id : null,
       amountCtrl: TextEditingController(),
-    ));
+    ),);
   }
 
   @override
@@ -73,7 +73,7 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
         const SizedBox(height: 10),
         if (widget.templates.isNotEmpty) ...[
           DropdownButtonFormField<String?>(
-            value: _templateId,
+            initialValue: _templateId,
             decoration: const InputDecoration(
               labelText: 'Payday Split Template (Optional)',
             ),
@@ -145,7 +145,7 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
                       ? widget.categories.first.id
                       : null,
                   amountCtrl: TextEditingController(),
-                ));
+                ),);
               }),
             ),
           ),

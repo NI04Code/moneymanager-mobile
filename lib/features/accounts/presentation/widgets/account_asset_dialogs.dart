@@ -25,7 +25,7 @@ Future<void> showCreateAccountDialog(BuildContext context, WidgetRef ref) async 
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<AccountType>(
-              value: type,
+              initialValue: type,
               decoration: const InputDecoration(labelText: 'Type'),
               items: AccountType.values
                   .map(
@@ -104,7 +104,7 @@ Future<void> showCreateAssetDialog(BuildContext context, WidgetRef ref) async {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<AssetClass>(
-                value: assetClass,
+                initialValue: assetClass,
                 decoration: const InputDecoration(labelText: 'Asset Class'),
                 items: AssetClass.values
                     .map(
@@ -117,7 +117,7 @@ Future<void> showCreateAssetDialog(BuildContext context, WidgetRef ref) async {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<PriceSource>(
-                value: priceSource,
+                initialValue: priceSource,
                 decoration: const InputDecoration(labelText: 'Price Source'),
                 items: PriceSource.values
                     .map(

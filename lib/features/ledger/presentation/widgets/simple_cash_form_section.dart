@@ -56,7 +56,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<String>(
-          value: _accountId,
+          initialValue: _accountId,
           decoration: const InputDecoration(labelText: 'Account'),
           items: widget.accounts
               .map(
@@ -70,7 +70,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
-          value: _categoryId,
+          initialValue: _categoryId,
           decoration: const InputDecoration(labelText: 'Category'),
           items: widget.categories
               .map(

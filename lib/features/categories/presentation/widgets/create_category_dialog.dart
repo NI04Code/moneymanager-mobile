@@ -31,7 +31,7 @@ Future<void> showCreateCategoryDialog(
             if (parentCategory == null) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<CategoryType>(
-                value: selectedType,
+                initialValue: selectedType,
                 decoration: const InputDecoration(labelText: 'Type'),
                 items: CategoryType.values
                     .map(

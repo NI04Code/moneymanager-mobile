@@ -90,7 +90,7 @@ class _InvestmentTradeFormSectionState
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
-          value: _assetId,
+          initialValue: _assetId,
           decoration: const InputDecoration(labelText: 'Asset'),
           items: widget.assets
               .map(
@@ -128,7 +128,7 @@ class _InvestmentTradeFormSectionState
             InvestmentEntryMode.buy => 'Record Asset Buy',
             InvestmentEntryMode.sell => 'Record Asset Sell',
             InvestmentEntryMode.dividend => 'Record Dividend',
-          }),
+          },),
         ),
       ],
     );

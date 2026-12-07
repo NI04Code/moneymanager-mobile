@@ -19,3 +19,12 @@ Thumbs.db
 *.db-wal
 *.db-shm
 *.sqlite
+
+# Workspace skills & local plugins (gitignored)
+.agents/skills/
+.agents/plugins/
+
+# env
+.env
+.env.*
+!.env.example

@@ -7,6 +7,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
 import 'package:sqlite3/open.dart';
 
+void _configureSqlCipherInIsolate() {
+  if (Platform.isAndroid) {
+    open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
+  }
+}
+
 /// Opens the persistent local SQLite database with optional SQLCipher
 /// encryption.
 ///
@@ -29,6 +35,7 @@ QueryExecutor openPersistentConnection({
 
     return NativeDatabase.createInBackground(
       dbFile,
+      isolateSetup: _configureSqlCipherInIsolate,
       setup: (rawDb) {
         if (encryptionPassphrase != null && encryptionPassphrase.isNotEmpty) {
           final escaped = encryptionPassphrase.replaceAll("'", "''");

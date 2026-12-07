@@ -19,7 +19,7 @@ class AccountDropdownField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DropdownButtonFormField<String>(
-      value: value,
+      initialValue: value,
       decoration: InputDecoration(labelText: label),
       items: accounts
           .map(
@@ -51,7 +51,7 @@ class CategoryDropdownField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DropdownButtonFormField<String>(
-      value: value,
+      initialValue: value,
       decoration: InputDecoration(labelText: label),
       items: categories
           .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name)))

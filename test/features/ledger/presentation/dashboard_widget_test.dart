@@ -66,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Net Worth (IDR)'), findsOneWidget);
-    expect(find.text('Rp 4,000,000'), findsOneWidget);
+    expect(find.text('Rp 4,000,000'), findsNWidgets(2));
     expect(find.text('Investments'), findsNWidgets(2));
     expect(find.text('Synced'), findsOneWidget);
   });

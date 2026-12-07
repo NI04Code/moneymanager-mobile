@@ -155,7 +155,7 @@ abstract final class DecimalMath {
       remainders.add((index: i, rem: remVal));
     }
 
-    var leftover = absTotal - allocated;
+    final leftover = absTotal - allocated;
     remainders.sort((a, b) {
       final cmp = b.rem.compareTo(a.rem);
       return cmp != 0 ? cmp : a.index.compareTo(b.index);

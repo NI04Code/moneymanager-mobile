@@ -11,8 +11,8 @@ For a full explanation of the domain model, database schema, double-entry invari
 Ensure the following tools are installed and available on your `PATH`:
 
 - **Flutter SDK** `>= 3.24.0` (includes **Dart SDK** `>= 3.5.0`)
-- **Android Studio / Android SDK** (for Android emulator or device builds)
-- **Xcode** on macOS (for iOS simulator or device builds)
+- **Android Studio / Android SDK** (for Android emulator or device builds; accept licenses via `flutter doctor --android-licenses`)
+- **Xcode & CocoaPods** on macOS (for iOS simulator or device builds)
 - **Git**
 
 Verify your installation:
@@ -25,17 +25,27 @@ flutter doctor
 
 ---
 
-## 2. One-Time Platform Initialization
+## Supported Platforms & Device Requirements
 
-This repository currently contains the Flutter application source (`pubspec.yaml`, `lib/`, `test/`, `analysis_options.yaml`) without generated native platform runner directories (`android/`, `ios/`, etc.).
+| Platform | Minimum OS / Deployment Target | Target / Compile SDK | Supported Architectures | Build Toolchain Requirements |
+|---|---|---|---|---|
+| **Android** | **Android 7.0 (API 24)** | Compile / Target **API 36** | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` | Java **17**, AGP `9.3.1`, Kotlin `2.4.20`, Android NDK (`30.0.16248370` in `android/app/build.gradle.kts`) |
+| **iOS** | **iOS 15.0+** | Latest Xcode iOS SDK | `arm64` (devices & Apple Silicon simulator), `x86_64` (Intel simulator) | macOS with Xcode & CocoaPods |
+| **Web (Chrome/Edge)** | *Not supported* | — | — | Uses native `dart:io` and `sqlcipher_flutter_libs` C FFI |
 
-From the project root, generate the native platform folders without overwriting existing files:
+> **Android Permissions:** `android/app/src/main/AndroidManifest.xml` declares `android.permission.INTERNET` for background price/FX sync (Yahoo Finance, CoinGecko, Frankfurter). All core ledger and portfolio features still operate 100% offline without network access.
+
+---
+
+## 2. Platform Folders (Already Initialized)
+
+The `android/` and `ios/` runner folders are already generated in this repository. If you ever need to regenerate platform files (or add desktop support such as Windows), run:
 
 ```powershell
 flutter create --platforms=android,ios .
 ```
 
-> **Note:** If `flutter create` generates a default `test/widget_test.dart`, you can remove it since the project already has dedicated unit, integration, and widget tests under `test/`.
+> **Note:** If `flutter create` generates a default `test/widget_test.dart`, delete it since the project already has dedicated unit, integration, and widget tests under `test/`.
 
 ---
 
@@ -132,5 +142,6 @@ flutter build ios --release
 ## 9. Troubleshooting
 
 - **Missing `*.g.dart` compile errors:** Re-run `dart run build_runner build --delete-conflicting-outputs`.
+- **Android NDK version error (`Android sdkmanager did not install NDK ...`):** Check your installed NDK version under `$env:LOCALAPPDATA\Android\sdk\ndk` (or Android Studio **SDK Manager → SDK Tools → Show Package Details → NDK (Side by side)**) and ensure `ndkVersion` in `android/app/build.gradle.kts` matches an installed NDK folder (currently `"30.0.16248370"`).
 - **Android SQLCipher native library conflict:** `pubspec.yaml` uses `sqlcipher_flutter_libs` (not `sqlite3_flutter_libs`) to support optional `PRAGMA key` encryption alongside standard SQLite. Do not add `sqlite3_flutter_libs` simultaneously, as the native libraries will collide on Android.
 - **Offline / HTTP 429 during market sync:** Background sync skips updates gracefully and preserves cached SQLite prices in `assets.last_price` and `fx_rates`. Pull down on the **Dashboard** to trigger a manual refresh once online.

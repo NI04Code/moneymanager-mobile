@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
+import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/split_template.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/deposit_form_section.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/investment_trade_form_section.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/simple_cash_form_section.dart';
@@ -35,12 +39,13 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
             .valueOrNull
             ?.map((e) => e.account)
             .toList(growable: false) ??
-        const [];
+        const <Account>[];
     final categories =
-        ref.watch(allCategoriesProvider).valueOrNull ?? const [];
-    final assets = ref.watch(allAssetsProvider).valueOrNull ?? const [];
+        ref.watch(allCategoriesProvider).valueOrNull ?? const <Category>[];
+    final assets =
+        ref.watch(allAssetsProvider).valueOrNull ?? const <Asset>[];
     final templates =
-        ref.watch(splitTemplatesProvider).valueOrNull ?? const [];
+        ref.watch(splitTemplatesProvider).valueOrNull ?? const <SplitTemplate>[];
 
     return Padding(
       padding: EdgeInsets.only(
@@ -103,15 +108,11 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
   }
 
   Widget _buildForm(
-    List<dynamic> accounts,
-    List<dynamic> categories,
-    List<dynamic> assets,
-    List<dynamic> templates,
+    List<Account> accList,
+    List<Category> catList,
+    List<Asset> assetList,
+    List<SplitTemplate> tplList,
   ) {
-    final accList = accounts.cast();
-    final catList = categories.cast();
-    final assetList = assets.cast();
-    final tplList = templates.cast();
 
     void onSuccess() {
       if (mounted) Navigator.pop(context);
