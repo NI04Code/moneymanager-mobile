@@ -11,7 +11,7 @@ class Accounts extends Table {
   TextColumn get id => text()();
   TextColumn get name => text().withLength(min: 1, max: 100)();
 
-  /// One of: 'bank', 'ewallet', 'broker', 'cash'.
+  /// Strictly segregated workspace type: 'daily' or 'investment'.
   TextColumn get accountType => text()();
 
   /// Uppercase ISO 4217 code (e.g., 'IDR', 'USD', 'SGD').
@@ -30,7 +30,7 @@ class Accounts extends Table {
 
   @override
   List<String> get customConstraints => [
-        "CHECK (account_type IN ('bank', 'ewallet', 'broker', 'cash'))",
+        "CHECK (account_type IN ('daily', 'investment'))",
         'CHECK (length(trim(currency)) >= 3)',
       ];
 }

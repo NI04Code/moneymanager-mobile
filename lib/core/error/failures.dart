@@ -31,6 +31,14 @@ final class InsufficientHoldingsFailure extends Failure {
   });
 }
 
+final class InsufficientFundsFailure extends Failure {
+  const InsufficientFundsFailure(
+    super.message, {
+    super.code = 'insufficient_funds',
+    super.cause,
+  });
+}
+
 final class CurrencyMismatchFailure extends Failure {
   const CurrencyMismatchFailure(
     super.message, {

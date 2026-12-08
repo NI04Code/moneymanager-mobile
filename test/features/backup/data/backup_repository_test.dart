@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -51,7 +52,7 @@ void main() {
     final now = DateTime.utc(2026, 12, 4, 10, 0);
     final acc = (await accountRepo.createAccount(
       name: 'Bank BCA',
-      accountType: AccountType.bank,
+      accountType: AccountType.daily,
       currency: 'IDR',
     ))
         .valueOrNull!;
@@ -82,6 +83,42 @@ void main() {
     expect(content, contains('Bank BCA'));
     expect(content, contains('Salary Bucket'));
     expect(content, contains('2500000'));
+  });
+
+  test('exports double-entry ledger rows to JSON including uncategorized inflows',
+      () async {
+    final now = DateTime.utc(2026, 12, 4, 11, 0);
+    final acc = (await accountRepo.createAccount(
+      name: 'Bank Mandiri',
+      accountType: AccountType.daily,
+      currency: 'IDR',
+    ))
+        .valueOrNull!;
+
+    final depRes = await ledgerRepo.recordDeposit(
+      RecordDepositCommand(
+        accountId: acc.id,
+        amountMinor: 1500000,
+        occurredAt: now,
+        description: 'Client Invoice',
+      ),
+    );
+    expect(depRes.isSuccess, isTrue);
+
+    final jsonPath = p.join(tempDir.path, 'ledger.json');
+    final res = await backupRepo.exportLedgerJson(destinationPath: jsonPath);
+    expect(res.isSuccess, isTrue);
+
+    final decoded =
+        jsonDecode(await File(jsonPath).readAsString()) as Map<String, dynamic>;
+    expect(decoded['exported_at_utc'], isNotNull);
+    final entries = decoded['entries'] as List<dynamic>;
+    expect(entries.length, 1);
+    final row = entries.first as Map<String, dynamic>;
+    expect(row['description'], 'Client Invoice');
+    expect(row['account'], 'Bank Mandiri');
+    expect(row['category'], 'Uncategorized');
+    expect(row['amount_minor'], 1500000);
   });
 
   test('rejects short passphrase on encrypted backup export', () async {

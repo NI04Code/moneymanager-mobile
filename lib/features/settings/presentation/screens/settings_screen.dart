@@ -1,0 +1,311 @@
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/core/theme/app_colors.dart';
+import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/ledger_segmented_control.dart';
+import 'package:moneymanager_mobile/features/backup/presentation/widgets/backup_dialogs.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
+import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final _fxCtrl = TextEditingController(text: '16000');
+
+  @override
+  void dispose() {
+    _fxCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+    final themePref = ref.watch(themeModeSettingProvider).valueOrNull ?? 'system';
+    final hideDefault =
+        ref.watch(hideBalancesDefaultProvider).valueOrNull ?? false;
+    final lastBackup = ref.watch(lastBackupAtProvider).valueOrNull ?? '';
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _SettingsHeader(onBack: () => Navigator.of(context).pop()),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageMargin,
+                  AppSpacing.lg,
+                  AppSpacing.pageMargin,
+                  AppSpacing.xl,
+                ),
+                children: [
+                  Text(
+                    'Base Currency & FX',
+                    style: AppTypography.labelLg(color: colors.onSurfaceMuted),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  LedgerCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Display Base Currency',
+                          style: AppTypography.bodyMd(
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        LedgerSegmentedControl<String>(
+                          options: const [
+                            LedgerSegmentOption(value: 'IDR', label: 'IDR'),
+                            LedgerSegmentOption(value: 'USD', label: 'USD'),
+                            LedgerSegmentOption(value: 'SGD', label: 'SGD'),
+                            LedgerSegmentOption(value: 'EUR', label: 'EUR'),
+                          ],
+                          selected: {'IDR', 'USD', 'SGD', 'EUR'}
+                                  .contains(baseCurrency)
+                              ? baseCurrency
+                              : 'IDR',
+                          onChanged: (next) =>
+                              setBaseCurrencyAndSync(ref, next),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          'Reference FX Override (1 USD → $baseCurrency)',
+                          style: AppTypography.bodySm(
+                            color: colors.onSurfaceMuted,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _fxCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Manual Rate',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            FilledButton(
+                              onPressed: () => _saveManualFx(baseCurrency),
+                              child: const Text('Save'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.section),
+                  Text(
+                    'Appearance & Privacy',
+                    style: AppTypography.labelLg(color: colors.onSurfaceMuted),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  LedgerCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Theme',
+                          style: AppTypography.bodyMd(
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        LedgerSegmentedControl<String>(
+                          options: const [
+                            LedgerSegmentOption(
+                              value: 'system',
+                              label: 'System',
+                            ),
+                            LedgerSegmentOption(value: 'light', label: 'Light'),
+                            LedgerSegmentOption(value: 'dark', label: 'Dark'),
+                          ],
+                          selected: {'system', 'light', 'dark'}.contains(themePref)
+                              ? themePref
+                              : 'system',
+                          onChanged: (next) => ref
+                              .read(marketCacheRepositoryProvider)
+                              .setSetting('theme_mode', next),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            'Hide Balances by Default',
+                            style: AppTypography.bodyMd(
+                              color: colors.onSurface,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'Mask figures on app launch',
+                            style: AppTypography.bodySm(
+                              color: colors.onSurfaceMuted,
+                            ),
+                          ),
+                          value: hideDefault,
+                          onChanged: (val) => ref
+                              .read(marketCacheRepositoryProvider)
+                              .setSetting(
+                                'hide_balances_default',
+                                val ? 'true' : 'false',
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.section),
+                  Text(
+                    'Backup & Export',
+                    style: AppTypography.labelLg(color: colors.onSurfaceMuted),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  LedgerCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: Icon(
+                            Icons.lock_outline,
+                            color: colors.primary,
+                          ),
+                          title: const Text('Encrypted Local Backup (.db)'),
+                          subtitle: Text(
+                            lastBackup.isEmpty
+                                ? 'No snapshot recorded yet'
+                                : 'Last snapshot: $lastBackup',
+                          ),
+                          trailing: const Text('Back Up'),
+                          onTap: () => showEncryptedExportDialog(context, ref),
+                        ),
+                        Divider(height: 1, thickness: 1, color: colors.outline),
+                        ListTile(
+                          leading: Icon(Icons.restore, color: colors.primary),
+                          title: const Text('Restore from Snapshot'),
+                          trailing: const Text('Restore'),
+                          onTap: () => showEncryptedImportDialog(context, ref),
+                        ),
+                        Divider(height: 1, thickness: 1, color: colors.outline),
+                        ListTile(
+                          leading: Icon(
+                            Icons.table_view_outlined,
+                            color: colors.primary,
+                          ),
+                          title: const Text('Export Ledger Data (CSV)'),
+                          trailing: const Text('CSV'),
+                          onTap: () => exportLedgerCsvAction(context, ref),
+                        ),
+                        Divider(height: 1, thickness: 1, color: colors.outline),
+                        ListTile(
+                          leading: Icon(
+                            Icons.data_object_outlined,
+                            color: colors.primary,
+                          ),
+                          title: const Text('Export Ledger Data (JSON)'),
+                          trailing: const Text('JSON'),
+                          onTap: () => exportLedgerJsonAction(context, ref),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveManualFx(String baseCurrency) async {
+    final parsed = Decimal.tryParse(_fxCtrl.text.trim());
+    if (parsed == null || parsed <= Decimal.zero) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid positive FX rate.')),
+      );
+      return;
+    }
+    final res = await ref.read(marketCacheRepositoryProvider).saveFxRates(
+          baseCurrency: 'USD',
+          rates: {baseCurrency: parsed},
+          source: FxRateSource.manual,
+        );
+    if (!mounted) return;
+    res.fold(
+      onSuccess: (_) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved 1 USD = $parsed $baseCurrency')),
+      ),
+      onFailure: (f) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(f.message)),
+      ),
+    );
+  }
+}
+
+class _SettingsHeader extends StatelessWidget {
+  const _SettingsHeader({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.pageMargin,
+        vertical: AppSpacing.md,
+      ),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(bottom: BorderSide(color: colors.outline, width: 1)),
+      ),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: onBack,
+            borderRadius: BorderRadius.circular(AppRadius.regular),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(Icons.arrow_back, size: 18, color: colors.onSurface),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Preferences & Data',
+                style: AppTypography.labelSm(color: colors.onSurfaceMuted),
+              ),
+              Text(
+                'Settings',
+                style: AppTypography.headlineMd(color: colors.onSurface),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -16,4 +16,8 @@ abstract interface class BackupRepository {
   Future<Result<String, Failure>> exportLedgerCsv({
     required String destinationPath,
   });
+
+  Future<Result<String, Failure>> exportLedgerJson({
+    required String destinationPath,
+  });
 }

@@ -28,6 +28,8 @@ class Categories extends Table {
   TextColumn get colorHex => text().nullable()();
   BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  IntColumn get monthlyBudgetCapMinor =>
+      integer().named('monthly_budget_cap').nullable()();
 
   IntColumn get createdAt => integer().map(const EpochMillisConverter())();
   IntColumn get updatedAt => integer().map(const EpochMillisConverter())();

@@ -40,3 +40,12 @@ class ExportLedgerCsvUseCase {
     return _repository.exportLedgerCsv(destinationPath: destinationPath);
   }
 }
+
+class ExportLedgerJsonUseCase {
+  const ExportLedgerJsonUseCase(this._repository);
+  final BackupRepository _repository;
+
+  Future<Result<String, Failure>> execute({required String destinationPath}) {
+    return _repository.exportLedgerJson(destinationPath: destinationPath);
+  }
+}

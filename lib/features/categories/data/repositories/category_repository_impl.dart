@@ -8,8 +8,11 @@ import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/core/utils/id_generator.dart';
 import 'package:moneymanager_mobile/features/categories/data/datasources/category_dao.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category_deletion.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category_ledger_item.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
 import 'package:moneymanager_mobile/features/categories/domain/repositories/category_repository.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
 
 class CategoryRepositoryImpl implements CategoryRepository {
   CategoryRepositoryImpl(this._dao, this._ids);
@@ -42,10 +45,16 @@ class CategoryRepositoryImpl implements CategoryRepository {
     String? icon,
     String? colorHex,
     int sortOrder = 0,
+    int? monthlyBudgetCapMinor,
   }) async {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty) {
       return const Err(ValidationFailure('Category name cannot be empty.'));
+    }
+    if (monthlyBudgetCapMinor != null && monthlyBudgetCapMinor < 0) {
+      return const Err(
+        ValidationFailure('Monthly budget cap cannot be negative.'),
+      );
     }
 
     try {
@@ -92,6 +101,7 @@ class CategoryRepositoryImpl implements CategoryRepository {
           icon: Value(icon),
           colorHex: Value(colorHex),
           sortOrder: Value(sortOrder),
+          monthlyBudgetCapMinor: Value(monthlyBudgetCapMinor),
           createdAt: now,
           updatedAt: now,
         ),
@@ -107,34 +117,86 @@ class CategoryRepositoryImpl implements CategoryRepository {
   Future<Result<Category, Failure>> updateCategory({
     required String id,
     String? name,
+    String? parentId,
+    bool updateParent = false,
     String? icon,
     String? colorHex,
     int? sortOrder,
     bool? isArchived,
+    int? monthlyBudgetCapMinor,
+    bool clearMonthlyBudgetCap = false,
   }) async {
     if (name != null && name.trim().isEmpty) {
       return const Err(ValidationFailure('Category name cannot be empty.'));
     }
-    try {
-      final existing = await _dao.getById(id);
-      if (existing == null) {
-        return Err(NotFoundFailure('Category "$id" not found.'));
-      }
-      await _dao.updateCategoryById(
-        id,
-        CategoriesCompanion(
-          name: name == null ? const Value.absent() : Value(name.trim()),
-          icon: icon == null ? const Value.absent() : Value(icon),
-          colorHex: colorHex == null ? const Value.absent() : Value(colorHex),
-          sortOrder:
-              sortOrder == null ? const Value.absent() : Value(sortOrder),
-          isArchived:
-              isArchived == null ? const Value.absent() : Value(isArchived),
-          updatedAt: Value(DateTime.now().toUtc()),
-        ),
+    if (monthlyBudgetCapMinor != null && monthlyBudgetCapMinor < 0) {
+      return const Err(
+        ValidationFailure('Monthly budget cap cannot be negative.'),
       );
-      final updated = await _dao.getById(id);
-      return Success(_mapRow(updated!));
+    }
+    try {
+      return await _dao.attachedDatabase.transaction(() async {
+        final existing = await _dao.getById(id);
+        if (existing == null) {
+          return Err(NotFoundFailure('Category "$id" not found.'));
+        }
+        if (updateParent && parentId != existing.parentId) {
+          var newDepth = 0;
+          if (parentId != null) {
+            final newParent = await _dao.getById(parentId);
+            if (newParent == null) {
+              return Err(
+                NotFoundFailure('Target parent "$parentId" not found.'),
+              );
+            }
+            if (newParent.categoryType != existing.categoryType) {
+              return const Err(
+                CategoryHierarchyFailure(
+                  'Cannot move category under a parent of a different category_type.',
+                ),
+              );
+            }
+            if (await _dao.wouldCreateCycle(
+              categoryId: id,
+              newParentId: parentId,
+            )) {
+              return const Err(
+                CategoryHierarchyFailure(
+                  'Cannot move a category into itself or one of its descendants.',
+                ),
+              );
+            }
+            newDepth = newParent.depth + 1;
+          }
+          await _dao.moveCategorySubtree(
+            categoryId: id,
+            newParentId: parentId,
+            newDepth: newDepth,
+            updatedAt: DateTime.now().toUtc(),
+          );
+        }
+
+        await _dao.updateCategoryById(
+          id,
+          CategoriesCompanion(
+            name: name == null ? const Value.absent() : Value(name.trim()),
+            icon: icon == null ? const Value.absent() : Value(icon),
+            colorHex: colorHex == null ? const Value.absent() : Value(colorHex),
+            sortOrder:
+                sortOrder == null ? const Value.absent() : Value(sortOrder),
+            isArchived:
+                isArchived == null ? const Value.absent() : Value(isArchived),
+            monthlyBudgetCapMinor: clearMonthlyBudgetCap
+                ? const Value(null)
+                : (monthlyBudgetCapMinor == null
+                    ? const Value.absent()
+                    : Value(monthlyBudgetCapMinor)),
+            updatedAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+        final updated = await _dao.getById(id);
+        return Success(_mapRow(updated!));
+      });
     } catch (e) {
       return Err(DatabaseFailure('Failed to update category: $e', cause: e));
     }
@@ -195,6 +257,150 @@ class CategoryRepositoryImpl implements CategoryRepository {
   }
 
   @override
+  Future<Result<CategoryDeletionImpact, Failure>> getDeletionImpact(
+    String categoryId,
+  ) async {
+    try {
+      final existing = await _dao.getById(categoryId);
+      if (existing == null) {
+        return Err(NotFoundFailure('Category "$categoryId" not found.'));
+      }
+      final counts = await _dao.getDeletionCounts(categoryId);
+      return Success(
+        CategoryDeletionImpact(
+          categoryId: categoryId,
+          parentId: existing.parentId,
+          directChildCount: counts.children,
+          directLedgerEntryCount: counts.ledgerEntries,
+          directPositionCount: counts.positions,
+          directTradeRecordCount: counts.trades,
+        ),
+      );
+    } catch (e) {
+      return Err(
+        DatabaseFailure('Failed to inspect category deletion impact: $e', cause: e),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void, Failure>> safeDeleteCategory({
+    required String categoryId,
+    SafeDeleteTarget? target,
+  }) async {
+    try {
+      return await _dao.attachedDatabase.transaction(() async {
+        final existing = await _dao.getById(categoryId);
+        if (existing == null) {
+          return Err(NotFoundFailure('Category "$categoryId" not found.'));
+        }
+        final counts = await _dao.getDeletionCounts(categoryId);
+        final hasDependents = counts.children > 0 ||
+            counts.ledgerEntries > 0 ||
+            counts.positions > 0 ||
+            counts.trades > 0;
+
+        if (hasDependents && target == null) {
+          return const Err(
+            ValidationFailure(
+              'Category has child folders or records. Choose how to reassign them before deleting.',
+            ),
+          );
+        }
+
+        final effectiveTarget = target ?? SafeDeleteTarget.toUncategorized;
+        if (effectiveTarget == SafeDeleteTarget.toParent &&
+            existing.parentId == null) {
+          return const Err(
+            ValidationFailure(
+              'Root categories have no parent folder; move records to Uncategorized instead.',
+            ),
+          );
+        }
+        if (effectiveTarget == SafeDeleteTarget.toUncategorized &&
+            (counts.positions > 0 || counts.trades > 0)) {
+          return const Err(
+            CategoryHierarchyFailure(
+              'Investment folders with holdings must be moved to a parent investment category, not Uncategorized.',
+            ),
+          );
+        }
+
+        final int targetChildDepth;
+        if (effectiveTarget == SafeDeleteTarget.toParent) {
+          final parent = await _dao.getById(existing.parentId!);
+          targetChildDepth = (parent?.depth ?? 0) + 1;
+        } else {
+          targetChildDepth = 0;
+        }
+
+        await _dao.executeSafeDelete(
+          categoryId: categoryId,
+          targetParentId: effectiveTarget == SafeDeleteTarget.toParent
+              ? existing.parentId
+              : null,
+          targetChildDepth: targetChildDepth,
+          toUncategorized: effectiveTarget == SafeDeleteTarget.toUncategorized,
+          now: DateTime.now().toUtc(),
+        );
+        return const Success(null);
+      });
+    } catch (e) {
+      return Err(DatabaseFailure('Failed to delete category: $e', cause: e));
+    }
+  }
+
+  @override
+  Stream<List<CategoryLedgerItem>> watchAggregatedFolderLedger(
+    String categoryId, {
+    int limit = 100,
+  }) {
+    return _dao
+        .watchAggregatedFolderLedgerRows(categoryId, limit: limit)
+        .map((rows) {
+      return rows.map((r) {
+        final entryCatId = r.read<String?>('entry_category_id');
+        return CategoryLedgerItem(
+          transactionId: r.read<String>('entry_transaction_id'),
+          txType: TransactionType.fromDb(r.read<String>('tx_type')),
+          occurredAt: DateTime.fromMillisecondsSinceEpoch(
+            r.read<int>('tx_occurred_at'),
+            isUtc: true,
+          ),
+          description: r.read<String>('tx_description'),
+          accountId: r.read<String>('entry_account_id'),
+          accountName: r.read<String>('account_name'),
+          categoryName: r.read<String>('category_name'),
+          isDescendant: entryCatId != null && entryCatId != categoryId,
+          entry: LedgerEntry(
+            id: r.read<String>('entry_id'),
+            transactionId: r.read<String>('entry_transaction_id'),
+            accountId: r.read<String>('entry_account_id'),
+            categoryId: entryCatId,
+            entryRole: LedgerEntryRole.fromDb(r.read<String>('entry_role')),
+            amountMinor: r.read<int>('entry_amount_minor'),
+            currency: r.read<String>('entry_currency'),
+            fxRateToBase:
+                Decimal.parse(r.read<String>('entry_fx_rate_to_base')),
+            memo: r.read<String?>('entry_memo'),
+            createdAt: DateTime.fromMillisecondsSinceEpoch(
+              r.read<int>('entry_created_at'),
+              isUtc: true,
+            ),
+          ),
+        );
+      }).toList(growable: false);
+    });
+  }
+
+  @override
+  Stream<List<Category>> watchFrequentExpenseCategories({int limit = 6}) {
+    return _dao
+        .watchFrequentExpenseCategories(limit: limit)
+        .map((rows) => rows.map(_mapRow).toList(growable: false));
+  }
+
+  @override
   Stream<CategoryRollup> watchCategoryRollup(
     String categoryId, {
     required String baseCurrency,
@@ -215,11 +421,13 @@ class CategoryRepositoryImpl implements CategoryRepository {
   @override
   Stream<List<CategoryRollup>> watchRootCategoryRollups({
     required String baseCurrency,
+    String? accountId,
     bool includeArchived = false,
   }) {
     return _dao.watchRollupChanges().asyncMap((_) {
       return _computeRollups(
         rootsOnly: true,
+        accountId: accountId,
         baseCurrency: baseCurrency,
         includeArchived: includeArchived,
       );
@@ -244,6 +452,7 @@ class CategoryRepositoryImpl implements CategoryRepository {
   Future<List<CategoryRollup>> _computeRollups({
     String? categoryId,
     String? parentId,
+    String? accountId,
     bool rootsOnly = false,
     required String baseCurrency,
     required bool includeArchived,
@@ -261,10 +470,39 @@ class CategoryRepositoryImpl implements CategoryRepository {
     final cashRows = await _dao.fetchRecursiveCashTotals(
       categoryId: categoryId,
       parentId: parentId,
+      accountId: accountId,
+      rootsOnly: rootsOnly,
+      includeArchived: includeArchived,
+    );
+    final linkedCashRows = await _dao.fetchLinkedAccountCashTotals(
+      categoryId: categoryId,
+      parentId: parentId,
+      accountId: accountId,
       rootsOnly: rootsOnly,
       includeArchived: includeArchived,
     );
     final positionRows = await _dao.fetchRecursivePositions(
+      categoryId: categoryId,
+      parentId: parentId,
+      accountId: accountId,
+      rootsOnly: rootsOnly,
+      includeArchived: includeArchived,
+    );
+    final now = DateTime.now().toUtc();
+    final monthStart = DateTime.utc(now.year, now.month, 1);
+    final nextMonthStart = now.month == 12
+        ? DateTime.utc(now.year + 1, 1, 1)
+        : DateTime.utc(now.year, now.month + 1, 1);
+    final spentRows = await _dao.fetchRecursiveMonthlyOutflows(
+      from: monthStart,
+      to: nextMonthStart,
+      categoryId: categoryId,
+      parentId: parentId,
+      accountId: accountId,
+      rootsOnly: rootsOnly,
+      includeArchived: includeArchived,
+    );
+    final descendantCapSums = await _dao.fetchDescendantBudgetCapSums(
       categoryId: categoryId,
       parentId: parentId,
       rootsOnly: rootsOnly,
@@ -289,13 +527,25 @@ class CategoryRepositoryImpl implements CategoryRepository {
       bucket[row.currency] = (bucket[row.currency] ?? 0) + row.cashMinor;
     }
 
+    final linkedCashByTarget = <String, Map<String, int>>{};
+    for (final row in linkedCashRows) {
+      final bucket = linkedCashByTarget.putIfAbsent(row.targetId, () => {});
+      bucket[row.currency] = (bucket[row.currency] ?? 0) + row.cashMinor;
+    }
+
     final positionsByTarget = <String, List<RawCategoryPositionRow>>{};
     for (final row in positionRows) {
       positionsByTarget.putIfAbsent(row.targetId, () => []).add(row);
     }
 
+    final spentByTarget = <String, Map<String, int>>{};
+    for (final row in spentRows) {
+      final bucket = spentByTarget.putIfAbsent(row.targetId, () => {});
+      bucket[row.currency] = (bucket[row.currency] ?? 0) + row.cashMinor;
+    }
+
     return targets.map((catRow) {
-      final nativeCash = cashByTarget[catRow.id] ?? const <String, int>{};
+      var nativeCash = cashByTarget[catRow.id] ?? const <String, int>{};
       var cashBaseMinor = 0;
       var missingFx = false;
 
@@ -307,6 +557,25 @@ class CategoryRepositoryImpl implements CategoryRepository {
         );
         cashBaseMinor += converted.amountMinor;
         missingFx = missingFx || converted.missingRate;
+      }
+
+      // Under Account-level Buying Power pooling, inflows/transfers have
+      // `category_id = NULL`, so category-tagged cash totals on investment
+      // buckets can be negative (-costBasis). Fall back to distinct linked
+      // investment accounts' buying power when no category-allocated cash >= 0.
+      if (catRow.categoryType == 'investment' && cashBaseMinor < 0) {
+        final linked = linkedCashByTarget[catRow.id] ?? const <String, int>{};
+        nativeCash = linked;
+        cashBaseMinor = 0;
+        for (final entry in linked.entries) {
+          final converted = fxTable.convertMinor(
+            amountMinor: entry.value,
+            fromCurrency: entry.key,
+            toCurrency: normalizedBase,
+          );
+          cashBaseMinor += converted.amountMinor;
+          missingFx = missingFx || converted.missingRate;
+        }
       }
 
       var totalInvestedBase = 0;
@@ -364,6 +633,21 @@ class CategoryRepositoryImpl implements CategoryRepository {
         costBasisMinor: totalInvestedBase,
       );
 
+      final spentMap = spentByTarget[catRow.id] ?? const <String, int>{};
+      var spentThisMonthBase = 0;
+      for (final entry in spentMap.entries) {
+        final conv = fxTable.convertMinor(
+          amountMinor: entry.value,
+          fromCurrency: entry.key,
+          toCurrency: normalizedBase,
+        );
+        spentThisMonthBase += conv.amountMinor;
+        missingFx = missingFx || conv.missingRate;
+      }
+
+      final effectiveCap =
+          catRow.monthlyBudgetCapMinor ?? descendantCapSums[catRow.id];
+
       return CategoryRollup(
         category: _mapRow(catRow),
         baseCurrency: normalizedBase,
@@ -375,6 +659,8 @@ class CategoryRepositoryImpl implements CategoryRepository {
         unrealizedPlPercent: unrealizedPct,
         realizedPlMinor: realizedPlBase,
         totalDividendsMinor: dividendsBase,
+        spentThisMonthMinor: spentThisMonthBase,
+        effectiveMonthlyBudgetCapMinor: effectiveCap,
         hasMissingFxRate: missingFx,
       );
     }).toList(growable: false);
@@ -391,6 +677,7 @@ class CategoryRepositoryImpl implements CategoryRepository {
       colorHex: row.colorHex,
       isArchived: row.isArchived,
       sortOrder: row.sortOrder,
+      monthlyBudgetCapMinor: row.monthlyBudgetCapMinor,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     );

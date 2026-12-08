@@ -1,8 +1,10 @@
 import 'package:decimal/decimal.dart';
-import 'package:drift/drift.dart' hide isNotNull;
+import 'package:drift/drift.dart' hide isNotNull, isNull;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneymanager_mobile/core/database/app_database.dart';
 import 'package:moneymanager_mobile/core/database/database_connection.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 void main() {
   late AppDatabase db;
@@ -74,7 +76,7 @@ void main() {
           AccountsCompanion.insert(
             id: 'acc-bca',
             name: 'Bank BCA',
-            accountType: 'bank',
+            accountType: 'daily',
             currency: 'IDR',
             createdAt: now,
             updatedAt: now,
@@ -110,7 +112,7 @@ void main() {
               id: 'le-bad',
               transactionId: 'tx-1',
               accountId: 'acc-bca',
-              categoryId: 'cat-exp',
+              categoryId: const Value('cat-exp'),
               entryRole: 'inflow',
               amountMinor: 10000,
               currency: 'USD',
@@ -127,7 +129,7 @@ void main() {
             id: 'le-ok',
             transactionId: 'tx-1',
             accountId: 'acc-bca',
-            categoryId: 'cat-exp',
+            categoryId: const Value('cat-exp'),
             entryRole: 'inflow',
             amountMinor: 5000000,
             currency: 'IDR',
@@ -180,5 +182,401 @@ void main() {
           ),
       throwsException,
     );
+  });
+
+  test('supports monthly_budget_cap and schema v3 workspace/nullable category rules',
+      () async {
+    final now = DateTime.now().toUtc();
+    expect(db.schemaVersion, 4);
+
+    await db.into(db.categories).insert(
+          CategoriesCompanion.insert(
+            id: 'cat-food',
+            name: 'Food & Dining',
+            categoryType: 'expense',
+            monthlyBudgetCapMinor: const Value(5000000),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+
+    final row = await (db.select(db.categories)
+          ..where((t) => t.id.equals('cat-food')))
+        .getSingle();
+    expect(row.monthlyBudgetCapMinor, 5000000);
+
+    // Legacy account_type values are rejected under schema v3.
+    await expectLater(
+      db.into(db.accounts).insert(
+            AccountsCompanion.insert(
+              id: 'acc-legacy',
+              name: 'Legacy Bank',
+              accountType: 'bank',
+              currency: 'IDR',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ),
+      throwsException,
+    );
+
+    // Nullable categoryId is allowed for account-only inflows / transfers.
+    await db.into(db.accounts).insert(
+          AccountsCompanion.insert(
+            id: 'acc-daily',
+            name: 'Daily BCA',
+            accountType: 'daily',
+            currency: 'IDR',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await db.into(db.transactions).insert(
+          TransactionsCompanion.insert(
+            id: 'tx-uncat',
+            txType: 'deposit',
+            occurredAt: now,
+            baseCurrency: 'IDR',
+            txCurrency: 'IDR',
+            fxRateToBase: Decimal.one,
+            createdAt: now,
+          ),
+        );
+    await db.into(db.ledgerEntries).insert(
+          LedgerEntriesCompanion.insert(
+            id: 'le-uncat',
+            transactionId: 'tx-uncat',
+            accountId: 'acc-daily',
+            categoryId: const Value(null),
+            entryRole: 'inflow',
+            amountMinor: 1000000,
+            currency: 'IDR',
+            fxRateToBase: Decimal.one,
+            createdAt: now,
+          ),
+        );
+    final entries = await db.select(db.ledgerEntries).get();
+    expect(entries.single.categoryId, isNull);
+  });
+
+  test('migrates schema v2 database cleanly to v3', () async {
+    final raw = sqlite3.openInMemory();
+    final nowMs = DateTime.utc(2026, 12, 1).millisecondsSinceEpoch;
+    raw.execute('''
+      CREATE TABLE accounts (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        account_type TEXT NOT NULL CHECK (account_type IN ('bank', 'ewallet', 'broker', 'cash')),
+        currency TEXT NOT NULL,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE categories (
+        id TEXT NOT NULL PRIMARY KEY,
+        parent_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        name TEXT NOT NULL,
+        category_type TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 0,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        monthly_budget_cap INTEGER NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE assets (
+        id TEXT NOT NULL PRIMARY KEY,
+        ticker TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        asset_class TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        price_source TEXT NOT NULL,
+        external_id TEXT NULL,
+        last_price TEXT NOT NULL DEFAULT '0',
+        last_price_at INTEGER NULL,
+        is_manual_override INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE transactions (
+        id TEXT NOT NULL PRIMARY KEY,
+        tx_type TEXT NOT NULL,
+        occurred_at INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        note TEXT NULL,
+        base_currency TEXT NOT NULL,
+        tx_currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        external_ref TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE ledger_entries (
+        id TEXT NOT NULL PRIMARY KEY,
+        transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        entry_role TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        memo TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE asset_lots_or_positions (
+        id TEXT NOT NULL PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE RESTRICT,
+        units_held TEXT NOT NULL DEFAULT '0',
+        total_cost_basis_minor INTEGER NOT NULL DEFAULT 0,
+        realized_pl_minor INTEGER NOT NULL DEFAULT 0,
+        total_dividends_minor INTEGER NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE asset_trade_records (
+        id TEXT NOT NULL PRIMARY KEY,
+        transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        position_id TEXT NOT NULL REFERENCES asset_lots_or_positions(id) ON DELETE RESTRICT,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE RESTRICT,
+        trade_type TEXT NOT NULL,
+        units TEXT NOT NULL,
+        unit_price TEXT NOT NULL,
+        gross_amount_minor INTEGER NOT NULL,
+        fee_minor INTEGER NOT NULL DEFAULT 0,
+        net_cash_impact_minor INTEGER NOT NULL,
+        cost_basis_delta_minor INTEGER NOT NULL,
+        realized_pl_minor INTEGER NOT NULL DEFAULT 0,
+        executed_at INTEGER NOT NULL
+      );
+      CREATE TABLE fx_rates (
+        base_currency TEXT NOT NULL,
+        quote_currency TEXT NOT NULL,
+        rate TEXT NOT NULL,
+        source TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL,
+        PRIMARY KEY (base_currency, quote_currency)
+      );
+      CREATE TABLE split_templates (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE split_template_items (
+        id TEXT NOT NULL PRIMARY KEY,
+        template_id TEXT NOT NULL REFERENCES split_templates(id) ON DELETE CASCADE,
+        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        percentage_bps INTEGER NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE app_settings (
+        key TEXT NOT NULL PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      INSERT INTO accounts VALUES ('a-bank', 'BCA', 'bank', 'IDR', NULL, NULL, 0, 0, $nowMs, $nowMs);
+      INSERT INTO accounts VALUES ('a-wallet', 'GoPay', 'ewallet', 'IDR', NULL, NULL, 0, 1, $nowMs, $nowMs);
+      INSERT INTO accounts VALUES ('a-broker', 'Stockbit', 'broker', 'IDR', NULL, NULL, 0, 2, $nowMs, $nowMs);
+      INSERT INTO categories VALUES ('c-food', NULL, 'Food', 'expense', 0, NULL, NULL, 0, 0, NULL, $nowMs, $nowMs);
+      INSERT INTO categories VALUES ('c-idx', NULL, 'IDX Stocks', 'investment', 0, NULL, NULL, 0, 1, NULL, $nowMs, $nowMs);
+      INSERT INTO assets VALUES ('ast-1', 'BBCA.JK', 'Bank Central Asia', 'stock', 'IDR', 'yahoo', 'BBCA.JK', '9500', $nowMs, 0, $nowMs, $nowMs);
+      INSERT INTO transactions VALUES ('t-1', 'deposit', $nowMs, 'Init', NULL, 'IDR', 'IDR', '1', NULL, $nowMs);
+      INSERT INTO ledger_entries VALUES ('l-1', 't-1', 'a-bank', 'c-food', 'inflow', 500000, 'IDR', '1', NULL, $nowMs);
+      INSERT INTO asset_lots_or_positions VALUES ('pos-1', 'a-broker', 'c-idx', 'ast-1', '10', 95000000, 0, 0, 'IDR', $nowMs);
+      INSERT INTO app_settings VALUES ('base_currency', 'USD', $nowMs);
+      PRAGMA user_version = 2;
+    ''');
+
+    final upgraded = AppDatabase(NativeDatabase.opened(raw));
+    addTearDown(() async => upgraded.close());
+
+    final accs = await upgraded.select(upgraded.accounts).get();
+    final byId = {for (final a in accs) a.id: a.accountType};
+    expect(byId['a-bank'], 'daily');
+    expect(byId['a-wallet'], 'daily');
+    expect(byId['a-broker'], 'investment');
+
+    final preserved = await upgraded.select(upgraded.ledgerEntries).get();
+    expect(preserved.single.amountMinor, 500000);
+    expect(preserved.single.categoryId, 'c-food');
+
+    final positions =
+        await upgraded.select(upgraded.assetLotsOrPositions).get();
+    expect(positions.single.accountId, 'a-broker');
+    expect(positions.single.unitsHeld, Decimal.fromInt(10));
+
+    // Preserved custom base_currency ('USD') and seeded missing defaults.
+    final settings = {
+      for (final s in await upgraded.select(upgraded.appSettings).get())
+        s.key: s.value,
+    };
+    expect(settings['base_currency'], 'USD');
+    expect(settings['theme_mode'], 'system');
+    expect(settings['hide_balances_default'], 'false');
+
+    // Foreign keys pass cleanly after migration.
+    final fkViolations =
+        await upgraded.customSelect('PRAGMA foreign_key_check;').get();
+    expect(fkViolations, isEmpty);
+  });
+
+  test('migrates v3 database with stale accounts CHECK constraint cleanly to v4',
+      () async {
+    final nowMs = DateTime.utc(2026, 12, 4).millisecondsSinceEpoch;
+    final raw = sqlite3.openInMemory();
+    raw.execute('''
+      CREATE TABLE accounts (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+        account_type TEXT NOT NULL CHECK (account_type IN ('bank', 'ewallet', 'broker', 'cash')),
+        currency TEXT NOT NULL CHECK (length(trim(currency)) >= 3 AND length(currency) BETWEEN 3 AND 6),
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE categories (
+        id TEXT NOT NULL PRIMARY KEY,
+        parent_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        name TEXT NOT NULL,
+        category_type TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 0,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        monthly_budget_cap INTEGER NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE assets (
+        id TEXT NOT NULL PRIMARY KEY,
+        ticker TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        asset_class TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        price_source TEXT NOT NULL,
+        external_id TEXT NULL,
+        last_price TEXT NOT NULL DEFAULT '0',
+        last_price_at INTEGER NULL,
+        is_manual_override INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE transactions (
+        id TEXT NOT NULL PRIMARY KEY,
+        tx_type TEXT NOT NULL,
+        occurred_at INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        note TEXT NULL,
+        base_currency TEXT NOT NULL,
+        tx_currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        external_ref TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE ledger_entries (
+        id TEXT NOT NULL PRIMARY KEY,
+        transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        entry_role TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        memo TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE asset_lots_or_positions (
+        id TEXT NOT NULL PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE RESTRICT,
+        currency TEXT NOT NULL,
+        units_held TEXT NOT NULL DEFAULT '0',
+        total_cost_basis_minor INTEGER NOT NULL DEFAULT 0,
+        realized_pl_minor INTEGER NOT NULL DEFAULT 0,
+        total_dividends_minor INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE asset_trade_records (
+        id TEXT NOT NULL PRIMARY KEY,
+        transaction_id TEXT NOT NULL UNIQUE,
+        position_id TEXT NOT NULL,
+        trade_type TEXT NOT NULL,
+        units TEXT NOT NULL,
+        unit_price TEXT NOT NULL,
+        gross_amount_minor INTEGER NOT NULL,
+        fee_minor INTEGER NOT NULL DEFAULT 0,
+        net_cash_impact_minor INTEGER NOT NULL,
+        cost_basis_delta_minor INTEGER NOT NULL,
+        realized_pl_minor INTEGER NOT NULL DEFAULT 0,
+        executed_at INTEGER NOT NULL
+      );
+      CREATE TABLE fx_rates (
+        base_currency TEXT NOT NULL,
+        quote_currency TEXT NOT NULL,
+        rate TEXT NOT NULL,
+        source TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL,
+        PRIMARY KEY (base_currency, quote_currency)
+      );
+      CREATE TABLE split_templates (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE split_template_items (
+        id TEXT NOT NULL PRIMARY KEY,
+        template_id TEXT NOT NULL REFERENCES split_templates(id) ON DELETE CASCADE,
+        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        percentage_bps INTEGER NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE app_settings (
+        key TEXT NOT NULL PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO accounts VALUES ('a-legacy', 'Cash', 'cash', 'IDR', NULL, NULL, 0, 0, $nowMs, $nowMs);
+      PRAGMA user_version = 3;
+    ''');
+
+    final db = AppDatabase(NativeDatabase.opened(raw));
+    addTearDown(() async => db.close());
+
+    final accs = await db.select(db.accounts).get();
+    expect(accs.single.accountType, 'daily');
+
+    // Inserting a new 'investment' account now succeeds without CHECK error.
+    await db.into(db.accounts).insert(
+          AccountsCompanion.insert(
+            id: 'a-inv-new',
+            name: 'Moomoo',
+            accountType: 'investment',
+            currency: 'USD',
+            createdAt: DateTime.utc(2026, 12, 8),
+            updatedAt: DateTime.utc(2026, 12, 8),
+          ),
+        );
+    final all = await db.select(db.accounts).get();
+    expect(all.length, 2);
   });
 }

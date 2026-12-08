@@ -15,6 +15,8 @@ class CategoryRollup {
     required this.unrealizedPlPercent,
     required this.realizedPlMinor,
     required this.totalDividendsMinor,
+    this.spentThisMonthMinor = 0,
+    this.effectiveMonthlyBudgetCapMinor,
     this.hasMissingFxRate = false,
   });
 
@@ -45,9 +47,20 @@ class CategoryRollup {
   /// Cumulative dividends/yields received in [baseCurrency].
   final int totalDividendsMinor;
 
+  /// Outflows recorded in the current calendar month across this subtree in [baseCurrency].
+  final int spentThisMonthMinor;
+
+  /// Effective monthly budget cap in minor units (self cap or sum of child caps).
+  final int? effectiveMonthlyBudgetCapMinor;
+
   /// True when at least one foreign-currency balance lacked a cached FX rate.
   final bool hasMissingFxRate;
 
   /// Total node net worth: uninvested cash + current market value of assets.
   int get totalValueMinor => uninvestedCashMinor + currentPortfolioValueMinor;
+
+  /// Remaining budget for the month when a budget cap is set.
+  int? get remainingMonthlyBudgetMinor => effectiveMonthlyBudgetCapMinor == null
+      ? null
+      : effectiveMonthlyBudgetCapMinor! - spentThisMonthMinor;
 }

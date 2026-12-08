@@ -1,8 +1,6 @@
 enum AccountType {
-  bank('bank'),
-  ewallet('ewallet'),
-  broker('broker'),
-  cash('cash');
+  daily('daily'),
+  investment('investment');
 
   const AccountType(this.dbValue);
   final String dbValue;

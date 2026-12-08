@@ -42,6 +42,10 @@ QueryExecutor openPersistentConnection({
           rawDb.execute("PRAGMA key = '$escaped';");
           rawDb.execute('PRAGMA cipher_compatibility = 4;');
         }
+        // Keep foreign keys disabled during initial schema/onUpgrade transaction
+        // so referenced table rebuilds succeed; AppDatabase.beforeOpen turns
+        // PRAGMA foreign_keys = ON immediately afterward.
+        rawDb.execute('PRAGMA foreign_keys = OFF;');
         rawDb.execute('PRAGMA journal_mode = WAL;');
         rawDb.execute('PRAGMA synchronous = NORMAL;');
       },

@@ -52,7 +52,7 @@ class LedgerEntry {
     required this.id,
     required this.transactionId,
     required this.accountId,
-    required this.categoryId,
+    this.categoryId,
     required this.entryRole,
     required this.amountMinor,
     required this.currency,
@@ -64,7 +64,7 @@ class LedgerEntry {
   final String id;
   final String transactionId;
   final String accountId;
-  final String categoryId;
+  final String? categoryId;
   final LedgerEntryRole entryRole;
   final int amountMinor;
   final String currency;

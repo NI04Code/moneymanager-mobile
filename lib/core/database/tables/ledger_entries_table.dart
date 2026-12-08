@@ -24,7 +24,10 @@ class LedgerEntries extends Table {
   TextColumn get accountId => text()
       .references(Accounts, #id, onDelete: KeyAction.restrict)();
 
+  /// Optional category assignment (`NULL` for account-only inflows, neutral
+  /// transfers, account-level reconciliations, or uncategorized rows).
   TextColumn get categoryId => text()
+      .nullable()
       .references(Categories, #id, onDelete: KeyAction.restrict)();
 
   /// Semantic leg role for strict double-entry validation and reporting.

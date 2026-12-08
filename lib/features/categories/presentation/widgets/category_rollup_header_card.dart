@@ -1,134 +1,271 @@
 import 'package:flutter/material.dart';
-import 'package:moneymanager_mobile/core/theme/app_theme.dart';
+import 'package:moneymanager_mobile/core/theme/app_colors.dart';
+import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/money_text.dart';
 import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
 
 class CategoryRollupHeaderCard extends StatelessWidget {
   const CategoryRollupHeaderCard({
     super.key,
     required this.rollup,
+    this.monthlyIncomeMinor = 0,
   });
 
   final CategoryRollup rollup;
+  final int monthlyIncomeMinor;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final plColor = rollup.unrealizedPlMinor >= 0
-        ? AppTheme.profitColor
-        : AppTheme.lossColor;
-    final realizedColor = rollup.realizedPlMinor >= 0
-        ? AppTheme.profitColor
-        : AppTheme.lossColor;
+    final colors = context.appColors;
+    final isExpense = rollup.category.categoryType == CategoryType.expense;
+    final isGain = rollup.unrealizedPlMinor >= 0;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    if (isExpense) {
+      final cap = rollup.effectiveMonthlyBudgetCapMinor;
+      final remaining = rollup.remainingMonthlyBudgetMinor;
+      final usedPct = (cap != null && cap > 0)
+          ? ((rollup.spentThisMonthMinor * 100) / cap).clamp(0, 999).toStringAsFixed(1)
+          : null;
+
+      return LedgerCard(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Total Value (${rollup.baseCurrency})',
-              style: textTheme.labelMedium,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  cap != null ? 'MONTHLY BUDGET CAP' : 'BUCKET BALANCE',
+                  style: AppTypography.labelSm(color: colors.onSurfaceMuted),
+                ),
+                if (usedPct != null)
+                  LedgerBadge(
+                    label: '$usedPct% used',
+                    variant: (remaining ?? 0) < 0
+                        ? LedgerBadgeVariant.loss
+                        : LedgerBadgeVariant.neutral,
+                    tabular: true,
+                  ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
+            const SizedBox(height: AppSpacing.md),
+            MoneyText(
               MoneyFormatter.formatMinorUnits(
-                rollup.totalValueMinor,
+                cap ?? rollup.totalValueMinor,
                 rollup.baseCurrency,
               ),
-              style: textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              style: AppTypography.displayLgMobile(color: colors.onSurface),
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 16,
-              runSpacing: 12,
-              children: [
-                _StatItem(
-                  label: 'Uninvested Cash',
-                  value: MoneyFormatter.formatMinorUnits(
-                    rollup.uninvestedCashMinor,
-                    rollup.baseCurrency,
-                  ),
-                ),
-                _StatItem(
-                  label: 'Invested (Cost Basis)',
-                  value: MoneyFormatter.formatMinorUnits(
-                    rollup.totalInvestedMinor,
-                    rollup.baseCurrency,
-                  ),
-                ),
-                _StatItem(
-                  label: 'Portfolio Value',
-                  value: MoneyFormatter.formatMinorUnits(
-                    rollup.currentPortfolioValueMinor,
-                    rollup.baseCurrency,
-                  ),
-                ),
-                _StatItem(
-                  label: 'Unrealized P/L',
-                  value:
-                      '${MoneyFormatter.formatMinorUnits(rollup.unrealizedPlMinor, rollup.baseCurrency, showPlusSign: true)} '
-                      '(${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}%)',
-                  valueColor: plColor,
-                ),
-                _StatItem(
-                  label: 'Realized P/L',
-                  value: MoneyFormatter.formatMinorUnits(
-                    rollup.realizedPlMinor,
-                    rollup.baseCurrency,
-                    showPlusSign: true,
-                  ),
-                  valueColor: realizedColor,
-                ),
-                _StatItem(
-                  label: 'Dividends / Yield',
-                  value: MoneyFormatter.formatMinorUnits(
-                    rollup.totalDividendsMinor,
-                    rollup.baseCurrency,
-                  ),
-                ),
-              ],
+            const SizedBox(height: AppSpacing.md),
+            _GridStats(
+              topLeftLabel: 'Spent MTD',
+              topLeftValue: MoneyFormatter.formatMinorUnits(
+                -rollup.spentThisMonthMinor,
+                rollup.baseCurrency,
+              ),
+              topLeftColor: colors.loss,
+              topRightLabel: 'Remaining',
+              topRightValue: remaining != null
+                  ? MoneyFormatter.formatMinorUnits(
+                      remaining,
+                      rollup.baseCurrency,
+                    )
+                  : 'No Cap',
+              topRightColor: (remaining ?? 0) < 0 ? colors.loss : colors.onSurface,
+              bottomLeftLabel: 'Allocated Cash',
+              bottomLeftValue: MoneyFormatter.formatMinorUnits(
+                rollup.uninvestedCashMinor,
+                rollup.baseCurrency,
+              ),
+              bottomLeftColor: colors.onSurface,
+              bottomRightLabel: 'Folder Type',
+              bottomRightValue: 'Expense',
+              bottomRightColor: colors.onSurfaceMuted,
             ),
           ],
         ),
+      );
+    }
+
+    return LedgerCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'TOTAL FOLDER VALUE',
+                style: AppTypography.labelSm(color: colors.onSurfaceMuted),
+              ),
+              if (rollup.totalInvestedMinor > 0)
+                LedgerBadge(
+                  label:
+                      '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}%',
+                  variant:
+                      isGain ? LedgerBadgeVariant.gain : LedgerBadgeVariant.loss,
+                  tabular: true,
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          MoneyText(
+            MoneyFormatter.formatMinorUnits(
+              rollup.totalValueMinor,
+              rollup.baseCurrency,
+            ),
+            style: AppTypography.displayLgMobile(color: colors.onSurface),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _GridStats(
+            topLeftLabel: 'Buying Power',
+            topLeftValue: MoneyFormatter.formatMinorUnits(
+              rollup.uninvestedCashMinor,
+              rollup.baseCurrency,
+            ),
+            topLeftColor: colors.onSurface,
+            topRightLabel: 'Cost Basis',
+            topRightValue: MoneyFormatter.formatMinorUnits(
+              rollup.totalInvestedMinor,
+              rollup.baseCurrency,
+            ),
+            topRightColor: colors.onSurface,
+            bottomLeftLabel: 'Unrealized P/L',
+            bottomLeftValue:
+                '${MoneyFormatter.formatMinorUnits(rollup.unrealizedPlMinor, rollup.baseCurrency, showPlusSign: true)} (${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}%)',
+            bottomLeftColor: isGain ? colors.gain : colors.loss,
+            bottomRightLabel: 'Realized + Yield',
+            bottomRightValue: MoneyFormatter.formatMinorUnits(
+              rollup.realizedPlMinor + rollup.totalDividendsMinor,
+              rollup.baseCurrency,
+              showPlusSign: true,
+            ),
+            bottomRightColor:
+                (rollup.realizedPlMinor + rollup.totalDividendsMinor) >= 0
+                    ? colors.gain
+                    : colors.loss,
+          ),
+        ],
       ),
     );
   }
 }
 
-class _StatItem extends StatelessWidget {
-  const _StatItem({
+class _GridStats extends StatelessWidget {
+  const _GridStats({
+    required this.topLeftLabel,
+    required this.topLeftValue,
+    required this.topLeftColor,
+    required this.topRightLabel,
+    required this.topRightValue,
+    required this.topRightColor,
+    required this.bottomLeftLabel,
+    required this.bottomLeftValue,
+    required this.bottomLeftColor,
+    required this.bottomRightLabel,
+    required this.bottomRightValue,
+    required this.bottomRightColor,
+  });
+
+  final String topLeftLabel;
+  final String topLeftValue;
+  final Color topLeftColor;
+  final String topRightLabel;
+  final String topRightValue;
+  final Color topRightColor;
+  final String bottomLeftLabel;
+  final String bottomLeftValue;
+  final Color bottomLeftColor;
+  final String bottomRightLabel;
+  final String bottomRightValue;
+  final Color bottomRightColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.outline, width: 1)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _StatCell(
+                  label: topLeftLabel,
+                  value: topLeftValue,
+                  valueColor: topLeftColor,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _StatCell(
+                  label: topRightLabel,
+                  value: topRightValue,
+                  valueColor: topRightColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: _StatCell(
+                  label: bottomLeftLabel,
+                  value: bottomLeftValue,
+                  valueColor: bottomLeftColor,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _StatCell(
+                  label: bottomRightLabel,
+                  value: bottomRightValue,
+                  valueColor: bottomRightColor,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatCell extends StatelessWidget {
+  const _StatCell({
     required this.label,
     required this.value,
-    this.valueColor,
+    required this.valueColor,
   });
 
   final String label;
   final String value;
-  final Color? valueColor;
+  final Color valueColor;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return SizedBox(
-      width: 155,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: textTheme.labelSmall),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: valueColor,
-            ),
-          ),
-        ],
-      ),
+    final colors = context.appColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTypography.labelSm(color: colors.onSurfaceMuted),
+        ),
+        const SizedBox(height: 2),
+        MoneyText(
+          value,
+          style: AppTypography.bodySm(color: valueColor, tabular: true),
+        ),
+      ],
     );
   }
 }

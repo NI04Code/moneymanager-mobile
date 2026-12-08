@@ -27,6 +27,7 @@ class Category {
     this.colorHex,
     this.isArchived = false,
     this.sortOrder = 0,
+    this.monthlyBudgetCapMinor,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -40,6 +41,7 @@ class Category {
   final String? colorHex;
   final bool isArchived;
   final int sortOrder;
+  final int? monthlyBudgetCapMinor;
   final DateTime createdAt;
   final DateTime updatedAt;
 

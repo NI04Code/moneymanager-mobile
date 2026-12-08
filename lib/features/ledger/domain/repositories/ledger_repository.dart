@@ -1,5 +1,7 @@
+import 'package:decimal/decimal.dart';
 import 'package:moneymanager_mobile/core/error/failures.dart';
 import 'package:moneymanager_mobile/core/error/result.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/analytics_summary.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/cash_flow_summary.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_commands.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
@@ -51,6 +53,27 @@ abstract interface class LedgerRepository {
     RecordBalanceAdjustmentCommand command,
   );
 
+  Future<Result<LedgerTransaction, Failure>> updateTransaction(
+    UpdateTransactionCommand command,
+  );
+
+  Future<Result<void, Failure>> deleteTransaction(String transactionId);
+
+  Future<
+      Result<
+          ({
+            String accountId,
+            String categoryId,
+            String assetId,
+            Decimal units,
+            Decimal unitPrice,
+            int grossAmountMinor,
+            int feeMinor,
+          })?,
+          Failure>> getTradeDetailByTransactionId(String transactionId);
+
+  Future<Result<int, Failure>> getAccountCashBalanceMinor(String accountId);
+
   Future<Result<int, Failure>> getAccountCategoryCashBalanceMinor({
     required String accountId,
     required String categoryId,
@@ -58,8 +81,30 @@ abstract interface class LedgerRepository {
 
   Stream<List<LedgerTransaction>> watchRecentTransactions({int limit = 50});
 
+  Stream<List<LedgerTransaction>> watchTransactions({
+    DateTime? from,
+    DateTime? to,
+    String? accountId,
+    Set<TransactionType>? types,
+    int? limit,
+  });
+
   Stream<CashFlowSummary> watchCashFlowSummary({
     required DateTime from,
+    required DateTime to,
+    required String baseCurrency,
+    String? accountId,
+    bool nonInvestmentOnly = false,
+  });
+
+  Stream<DailyCashFlowSummary> watchDailyCashFlowSummary({
+    required DateTime monthStart,
+    required String baseCurrency,
+    String? accountId,
+  });
+
+  Stream<AnalyticsSummary> watchAnalyticsSummary({
+    DateTime? from,
     required DateTime to,
     required String baseCurrency,
   });

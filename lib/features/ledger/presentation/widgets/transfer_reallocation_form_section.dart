@@ -1,26 +1,34 @@
+import 'dart:async';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/core/theme/app_colors.dart';
+import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
+import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
+import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
-import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_commands.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_form_fields.dart';
+import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
 
+/// Neutral account-to-account transfer (`tx_type = 'account_transfer'`).
+/// Never counted in Monthly Inflow or Monthly Outflow; enforces source
+/// cash / buying power sufficiency and supports cross-currency FX rates.
 class TransferReallocationFormSection extends ConsumerStatefulWidget {
   const TransferReallocationFormSection({
     super.key,
-    required this.isReallocation,
     required this.accounts,
-    required this.categories,
+    this.preferredFromType,
     required this.onSubmitted,
     required this.onError,
   });
 
-  final bool isReallocation;
   final List<Account> accounts;
-  final List<Category> categories;
+  final AccountType? preferredFromType;
   final VoidCallback onSubmitted;
   final ValueChanged<String> onError;
 
@@ -33,182 +41,427 @@ class _TransferReallocationFormSectionState
     extends ConsumerState<TransferReallocationFormSection> {
   String? _fromAccountId;
   String? _toAccountId;
-  String? _fromCategoryId;
-  String? _toCategoryId;
   final _fromAmountCtrl = TextEditingController();
+  final _fxRateCtrl = TextEditingController(text: '1');
   final _toAmountCtrl = TextEditingController();
   final _feeCtrl = TextEditingController(text: '0');
   final _descCtrl = TextEditingController();
   bool _busy = false;
+  bool _useFrankfurterRate = false;
+  bool _fetchingFx = false;
+  String? _fxStatusNote;
 
   @override
   void initState() {
     super.initState();
-    _fromAccountId =
-        widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
-    _toAccountId = widget.accounts.length > 1
-        ? widget.accounts[1].id
-        : _fromAccountId;
-    _fromCategoryId =
-        widget.categories.isNotEmpty ? widget.categories.first.id : null;
-    _toCategoryId = widget.categories.length > 1
-        ? widget.categories[1].id
-        : _fromCategoryId;
+    final preferred = widget.preferredFromType == null
+        ? widget.accounts
+        : widget.accounts
+            .where((a) => a.accountType == widget.preferredFromType)
+            .toList(growable: false);
+    _fromAccountId = preferred.isNotEmpty
+        ? preferred.first.id
+        : (widget.accounts.isNotEmpty ? widget.accounts.first.id : null);
+    _toAccountId = widget.accounts
+        .cast<Account?>()
+        .firstWhere((a) => a?.id != _fromAccountId, orElse: () => null)
+        ?.id;
+    _fromAmountCtrl.addListener(_recalculateToAmount);
+    _fxRateCtrl.addListener(_recalculateToAmount);
   }
 
   @override
   void dispose() {
+    _fromAmountCtrl.removeListener(_recalculateToAmount);
+    _fxRateCtrl.removeListener(_recalculateToAmount);
     _fromAmountCtrl.dispose();
+    _fxRateCtrl.dispose();
     _toAmountCtrl.dispose();
     _feeCtrl.dispose();
     _descCtrl.dispose();
     super.dispose();
   }
 
-  bool get _isCrossCurrency {
-    if (widget.isReallocation || _fromAccountId == null || _toAccountId == null) {
-      return false;
+  void _recalculateToAmount() {
+    if (!_isCrossCurrency) return;
+    final fromDec = Decimal.tryParse(_fromAmountCtrl.text.trim());
+    final fxDec = Decimal.tryParse(_fxRateCtrl.text.trim());
+    if (fromDec != null && fxDec != null && fxDec > Decimal.zero) {
+      final toAcc = widget.accounts.cast<Account?>().firstWhere(
+            (a) => a?.id == _toAccountId,
+            orElse: () => null,
+          );
+      if (toAcc != null) {
+        final minor = DecimalMath.decimalToMinorUnits(
+          fromDec * fxDec,
+          toAcc.currency,
+        );
+        final dec = DecimalMath.minorUnitsToDecimal(minor, toAcc.currency);
+        if (_toAmountCtrl.text != dec.toString()) {
+          _toAmountCtrl.text = dec.toString();
+        }
+      }
     }
-    final fromAcc = widget.accounts.firstWhere((a) => a.id == _fromAccountId);
-    final toAcc = widget.accounts.firstWhere((a) => a.id == _toAccountId);
+  }
+
+  bool get _isCrossCurrency {
+    if (_fromAccountId == null || _toAccountId == null) return false;
+    final fromAcc = widget.accounts.cast<Account?>().firstWhere(
+          (a) => a?.id == _fromAccountId,
+          orElse: () => null,
+        );
+    final toAcc = widget.accounts.cast<Account?>().firstWhere(
+          (a) => a?.id == _toAccountId,
+          orElse: () => null,
+        );
+    if (fromAcc == null || toAcc == null) return false;
     return fromAcc.currency != toAcc.currency;
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final fromAcc = widget.accounts.cast<Account?>().firstWhere(
+          (a) => a?.id == _fromAccountId,
+          orElse: () => null,
+        );
+    final toAcc = widget.accounts.cast<Account?>().firstWhere(
+          (a) => a?.id == _toAccountId,
+          orElse: () => null,
+        );
+    final availAsync = _fromAccountId == null
+        ? null
+        : ref.watch(accountCashBalanceFamily(_fromAccountId!));
+    final availText = availAsync?.when(
+          loading: () => '...',
+          error: (_, __) => '--',
+          data: (bal) => MoneyFormatter.formatMinorUnits(
+            bal,
+            fromAcc?.currency ?? 'IDR',
+          ),
+        ) ??
+        '--';
+    final fxRates =
+        ref.watch(allFxRatesProvider).valueOrNull ?? const <FxRate>[];
+    final fxTable = FxRateTable(
+      fxRates
+          .map(
+            (r) => (
+              base: r.baseCurrency,
+              quote: r.quoteCurrency,
+              rate: r.rate,
+            ),
+          )
+          .toList(growable: false),
+    );
+    final cachedRate = _isCrossCurrency && fromAcc != null && toAcc != null
+        ? fxTable.resolveRate(
+            fromCurrency: fromAcc.currency,
+            toCurrency: toAcc.currency,
+          )
+        : null;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AccountDropdownField(
-          label: widget.isReallocation ? 'Account' : 'From Account',
-          value: _fromAccountId,
-          accounts: widget.accounts,
-          onChanged: (v) => setState(() => _fromAccountId = v),
-        ),
-        const SizedBox(height: 10),
-        if (!widget.isReallocation) ...[
-          AccountDropdownField(
-            label: 'To Account',
-            value: _toAccountId,
-            accounts: widget.accounts,
-            onChanged: (v) => setState(() => _toAccountId = v),
+        LedgerCard(
+          variant: LedgerCardVariant.sunken,
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AccountDropdownField(
+                label: 'From Account',
+                value: _fromAccountId,
+                accounts: widget.accounts,
+                onChanged: (v) {
+                  setState(() {
+                    _fromAccountId = v;
+                    _fxStatusNote = null;
+                  });
+                  if (_useFrankfurterRate) {
+                    _applyFrankfurterAfterAccountChange(fxTable);
+                  }
+                },
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Available to transfer: $availText',
+                style: AppTypography.bodySm(
+                  color: colors.onSurfaceMuted,
+                  tabular: true,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AccountDropdownField(
+                label: 'To Account',
+                value: _toAccountId,
+                accounts: widget.accounts,
+                onChanged: (v) {
+                  setState(() {
+                    _toAccountId = v;
+                    _fxStatusNote = null;
+                  });
+                  if (_useFrankfurterRate) {
+                    _applyFrankfurterAfterAccountChange(fxTable);
+                  }
+                },
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
-        ],
-        CategoryDropdownField(
-          label: widget.isReallocation ? 'From Category' : 'Category',
-          value: _fromCategoryId,
-          categories: widget.categories,
-          onChanged: (v) => setState(() => _fromCategoryId = v),
         ),
-        const SizedBox(height: 10),
-        if (widget.isReallocation) ...[
-          CategoryDropdownField(
-            label: 'To Category',
-            value: _toCategoryId,
-            categories: widget.categories,
-            onChanged: (v) => setState(() => _toCategoryId = v),
-          ),
-          const SizedBox(height: 10),
-        ],
+        const SizedBox(height: AppSpacing.md),
         DecimalInputField(
           controller: _fromAmountCtrl,
-          label: _isCrossCurrency ? 'Debit Amount' : 'Amount',
+          label: _isCrossCurrency
+              ? 'Debit Amount (${fromAcc?.currency ?? ''})'
+              : 'Transfer Amount',
         ),
         if (_isCrossCurrency) ...[
-          const SizedBox(height: 10),
-          DecimalInputField(
-            controller: _toAmountCtrl,
-            label: 'Credited Amount',
+          const SizedBox(height: AppSpacing.sm),
+          LedgerCard(
+            variant: LedgerCardVariant.sunken,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xs,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Use Frankfurter FX rate',
+                        style: AppTypography.bodySm(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        _fetchingFx
+                            ? 'Fetching live rate from Frankfurter...'
+                            : (_fxStatusNote ??
+                                (cachedRate != null
+                                    ? 'Cached: 1 ${fromAcc?.currency} = ${_formatRate(cachedRate)} ${toAcc?.currency}'
+                                    : 'Auto-fill spot rate from Frankfurter API')),
+                        style: AppTypography.labelSm(
+                          color: colors.onSurfaceMuted,
+                          tabular: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_useFrankfurterRate && !_fetchingFx)
+                  IconButton(
+                    icon: const Icon(Icons.refresh, size: 18),
+                    tooltip: 'Refresh live FX rate',
+                    onPressed: fromAcc == null || toAcc == null
+                        ? null
+                        : () => _fetchLiveFrankfurter(fromAcc, toAcc),
+                  ),
+                if (_fetchingFx)
+                  const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Switch.adaptive(
+                    value: _useFrankfurterRate,
+                    onChanged: fromAcc == null || toAcc == null
+                        ? null
+                        : (enabled) => _onToggleFrankfurter(
+                              enabled: enabled,
+                              fxTable: fxTable,
+                              fromAcc: fromAcc,
+                              toAcc: toAcc,
+                            ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: DecimalInputField(
+                  controller: _fxRateCtrl,
+                  readOnly: _useFrankfurterRate,
+                  label: 'FX Rate (1 ${fromAcc?.currency ?? ''})',
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: DecimalInputField(
+                  controller: _toAmountCtrl,
+                  label: 'Credited Amount',
+                ),
+              ),
+            ],
           ),
         ],
-        if (!widget.isReallocation) ...[
-          const SizedBox(height: 10),
-          DecimalInputField(controller: _feeCtrl, label: 'Transfer Fee'),
-        ],
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.sm),
+        DecimalInputField(controller: _feeCtrl, label: 'Transfer Fee'),
+        const SizedBox(height: AppSpacing.sm),
         TextField(
           controller: _descCtrl,
-          decoration: const InputDecoration(labelText: 'Description'),
+          decoration: const InputDecoration(
+            labelText: 'Optional note (e.g. Fund Brokerage)',
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.lg),
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: Text(
-            widget.isReallocation ? 'Reallocate Category' : 'Transfer Cash',
-          ),
+          child: const Text('Record Neutral Transfer'),
         ),
       ],
     );
   }
 
+  String _formatRate(Decimal rate) {
+    final rounded = rate.round(scale: 10);
+    return rounded.toString();
+  }
+
+  Future<void> _onToggleFrankfurter({
+    required bool enabled,
+    required FxRateTable fxTable,
+    required Account fromAcc,
+    required Account toAcc,
+  }) async {
+    if (!enabled) {
+      setState(() {
+        _useFrankfurterRate = false;
+        _fxStatusNote = null;
+      });
+      return;
+    }
+
+    final cached = fxTable.resolveRate(
+      fromCurrency: fromAcc.currency,
+      toCurrency: toAcc.currency,
+    );
+    if (cached != null && cached > Decimal.zero) {
+      setState(() {
+        _useFrankfurterRate = true;
+        _fxStatusNote = null;
+        _fxRateCtrl.text = _formatRate(cached);
+      });
+      _recalculateToAmount();
+      return;
+    }
+
+    setState(() {
+      _useFrankfurterRate = true;
+      _fxStatusNote = null;
+    });
+    await _fetchLiveFrankfurter(fromAcc, toAcc);
+  }
+
+  void _applyFrankfurterAfterAccountChange(FxRateTable fxTable) {
+    if (!_isCrossCurrency) return;
+    final fromAcc = widget.accounts.cast<Account?>().firstWhere(
+          (a) => a?.id == _fromAccountId,
+          orElse: () => null,
+        );
+    final toAcc = widget.accounts.cast<Account?>().firstWhere(
+          (a) => a?.id == _toAccountId,
+          orElse: () => null,
+        );
+    if (fromAcc == null || toAcc == null) return;
+    final cached = fxTable.resolveRate(
+      fromCurrency: fromAcc.currency,
+      toCurrency: toAcc.currency,
+    );
+    if (cached != null && cached > Decimal.zero) {
+      setState(() {
+        _fxStatusNote = null;
+        _fxRateCtrl.text = _formatRate(cached);
+      });
+      _recalculateToAmount();
+    } else {
+      unawaited(_fetchLiveFrankfurter(fromAcc, toAcc));
+    }
+  }
+
+  Future<void> _fetchLiveFrankfurter(Account fromAcc, Account toAcc) async {
+    setState(() {
+      _fetchingFx = true;
+      _fxStatusNote = null;
+    });
+    try {
+      final res = await ref.read(priceSyncServiceProvider).fetchAndCacheFxRate(
+            fromCurrency: fromAcc.currency,
+            toCurrency: toAcc.currency,
+          );
+      if (!mounted) return;
+      res.fold(
+        onSuccess: (rate) {
+          setState(() {
+            _useFrankfurterRate = true;
+            _fxStatusNote =
+                'Live: 1 ${fromAcc.currency} = ${_formatRate(rate)} ${toAcc.currency}';
+            _fxRateCtrl.text = _formatRate(rate);
+          });
+          _recalculateToAmount();
+        },
+        onFailure: (failure) {
+          setState(() {
+            _useFrankfurterRate = false;
+            _fxStatusNote = '${failure.message} Using custom rate.';
+          });
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _fetchingFx = false);
+      }
+    }
+  }
+
   Future<void> _submit() async {
-    if (_fromAccountId == null || _fromCategoryId == null) {
-      widget.onError('Select account and category.');
+    if (_fromAccountId == null || _toAccountId == null) {
+      widget.onError('Select source and destination accounts.');
+      return;
+    }
+    if (_fromAccountId == _toAccountId) {
+      widget.onError('Source and destination accounts must differ.');
       return;
     }
     final fromAcc = widget.accounts.firstWhere((a) => a.id == _fromAccountId);
+    final toAcc = widget.accounts.firstWhere((a) => a.id == _toAccountId);
     final fromDec = Decimal.tryParse(_fromAmountCtrl.text.trim());
-    if (fromDec == null || fromDec <= Decimal.zero) {
-      widget.onError('Enter a valid positive amount.');
+    final toDec = _isCrossCurrency
+        ? Decimal.tryParse(_toAmountCtrl.text.trim())
+        : fromDec;
+    final feeDec = Decimal.tryParse(_feeCtrl.text.trim()) ?? Decimal.zero;
+
+    if (fromDec == null ||
+        fromDec <= Decimal.zero ||
+        toDec == null ||
+        toDec <= Decimal.zero ||
+        feeDec < Decimal.zero) {
+      widget.onError('Enter valid positive amounts and non-negative fee.');
       return;
     }
-    final fromMinor = DecimalMath.decimalToMinorUnits(
-      fromDec,
-      fromAcc.currency,
-    );
-    final now = DateTime.now().toUtc();
+
+    final fromMinor =
+        DecimalMath.decimalToMinorUnits(fromDec, fromAcc.currency);
+    final feeMinor = DecimalMath.decimalToMinorUnits(feeDec, fromAcc.currency);
 
     setState(() => _busy = true);
     try {
-      if (widget.isReallocation) {
-        if (_toCategoryId == null) {
-          widget.onError('Select destination category.');
-          return;
-        }
-        final res = await ref
-            .read(recordCategoryReallocationUseCaseProvider)
-            .execute(
-              RecordCategoryReallocationCommand(
-                accountId: _fromAccountId!,
-                fromCategoryId: _fromCategoryId!,
-                toCategoryId: _toCategoryId!,
-                amountMinor: fromMinor,
-                occurredAt: now,
-                description: _descCtrl.text.trim(),
-              ),
-            );
-        res.fold(
-          onSuccess: (_) => widget.onSubmitted(),
-          onFailure: (f) => widget.onError(f.message),
-        );
-        return;
-      }
-
-      if (_toAccountId == null) {
-        widget.onError('Select destination account.');
-        return;
-      }
-      final toAcc = widget.accounts.firstWhere((a) => a.id == _toAccountId);
-      final toDec = _isCrossCurrency
-          ? Decimal.tryParse(_toAmountCtrl.text.trim())
-          : fromDec;
-      final feeDec = Decimal.tryParse(_feeCtrl.text.trim()) ?? Decimal.zero;
-      if (toDec == null || toDec <= Decimal.zero || feeDec < Decimal.zero) {
-        widget.onError('Enter valid destination amount and fee.');
-        return;
-      }
       final res = await ref.read(recordAccountTransferUseCaseProvider).execute(
             RecordAccountTransferCommand(
               fromAccountId: _fromAccountId!,
               toAccountId: _toAccountId!,
-              categoryId: _fromCategoryId!,
               fromAmountMinor: fromMinor,
               toAmountMinor:
                   DecimalMath.decimalToMinorUnits(toDec, toAcc.currency),
-              feeMinor:
-                  DecimalMath.decimalToMinorUnits(feeDec, fromAcc.currency),
-              occurredAt: now,
+              feeMinor: feeMinor,
+              occurredAt: DateTime.now().toUtc(),
               description: _descCtrl.text.trim(),
             ),
           );

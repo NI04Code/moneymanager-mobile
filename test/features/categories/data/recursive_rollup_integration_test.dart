@@ -49,25 +49,25 @@ void main() {
     // 1. Accounts: BCA (IDR), Stockbit RDN (IDR), BCA Sekuritas (IDR), Moomoo Cash (USD)
     final bca = (await accountRepo.createAccount(
       name: 'Bank BCA',
-      accountType: AccountType.bank,
+      accountType: AccountType.daily,
       currency: 'IDR',
     ))
         .valueOrNull!;
     final stockbit = (await accountRepo.createAccount(
       name: 'Stockbit RDN',
-      accountType: AccountType.broker,
+      accountType: AccountType.investment,
       currency: 'IDR',
     ))
         .valueOrNull!;
     final bcaSek = (await accountRepo.createAccount(
       name: 'BCA Sekuritas',
-      accountType: AccountType.broker,
+      accountType: AccountType.investment,
       currency: 'IDR',
     ))
         .valueOrNull!;
     final moomoo = (await accountRepo.createAccount(
       name: 'Moomoo Cash',
-      accountType: AccountType.broker,
+      accountType: AccountType.investment,
       currency: 'USD',
     ))
         .valueOrNull!;

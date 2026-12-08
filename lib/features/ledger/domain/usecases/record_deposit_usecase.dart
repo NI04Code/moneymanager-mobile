@@ -14,9 +14,14 @@ class RecordDepositUseCase {
     RecordDepositCommand command,
   ) async {
     if (command.splits.isEmpty) {
-      return const Err(
-        ValidationFailure('Deposit requires at least one category split.'),
-      );
+      if (command.amountMinor == null || command.amountMinor! <= 0) {
+        return const Err(
+          ValidationFailure(
+            'Deposit requires either a positive amount or category splits.',
+          ),
+        );
+      }
+      return _ledgerRepository.recordDeposit(command);
     }
     for (final split in command.splits) {
       if (split.amountMinor <= 0) {

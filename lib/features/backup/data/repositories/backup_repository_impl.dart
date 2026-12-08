@@ -73,4 +73,21 @@ class BackupRepositoryImpl implements BackupRepository {
       return Err(DatabaseFailure('CSV export failed: $e', cause: e));
     }
   }
+
+  @override
+  Future<Result<String, Failure>> exportLedgerJson({
+    required String destinationPath,
+  }) async {
+    if (destinationPath.trim().isEmpty) {
+      return const Err(ValidationFailure('Destination JSON path is required.'));
+    }
+    try {
+      final path = await _dao.exportLedgerJson(
+        destinationPath: destinationPath.trim(),
+      );
+      return Success(path);
+    } catch (e) {
+      return Err(DatabaseFailure('JSON export failed: $e', cause: e));
+    }
+  }
 }

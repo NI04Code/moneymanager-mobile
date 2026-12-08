@@ -26,6 +26,8 @@ class AccountRepositoryImpl implements AccountRepository {
                 (r) => AccountWithBalance(
                   account: _mapRow(r.account),
                   cashBalanceMinor: r.cashBalanceMinor,
+                  investedAssetsMinor: r.investedAssetsMinor,
+                  investedCostBasisMinor: r.investedCostBasisMinor,
                 ),
               )
               .toList(growable: false),

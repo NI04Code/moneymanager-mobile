@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
+import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 
 void main() {
   group('DecimalMath', () {
@@ -56,6 +57,27 @@ void main() {
         fxRate: Decimal.parse('16000'),
       );
       expect(idrMinor, 1608000);
+    });
+  });
+
+  group('MoneyFormatter ISO prefix style', () {
+    test('formats IDR with dot separators and USD with comma/dot', () {
+      expect(
+        MoneyFormatter.formatMinorUnits(485250000, 'IDR'),
+        'IDR 485.250.000',
+      );
+      expect(
+        MoneyFormatter.formatMinorUnits(-95000, 'IDR'),
+        '-IDR 95.000',
+      );
+      expect(
+        MoneyFormatter.formatMinorUnits(914025, 'USD'),
+        'USD 9,140.25',
+      );
+      expect(
+        MoneyFormatter.formatMinorUnits(124050, 'USD', showPlusSign: true),
+        '+USD 1,240.50',
+      );
     });
   });
 }

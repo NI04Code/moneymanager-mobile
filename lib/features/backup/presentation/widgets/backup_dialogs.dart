@@ -157,3 +157,26 @@ Future<void> exportLedgerCsvAction(
     ),
   );
 }
+
+Future<void> exportLedgerJsonAction(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final dir = await getApplicationDocumentsDirectory();
+  final jsonPath = p.join(
+    dir.path,
+    'moneymanager_ledger_${DateTime.now().millisecondsSinceEpoch}.json',
+  );
+  final res = await ref
+      .read(exportLedgerJsonUseCaseProvider)
+      .execute(destinationPath: jsonPath);
+  if (!context.mounted) return;
+  res.fold(
+    onSuccess: (path) => ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('JSON exported to: $path')),
+    ),
+    onFailure: (f) => ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(f.message)),
+    ),
+  );
+}

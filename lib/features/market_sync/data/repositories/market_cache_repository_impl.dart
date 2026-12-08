@@ -104,6 +104,21 @@ class MarketCacheRepositoryImpl implements MarketCacheRepository {
   }
 
   @override
+  Stream<String> watchSetting(String key, {String defaultValue = ''}) {
+    return _dao.watchSetting(key, defaultValue: defaultValue);
+  }
+
+  @override
+  Future<Result<void, Failure>> setSetting(String key, String value) async {
+    try {
+      await _dao.setSetting(key, value);
+      return const Success(null);
+    } catch (e) {
+      return Err(DatabaseFailure('Failed to update setting "$key": $e', cause: e));
+    }
+  }
+
+  @override
   Future<Result<Set<String>, Failure>> getActiveCurrencies() async {
     try {
       return Success(await _dao.getActiveCurrencies());

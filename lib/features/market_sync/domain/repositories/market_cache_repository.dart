@@ -27,6 +27,10 @@ abstract interface class MarketCacheRepository {
 
   Future<Result<void, Failure>> setBaseCurrency(String currency);
 
+  Stream<String> watchSetting(String key, {String defaultValue = ''});
+
+  Future<Result<void, Failure>> setSetting(String key, String value);
+
   Future<Result<Set<String>, Failure>> getActiveCurrencies();
 
   Future<Result<void, Failure>> savePriceQuotes(

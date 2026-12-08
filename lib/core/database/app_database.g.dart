@@ -191,7 +191,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
   final String id;
   final String name;
 
-  /// One of: 'bank', 'ewallet', 'broker', 'cash'.
+  /// Strictly segregated workspace type: 'daily' or 'investment'.
   final String accountType;
 
   /// Uppercase ISO 4217 code (e.g., 'IDR', 'USD', 'SGD').
@@ -590,6 +590,12 @@ class $CategoriesTable extends Categories
       type: DriftSqlType.int,
       requiredDuringInsert: false,
       defaultValue: const Constant(0));
+  static const VerificationMeta _monthlyBudgetCapMinorMeta =
+      const VerificationMeta('monthlyBudgetCapMinor');
+  @override
+  late final GeneratedColumn<int> monthlyBudgetCapMinor = GeneratedColumn<int>(
+      'monthly_budget_cap', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
   @override
   late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
       GeneratedColumn<int>('created_at', aliasedName, false,
@@ -611,6 +617,7 @@ class $CategoriesTable extends Categories
         colorHex,
         isArchived,
         sortOrder,
+        monthlyBudgetCapMinor,
         createdAt,
         updatedAt
       ];
@@ -669,6 +676,12 @@ class $CategoriesTable extends Categories
       context.handle(_sortOrderMeta,
           sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta));
     }
+    if (data.containsKey('monthly_budget_cap')) {
+      context.handle(
+          _monthlyBudgetCapMinorMeta,
+          monthlyBudgetCapMinor.isAcceptableOrUnknown(
+              data['monthly_budget_cap']!, _monthlyBudgetCapMinorMeta));
+    }
     return context;
   }
 
@@ -696,6 +709,8 @@ class $CategoriesTable extends Categories
           .read(DriftSqlType.bool, data['${effectivePrefix}is_archived'])!,
       sortOrder: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
+      monthlyBudgetCapMinor: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}monthly_budget_cap']),
       createdAt: $CategoriesTable.$convertercreatedAt.fromSql(attachedDatabase
           .typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
@@ -728,6 +743,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
   final String? colorHex;
   final bool isArchived;
   final int sortOrder;
+  final int? monthlyBudgetCapMinor;
   final DateTime createdAt;
   final DateTime updatedAt;
   const CategoryRow(
@@ -740,6 +756,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       this.colorHex,
       required this.isArchived,
       required this.sortOrder,
+      this.monthlyBudgetCapMinor,
       required this.createdAt,
       required this.updatedAt});
   @override
@@ -760,6 +777,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
     }
     map['is_archived'] = Variable<bool>(isArchived);
     map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || monthlyBudgetCapMinor != null) {
+      map['monthly_budget_cap'] = Variable<int>(monthlyBudgetCapMinor);
+    }
     {
       map['created_at'] =
           Variable<int>($CategoriesTable.$convertercreatedAt.toSql(createdAt));
@@ -786,6 +806,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           : Value(colorHex),
       isArchived: Value(isArchived),
       sortOrder: Value(sortOrder),
+      monthlyBudgetCapMinor: monthlyBudgetCapMinor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(monthlyBudgetCapMinor),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -804,6 +827,8 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       colorHex: serializer.fromJson<String?>(json['colorHex']),
       isArchived: serializer.fromJson<bool>(json['isArchived']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      monthlyBudgetCapMinor:
+          serializer.fromJson<int?>(json['monthlyBudgetCapMinor']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -821,6 +846,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       'colorHex': serializer.toJson<String?>(colorHex),
       'isArchived': serializer.toJson<bool>(isArchived),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'monthlyBudgetCapMinor': serializer.toJson<int?>(monthlyBudgetCapMinor),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -836,6 +862,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           Value<String?> colorHex = const Value.absent(),
           bool? isArchived,
           int? sortOrder,
+          Value<int?> monthlyBudgetCapMinor = const Value.absent(),
           DateTime? createdAt,
           DateTime? updatedAt}) =>
       CategoryRow(
@@ -848,6 +875,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
         colorHex: colorHex.present ? colorHex.value : this.colorHex,
         isArchived: isArchived ?? this.isArchived,
         sortOrder: sortOrder ?? this.sortOrder,
+        monthlyBudgetCapMinor: monthlyBudgetCapMinor.present
+            ? monthlyBudgetCapMinor.value
+            : this.monthlyBudgetCapMinor,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
       );
@@ -865,6 +895,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       isArchived:
           data.isArchived.present ? data.isArchived.value : this.isArchived,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      monthlyBudgetCapMinor: data.monthlyBudgetCapMinor.present
+          ? data.monthlyBudgetCapMinor.value
+          : this.monthlyBudgetCapMinor,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -882,6 +915,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           ..write('colorHex: $colorHex, ')
           ..write('isArchived: $isArchived, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('monthlyBudgetCapMinor: $monthlyBudgetCapMinor, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -889,8 +923,19 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
   }
 
   @override
-  int get hashCode => Object.hash(id, parentId, name, categoryType, depth, icon,
-      colorHex, isArchived, sortOrder, createdAt, updatedAt);
+  int get hashCode => Object.hash(
+      id,
+      parentId,
+      name,
+      categoryType,
+      depth,
+      icon,
+      colorHex,
+      isArchived,
+      sortOrder,
+      monthlyBudgetCapMinor,
+      createdAt,
+      updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -904,6 +949,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           other.colorHex == this.colorHex &&
           other.isArchived == this.isArchived &&
           other.sortOrder == this.sortOrder &&
+          other.monthlyBudgetCapMinor == this.monthlyBudgetCapMinor &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -918,6 +964,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
   final Value<String?> colorHex;
   final Value<bool> isArchived;
   final Value<int> sortOrder;
+  final Value<int?> monthlyBudgetCapMinor;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -931,6 +978,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     this.colorHex = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.monthlyBudgetCapMinor = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -945,6 +993,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     this.colorHex = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.monthlyBudgetCapMinor = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -963,6 +1012,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     Expression<String>? colorHex,
     Expression<bool>? isArchived,
     Expression<int>? sortOrder,
+    Expression<int>? monthlyBudgetCapMinor,
     Expression<int>? createdAt,
     Expression<int>? updatedAt,
     Expression<int>? rowid,
@@ -977,6 +1027,8 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
       if (colorHex != null) 'color_hex': colorHex,
       if (isArchived != null) 'is_archived': isArchived,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (monthlyBudgetCapMinor != null)
+        'monthly_budget_cap': monthlyBudgetCapMinor,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -993,6 +1045,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
       Value<String?>? colorHex,
       Value<bool>? isArchived,
       Value<int>? sortOrder,
+      Value<int?>? monthlyBudgetCapMinor,
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
       Value<int>? rowid}) {
@@ -1006,6 +1059,8 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
       colorHex: colorHex ?? this.colorHex,
       isArchived: isArchived ?? this.isArchived,
       sortOrder: sortOrder ?? this.sortOrder,
+      monthlyBudgetCapMinor:
+          monthlyBudgetCapMinor ?? this.monthlyBudgetCapMinor,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1042,6 +1097,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (monthlyBudgetCapMinor.present) {
+      map['monthly_budget_cap'] = Variable<int>(monthlyBudgetCapMinor.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<int>(
           $CategoriesTable.$convertercreatedAt.toSql(createdAt.value));
@@ -1068,6 +1126,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
           ..write('colorHex: $colorHex, ')
           ..write('isArchived: $isArchived, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('monthlyBudgetCapMinor: $monthlyBudgetCapMinor, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -2272,8 +2331,8 @@ class $LedgerEntriesTable extends LedgerEntries
       const VerificationMeta('categoryId');
   @override
   late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
-      'category_id', aliasedName, false,
-      type: DriftSqlType.string, requiredDuringInsert: true);
+      'category_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _entryRoleMeta =
       const VerificationMeta('entryRole');
   @override
@@ -2357,8 +2416,6 @@ class $LedgerEntriesTable extends LedgerEntries
           _categoryIdMeta,
           categoryId.isAcceptableOrUnknown(
               data['category_id']!, _categoryIdMeta));
-    } else if (isInserting) {
-      context.missing(_categoryIdMeta);
     }
     if (data.containsKey('entry_role')) {
       context.handle(_entryRoleMeta,
@@ -2400,7 +2457,7 @@ class $LedgerEntriesTable extends LedgerEntries
       accountId: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}account_id'])!,
       categoryId: attachedDatabase.typeMapping
-          .read(DriftSqlType.string, data['${effectivePrefix}category_id'])!,
+          .read(DriftSqlType.string, data['${effectivePrefix}category_id']),
       entryRole: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}entry_role'])!,
       amountMinor: attachedDatabase.typeMapping
@@ -2433,7 +2490,10 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
   final String id;
   final String transactionId;
   final String accountId;
-  final String categoryId;
+
+  /// Optional category assignment (`NULL` for account-only inflows, neutral
+  /// transfers, account-level reconciliations, or uncategorized rows).
+  final String? categoryId;
 
   /// Semantic leg role for strict double-entry validation and reporting.
   final String entryRole;
@@ -2452,7 +2512,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
       {required this.id,
       required this.transactionId,
       required this.accountId,
-      required this.categoryId,
+      this.categoryId,
       required this.entryRole,
       required this.amountMinor,
       required this.currency,
@@ -2465,7 +2525,9 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
     map['id'] = Variable<String>(id);
     map['transaction_id'] = Variable<String>(transactionId);
     map['account_id'] = Variable<String>(accountId);
-    map['category_id'] = Variable<String>(categoryId);
+    if (!nullToAbsent || categoryId != null) {
+      map['category_id'] = Variable<String>(categoryId);
+    }
     map['entry_role'] = Variable<String>(entryRole);
     map['amount_minor'] = Variable<int>(amountMinor);
     map['currency'] = Variable<String>(currency);
@@ -2488,7 +2550,9 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
       id: Value(id),
       transactionId: Value(transactionId),
       accountId: Value(accountId),
-      categoryId: Value(categoryId),
+      categoryId: categoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryId),
       entryRole: Value(entryRole),
       amountMinor: Value(amountMinor),
       currency: Value(currency),
@@ -2505,7 +2569,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
       id: serializer.fromJson<String>(json['id']),
       transactionId: serializer.fromJson<String>(json['transactionId']),
       accountId: serializer.fromJson<String>(json['accountId']),
-      categoryId: serializer.fromJson<String>(json['categoryId']),
+      categoryId: serializer.fromJson<String?>(json['categoryId']),
       entryRole: serializer.fromJson<String>(json['entryRole']),
       amountMinor: serializer.fromJson<int>(json['amountMinor']),
       currency: serializer.fromJson<String>(json['currency']),
@@ -2521,7 +2585,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
       'id': serializer.toJson<String>(id),
       'transactionId': serializer.toJson<String>(transactionId),
       'accountId': serializer.toJson<String>(accountId),
-      'categoryId': serializer.toJson<String>(categoryId),
+      'categoryId': serializer.toJson<String?>(categoryId),
       'entryRole': serializer.toJson<String>(entryRole),
       'amountMinor': serializer.toJson<int>(amountMinor),
       'currency': serializer.toJson<String>(currency),
@@ -2535,7 +2599,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
           {String? id,
           String? transactionId,
           String? accountId,
-          String? categoryId,
+          Value<String?> categoryId = const Value.absent(),
           String? entryRole,
           int? amountMinor,
           String? currency,
@@ -2546,7 +2610,7 @@ class LedgerEntryRow extends DataClass implements Insertable<LedgerEntryRow> {
         id: id ?? this.id,
         transactionId: transactionId ?? this.transactionId,
         accountId: accountId ?? this.accountId,
-        categoryId: categoryId ?? this.categoryId,
+        categoryId: categoryId.present ? categoryId.value : this.categoryId,
         entryRole: entryRole ?? this.entryRole,
         amountMinor: amountMinor ?? this.amountMinor,
         currency: currency ?? this.currency,
@@ -2615,7 +2679,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
   final Value<String> id;
   final Value<String> transactionId;
   final Value<String> accountId;
-  final Value<String> categoryId;
+  final Value<String?> categoryId;
   final Value<String> entryRole;
   final Value<int> amountMinor;
   final Value<String> currency;
@@ -2640,7 +2704,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
     required String id,
     required String transactionId,
     required String accountId,
-    required String categoryId,
+    this.categoryId = const Value.absent(),
     required String entryRole,
     required int amountMinor,
     required String currency,
@@ -2651,7 +2715,6 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
   })  : id = Value(id),
         transactionId = Value(transactionId),
         accountId = Value(accountId),
-        categoryId = Value(categoryId),
         entryRole = Value(entryRole),
         amountMinor = Value(amountMinor),
         currency = Value(currency),
@@ -2689,7 +2752,7 @@ class LedgerEntriesCompanion extends UpdateCompanion<LedgerEntryRow> {
       {Value<String>? id,
       Value<String>? transactionId,
       Value<String>? accountId,
-      Value<String>? categoryId,
+      Value<String?>? categoryId,
       Value<String>? entryRole,
       Value<int>? amountMinor,
       Value<String>? currency,
@@ -5340,6 +5403,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final LedgerDao ledgerDao = LedgerDao(this as AppDatabase);
   late final MarketCacheDao marketCacheDao =
       MarketCacheDao(this as AppDatabase);
+  late final SegregatedAnalyticsDao segregatedAnalyticsDao =
+      SegregatedAnalyticsDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5613,6 +5678,7 @@ typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
   Value<String?> colorHex,
   Value<bool> isArchived,
   Value<int> sortOrder,
+  Value<int?> monthlyBudgetCapMinor,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -5627,6 +5693,7 @@ typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
   Value<String?> colorHex,
   Value<bool> isArchived,
   Value<int> sortOrder,
+  Value<int?> monthlyBudgetCapMinor,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -5667,6 +5734,10 @@ class $$CategoriesTableFilterComposer
 
   ColumnFilters<int> get sortOrder => $composableBuilder(
       column: $table.sortOrder, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get monthlyBudgetCapMinor => $composableBuilder(
+      column: $table.monthlyBudgetCapMinor,
+      builder: (column) => ColumnFilters(column));
 
   ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
       $composableBuilder(
@@ -5716,6 +5787,10 @@ class $$CategoriesTableOrderingComposer
   ColumnOrderings<int> get sortOrder => $composableBuilder(
       column: $table.sortOrder, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<int> get monthlyBudgetCapMinor => $composableBuilder(
+      column: $table.monthlyBudgetCapMinor,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<int> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
 
@@ -5759,6 +5834,9 @@ class $$CategoriesTableAnnotationComposer
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
+  GeneratedColumn<int> get monthlyBudgetCapMinor => $composableBuilder(
+      column: $table.monthlyBudgetCapMinor, builder: (column) => column);
+
   GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -5798,6 +5876,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             Value<String?> colorHex = const Value.absent(),
             Value<bool> isArchived = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
+            Value<int?> monthlyBudgetCapMinor = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
@@ -5812,6 +5891,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             colorHex: colorHex,
             isArchived: isArchived,
             sortOrder: sortOrder,
+            monthlyBudgetCapMinor: monthlyBudgetCapMinor,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -5826,6 +5906,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             Value<String?> colorHex = const Value.absent(),
             Value<bool> isArchived = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
+            Value<int?> monthlyBudgetCapMinor = const Value.absent(),
             required DateTime createdAt,
             required DateTime updatedAt,
             Value<int> rowid = const Value.absent(),
@@ -5840,6 +5921,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             colorHex: colorHex,
             isArchived: isArchived,
             sortOrder: sortOrder,
+            monthlyBudgetCapMinor: monthlyBudgetCapMinor,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -6407,7 +6489,7 @@ typedef $$LedgerEntriesTableCreateCompanionBuilder = LedgerEntriesCompanion
   required String id,
   required String transactionId,
   required String accountId,
-  required String categoryId,
+  Value<String?> categoryId,
   required String entryRole,
   required int amountMinor,
   required String currency,
@@ -6421,7 +6503,7 @@ typedef $$LedgerEntriesTableUpdateCompanionBuilder = LedgerEntriesCompanion
   Value<String> id,
   Value<String> transactionId,
   Value<String> accountId,
-  Value<String> categoryId,
+  Value<String?> categoryId,
   Value<String> entryRole,
   Value<int> amountMinor,
   Value<String> currency,
@@ -6587,7 +6669,7 @@ class $$LedgerEntriesTableTableManager extends RootTableManager<
             Value<String> id = const Value.absent(),
             Value<String> transactionId = const Value.absent(),
             Value<String> accountId = const Value.absent(),
-            Value<String> categoryId = const Value.absent(),
+            Value<String?> categoryId = const Value.absent(),
             Value<String> entryRole = const Value.absent(),
             Value<int> amountMinor = const Value.absent(),
             Value<String> currency = const Value.absent(),
@@ -6613,7 +6695,7 @@ class $$LedgerEntriesTableTableManager extends RootTableManager<
             required String id,
             required String transactionId,
             required String accountId,
-            required String categoryId,
+            Value<String?> categoryId = const Value.absent(),
             required String entryRole,
             required int amountMinor,
             required String currency,

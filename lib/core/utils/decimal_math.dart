@@ -167,4 +167,114 @@ abstract final class DecimalMath {
 
     return floors.map((v) => v * sign).toList(growable: false);
   }
+
+  /// Replays a chronologically ordered sequence of trades for a single Option A
+  /// `(accountId, categoryId, assetId)` position using Weighted Average Cost
+  /// Basis. Returns `null` if any sell drops `unitsHeld` below zero.
+  static TradeReplaySnapshot? replayTradeHistory(
+    List<TradeReplayEntry> trades,
+  ) {
+    var unitsHeld = Decimal.zero;
+    var costBasisMinor = 0;
+    var realizedPlMinor = 0;
+    var dividendsMinor = 0;
+    final updates = <TradeReplayRecordUpdate>[];
+
+    for (final t in trades) {
+      switch (t.tradeType) {
+        case 'buy':
+          final costDelta = t.grossAmountMinor + t.feeMinor;
+          unitsHeld += t.units;
+          costBasisMinor += costDelta;
+          updates.add(
+            TradeReplayRecordUpdate(
+              id: t.id,
+              costBasisDeltaMinor: costDelta,
+              realizedPlMinor: 0,
+            ),
+          );
+        case 'sell':
+          if (unitsHeld < t.units) return null;
+          final soldBasis = computeWeightedAverageSoldCostBasisMinor(
+            totalCostBasisMinor: costBasisMinor,
+            unitsHeld: unitsHeld,
+            unitsSold: t.units,
+          );
+          final realized = t.netCashImpactMinor - soldBasis;
+          unitsHeld -= t.units;
+          costBasisMinor -= soldBasis;
+          realizedPlMinor += realized;
+          updates.add(
+            TradeReplayRecordUpdate(
+              id: t.id,
+              costBasisDeltaMinor: -soldBasis,
+              realizedPlMinor: realized,
+            ),
+          );
+        case 'dividend':
+          dividendsMinor += t.netCashImpactMinor;
+          updates.add(
+            TradeReplayRecordUpdate(
+              id: t.id,
+              costBasisDeltaMinor: 0,
+              realizedPlMinor: 0,
+            ),
+          );
+      }
+    }
+
+    return TradeReplaySnapshot(
+      unitsHeld: unitsHeld,
+      totalCostBasisMinor: costBasisMinor,
+      realizedPlMinor: realizedPlMinor,
+      totalDividendsMinor: dividendsMinor,
+      recordUpdates: updates,
+    );
+  }
+}
+
+class TradeReplayEntry {
+  const TradeReplayEntry({
+    required this.id,
+    required this.tradeType,
+    required this.units,
+    required this.grossAmountMinor,
+    required this.feeMinor,
+    required this.netCashImpactMinor,
+  });
+
+  final String id;
+  final String tradeType;
+  final Decimal units;
+  final int grossAmountMinor;
+  final int feeMinor;
+  final int netCashImpactMinor;
+}
+
+class TradeReplayRecordUpdate {
+  const TradeReplayRecordUpdate({
+    required this.id,
+    required this.costBasisDeltaMinor,
+    required this.realizedPlMinor,
+  });
+
+  final String id;
+  final int costBasisDeltaMinor;
+  final int realizedPlMinor;
+}
+
+class TradeReplaySnapshot {
+  const TradeReplaySnapshot({
+    required this.unitsHeld,
+    required this.totalCostBasisMinor,
+    required this.realizedPlMinor,
+    required this.totalDividendsMinor,
+    required this.recordUpdates,
+  });
+
+  final Decimal unitsHeld;
+  final int totalCostBasisMinor;
+  final int realizedPlMinor;
+  final int totalDividendsMinor;
+  final List<TradeReplayRecordUpdate> recordUpdates;
 }

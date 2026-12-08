@@ -8,11 +8,14 @@ import 'package:moneymanager_mobile/core/network/connectivity_plus_monitor.dart'
 import 'package:moneymanager_mobile/core/theme/app_theme.dart';
 import 'package:moneymanager_mobile/core/utils/id_generator.dart';
 import 'package:moneymanager_mobile/features/accounts/data/repositories/account_repository_impl.dart';
+import 'package:moneymanager_mobile/features/analytics/data/repositories/daily_analytics_repository_impl.dart';
+import 'package:moneymanager_mobile/features/analytics/data/repositories/investment_analytics_repository_impl.dart';
 import 'package:moneymanager_mobile/features/backup/data/datasources/backup_dao.dart';
 import 'package:moneymanager_mobile/features/backup/data/repositories/backup_repository_impl.dart';
 import 'package:moneymanager_mobile/features/categories/data/repositories/category_repository_impl.dart';
 import 'package:moneymanager_mobile/features/investments/data/repositories/investment_repository_impl.dart';
 import 'package:moneymanager_mobile/features/ledger/data/repositories/ledger_repository_impl.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/home_shell.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/datasources/coingecko_price_provider.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/datasources/frankfurter_fx_provider.dart';
@@ -72,6 +75,16 @@ void main() {
             ),
           );
         }),
+        dailyAnalyticsRepositoryProvider.overrideWith((ref) {
+          return DailyAnalyticsRepositoryImpl(
+            ref.watch(appDatabaseProvider).segregatedAnalyticsDao,
+          );
+        }),
+        investmentAnalyticsRepositoryProvider.overrideWith((ref) {
+          return InvestmentAnalyticsRepositoryImpl(
+            ref.watch(appDatabaseProvider).segregatedAnalyticsDao,
+          );
+        }),
         priceSyncServiceProvider.overrideWith((ref) {
           final service = PriceSyncService(
             connectivityMonitor: connectivity,
@@ -95,15 +108,41 @@ void main() {
   );
 }
 
-class MoneyManagerApp extends StatelessWidget {
+class MoneyManagerApp extends ConsumerStatefulWidget {
   const MoneyManagerApp({super.key});
 
   @override
+  ConsumerState<MoneyManagerApp> createState() => _MoneyManagerAppState();
+}
+
+class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
+  bool _appliedInitialPrivacy = false;
+
+  @override
   Widget build(BuildContext context) {
+    final themePref = ref.watch(themeModeSettingProvider).valueOrNull ?? 'system';
+    final hideDefaultAsync = ref.watch(hideBalancesDefaultProvider);
+    if (!_appliedInitialPrivacy && hideDefaultAsync.hasValue) {
+      _appliedInitialPrivacy = true;
+      final defaultHidden = hideDefaultAsync.valueOrNull ?? false;
+      if (defaultHidden) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) ref.read(privacyModeProvider.notifier).state = true;
+        });
+      }
+    }
+
+    final themeMode = switch (themePref) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+
     return MaterialApp(
       title: 'MoneyManager',
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
+      themeMode: themeMode,
       home: const HomeShell(),
     );
   }

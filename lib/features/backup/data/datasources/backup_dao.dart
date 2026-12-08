@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:csv/csv.dart';
@@ -35,6 +36,14 @@ class BackupDao {
     } finally {
       await _db.customStatement('DETACH DATABASE backup_db;');
     }
+
+    await _db.into(_db.appSettings).insertOnConflictUpdate(
+          AppSettingsCompanion.insert(
+            key: 'last_backup_at',
+            value: DateTime.now().toUtc().toIso8601String(),
+            updatedAt: DateTime.now().toUtc(),
+          ),
+        );
   }
 
   Future<void> importEncryptedDatabase({
@@ -80,9 +89,7 @@ class BackupDao {
     await stagingFile.rename(targetPath);
   }
 
-  Future<String> exportLedgerCsv({
-    required String destinationPath,
-  }) async {
+  Future<List<Map<String, Object?>>> _fetchLedgerExportEntries() async {
     final rows = await _db.customSelect(
       '''
       SELECT
@@ -91,7 +98,7 @@ class BackupDao {
         t.tx_type AS tx_type,
         t.description AS description,
         a.name AS account_name,
-        c.name AS category_name,
+        COALESCE(c.name, 'Uncategorized') AS category_name,
         le.entry_role AS entry_role,
         le.amount_minor AS amount_minor,
         le.currency AS currency,
@@ -101,11 +108,44 @@ class BackupDao {
       FROM ledger_entries le
       INNER JOIN transactions t ON t.id = le.transaction_id
       INNER JOIN accounts a ON a.id = le.account_id
-      INNER JOIN categories c ON c.id = le.category_id
+      LEFT JOIN categories c ON c.id = le.category_id
       ORDER BY t.occurred_at DESC, t.created_at DESC, le.created_at ASC
       ''',
     ).get();
 
+    return rows.map((r) {
+      final occurredAt = DateTime.fromMillisecondsSinceEpoch(
+        r.read<int>('occurred_at'),
+        isUtc: true,
+      ).toIso8601String();
+      final currency = r.read<String>('currency');
+      final amountMinor = r.read<int>('amount_minor');
+      final amountDecimal = DecimalMath.minorUnitsToDecimal(
+        amountMinor,
+        currency,
+      );
+      return {
+        'transaction_id': r.read<String>('tx_id'),
+        'occurred_at_utc': occurredAt,
+        'tx_type': r.read<String>('tx_type'),
+        'description': r.read<String>('description'),
+        'account': r.read<String>('account_name'),
+        'category': r.read<String>('category_name'),
+        'entry_role': r.read<String>('entry_role'),
+        'amount': amountDecimal.toString(),
+        'amount_minor': amountMinor,
+        'currency': currency,
+        'fx_rate_to_base': r.read<String>('fx_rate_to_base'),
+        'base_currency': r.read<String>('base_currency'),
+        'memo': r.read<String>('memo'),
+      };
+    }).toList(growable: false);
+  }
+
+  Future<String> exportLedgerCsv({
+    required String destinationPath,
+  }) async {
+    final records = await _fetchLedgerExportEntries();
     final csvRows = <List<dynamic>>[
       [
         'transaction_id',
@@ -121,42 +161,45 @@ class BackupDao {
         'base_currency',
         'memo',
       ],
+      ...records.map(
+        (r) => [
+          r['transaction_id'],
+          r['occurred_at_utc'],
+          r['tx_type'],
+          r['description'],
+          r['account'],
+          r['category'],
+          r['entry_role'],
+          r['amount'],
+          r['currency'],
+          r['fx_rate_to_base'],
+          r['base_currency'],
+          r['memo'],
+        ],
+      ),
     ];
 
-    for (final r in rows) {
-      final occurredAt = DateTime.fromMillisecondsSinceEpoch(
-        r.read<int>('occurred_at'),
-        isUtc: true,
-      ).toIso8601String();
-      final currency = r.read<String>('currency');
-      final amountMinor = r.read<int>('amount_minor');
-      final amountDecimal = DecimalMath.minorUnitsToDecimal(
-        amountMinor,
-        currency,
-      );
-
-      csvRows.add([
-        r.read<String>('tx_id'),
-        occurredAt,
-        r.read<String>('tx_type'),
-        r.read<String>('description'),
-        r.read<String>('account_name'),
-        r.read<String>('category_name'),
-        r.read<String>('entry_role'),
-        amountDecimal.toString(),
-        currency,
-        r.read<String>('fx_rate_to_base'),
-        r.read<String>('base_currency'),
-        r.read<String>('memo'),
-      ]);
-    }
-
     final csvContent = const ListToCsvConverter().convert(csvRows);
+    return _writeExportFile(destinationPath, csvContent);
+  }
+
+  Future<String> exportLedgerJson({
+    required String destinationPath,
+  }) async {
+    final records = await _fetchLedgerExportEntries();
+    final payload = const JsonEncoder.withIndent('  ').convert({
+      'exported_at_utc': DateTime.now().toUtc().toIso8601String(),
+      'entries': records,
+    });
+    return _writeExportFile(destinationPath, payload);
+  }
+
+  Future<String> _writeExportFile(String destinationPath, String content) async {
     final file = File(destinationPath);
     if (!await file.parent.exists()) {
       await file.parent.create(recursive: true);
     }
-    await file.writeAsString(csvContent);
+    await file.writeAsString(content);
     return file.path;
   }
 }

@@ -1,9 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/repositories/account_repository.dart';
+import 'package:moneymanager_mobile/features/analytics/domain/entities/segregated_analytics.dart';
+import 'package:moneymanager_mobile/features/analytics/domain/repositories/daily_analytics_repository.dart';
+import 'package:moneymanager_mobile/features/analytics/domain/repositories/investment_analytics_repository.dart';
 import 'package:moneymanager_mobile/features/backup/domain/repositories/backup_repository.dart';
 import 'package:moneymanager_mobile/features/backup/domain/usecases/backup_usecases.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category_ledger_item.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
 import 'package:moneymanager_mobile/features/categories/domain/repositories/category_repository.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
@@ -21,6 +25,8 @@ import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_categ
 import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_deposit_usecase.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_dividend_usecase.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_withdrawal_usecase.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/usecases/transaction_crud_usecases.dart';
+import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/sync_status.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/repositories/market_cache_repository.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/usecases/batch_manual_price_update_usecase.dart';
@@ -56,6 +62,15 @@ final priceSyncServiceProvider = Provider<PriceSyncService>(
   (ref) => throw UnimplementedError('Override in ProviderScope'),
 );
 
+final dailyAnalyticsRepositoryProvider = Provider<DailyAnalyticsRepository>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+final investmentAnalyticsRepositoryProvider =
+    Provider<InvestmentAnalyticsRepository>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
 // ---- Pure-Domain UseCases ----
 
 final recordDepositUseCaseProvider = Provider(
@@ -85,6 +100,12 @@ final recordDividendUseCaseProvider = Provider(
 final recordBalanceAdjustmentUseCaseProvider = Provider(
   (ref) => RecordBalanceAdjustmentUseCase(ref.watch(ledgerRepositoryProvider)),
 );
+final updateTransactionUseCaseProvider = Provider(
+  (ref) => UpdateTransactionUseCase(ref.watch(ledgerRepositoryProvider)),
+);
+final deleteTransactionUseCaseProvider = Provider(
+  (ref) => DeleteTransactionUseCase(ref.watch(ledgerRepositoryProvider)),
+);
 final batchManualPriceUpdateUseCaseProvider = Provider(
   (ref) => BatchManualPriceUpdateUseCase(ref.watch(marketCacheRepositoryProvider)),
 );
@@ -97,11 +118,33 @@ final importEncryptedBackupUseCaseProvider = Provider(
 final exportLedgerCsvUseCaseProvider = Provider(
   (ref) => ExportLedgerCsvUseCase(ref.watch(backupRepositoryProvider)),
 );
+final exportLedgerJsonUseCaseProvider = Provider(
+  (ref) => ExportLedgerJsonUseCase(ref.watch(backupRepositoryProvider)),
+);
 
 // ---- Reactive Streams for Presentation ----
 
 final baseCurrencyProvider = StreamProvider<String>((ref) {
   return ref.watch(marketCacheRepositoryProvider).watchBaseCurrency();
+});
+
+final themeModeSettingProvider = StreamProvider<String>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting('theme_mode', defaultValue: 'system');
+});
+
+final hideBalancesDefaultProvider = StreamProvider<bool>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting('hide_balances_default', defaultValue: 'false')
+      .map((v) => v == 'true');
+});
+
+final lastBackupAtProvider = StreamProvider<String>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting('last_backup_at', defaultValue: '');
 });
 
 final accountsWithBalancesProvider =
@@ -115,6 +158,20 @@ final allCategoriesProvider = StreamProvider<List<Category>>((ref) {
 
 final allAssetsProvider = StreamProvider<List<Asset>>((ref) {
   return ref.watch(investmentRepositoryProvider).watchAllAssets();
+});
+
+final allFxRatesProvider = StreamProvider<List<FxRate>>((ref) {
+  return ref.watch(marketCacheRepositoryProvider).watchAllFxRates();
+});
+
+final accountCashBalanceFamily =
+    FutureProvider.autoDispose.family<int, String>((ref, accountId) async {
+  ref.watch(accountsWithBalancesProvider);
+  final res =
+      await ref.watch(ledgerRepositoryProvider).getAccountCashBalanceMinor(
+            accountId,
+          );
+  return res.valueOrNull ?? 0;
 });
 
 final splitTemplatesProvider = StreamProvider<List<SplitTemplate>>((ref) {
@@ -173,6 +230,49 @@ final monthlyCashFlowProvider = StreamProvider<CashFlowSummary>((ref) {
   return ref.watch(ledgerRepositoryProvider).watchCashFlowSummary(
         from: monthStart,
         to: nextMonthStart,
+        baseCurrency: baseCurrency,
+      );
+});
+
+final dailyCashFlowPeriodFamily = StreamProvider.family<DailyCashFlowSummary,
+    ({DateTime monthStart, String? accountId})>((ref, args) {
+  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  return ref.watch(ledgerRepositoryProvider).watchDailyCashFlowSummary(
+        monthStart: args.monthStart,
+        baseCurrency: baseCurrency,
+        accountId: args.accountId,
+      );
+});
+
+final frequentExpenseCategoriesProvider = StreamProvider<List<Category>>((ref) {
+  return ref
+      .watch(categoryRepositoryProvider)
+      .watchFrequentExpenseCategories(limit: 6);
+});
+
+final categoryFolderLedgerFamily =
+    StreamProvider.family<List<CategoryLedgerItem>, String>((ref, categoryId) {
+  return ref
+      .watch(categoryRepositoryProvider)
+      .watchAggregatedFolderLedger(categoryId);
+});
+
+final dailyAnalyticsFamily =
+    StreamProvider.family<DailyAnalyticsSummary, int?>((ref, monthsBack) {
+  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  return ref.watch(dailyAnalyticsRepositoryProvider).watchDailyAnalytics(
+        monthsBack: monthsBack,
+        baseCurrency: baseCurrency,
+      );
+});
+
+final investmentAnalyticsFamily =
+    StreamProvider.family<InvestmentAnalyticsSummary, int?>((ref, monthsBack) {
+  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  return ref
+      .watch(investmentAnalyticsRepositoryProvider)
+      .watchInvestmentAnalytics(
+        monthsBack: monthsBack,
         baseCurrency: baseCurrency,
       );
 });

@@ -1,80 +1,153 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
 
 Future<void> showCreateCategoryDialog(
   BuildContext context,
   WidgetRef ref, {
   Category? parentCategory,
+  CategoryType? defaultType,
 }) async {
-  final nameController = TextEditingController();
-  var selectedType = parentCategory?.categoryType ?? CategoryType.expense;
-
   await showDialog<void>(
     context: context,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (ctx, setState) => AlertDialog(
-        title: Text(
-          parentCategory == null
-              ? 'New Root Category'
-              : 'New Subcategory in ${parentCategory.name}',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(labelText: 'Category Name'),
-              autofocus: true,
-            ),
-            if (parentCategory == null) ...[
-              const SizedBox(height: 12),
-              DropdownButtonFormField<CategoryType>(
-                initialValue: selectedType,
-                decoration: const InputDecoration(labelText: 'Type'),
-                items: CategoryType.values
-                    .map(
-                      (t) => DropdownMenuItem(
-                        value: t,
-                        child: Text(t.dbValue),
-                      ),
-                    )
-                    .toList(growable: false),
-                onChanged: (v) {
-                  if (v != null) setState(() => selectedType = v);
-                },
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final res = await ref
-                  .read(categoryRepositoryProvider)
-                  .createCategory(
-                    parentId: parentCategory?.id,
-                    name: nameController.text,
-                    rootCategoryType:
-                        parentCategory == null ? selectedType : null,
-                  );
-              if (!dialogContext.mounted) return;
-              res.fold(
-                onSuccess: (_) => Navigator.pop(dialogContext),
-                onFailure: (f) => ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(f.message)),
-                ),
-              );
-            },
-            child: const Text('Create'),
-          ),
-        ],
-      ),
+    builder: (_) => _CreateCategoryDialog(
+      parentCategory: parentCategory,
+      defaultType: defaultType,
+      hostContext: context,
     ),
   );
+}
+
+class _CreateCategoryDialog extends ConsumerStatefulWidget {
+  const _CreateCategoryDialog({
+    required this.parentCategory,
+    required this.defaultType,
+    required this.hostContext,
+  });
+
+  final Category? parentCategory;
+  final CategoryType? defaultType;
+  final BuildContext hostContext;
+
+  @override
+  ConsumerState<_CreateCategoryDialog> createState() =>
+      _CreateCategoryDialogState();
+}
+
+class _CreateCategoryDialogState extends ConsumerState<_CreateCategoryDialog> {
+  final _nameController = TextEditingController();
+  final _budgetController = TextEditingController();
+  late CategoryType _resolvedType;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final scope = ref.read(categoryExplorerScopeProvider);
+    _resolvedType = widget.parentCategory?.categoryType ??
+        widget.defaultType ??
+        (scope == CategoryExplorerScope.investments
+            ? CategoryType.investment
+            : CategoryType.expense);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _budgetController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+    final parent = widget.parentCategory;
+    final title = parent != null
+        ? 'New Subcategory in ${parent.name}'
+        : (_resolvedType == CategoryType.investment
+            ? 'New Investment Category'
+            : 'New Daily Category');
+
+    return AlertDialog(
+      title: Text(title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _nameController,
+            decoration: const InputDecoration(labelText: 'Category Name'),
+            autofocus: true,
+          ),
+          if (_resolvedType == CategoryType.expense) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _budgetController,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: 'Monthly Budget Cap ($baseCurrency, optional)',
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : () => _submit(baseCurrency),
+          child: Text(_saving ? 'Creating...' : 'Create'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _submit(String baseCurrency) async {
+    int? capMinor;
+    final rawCap = _budgetController.text.trim();
+    if (_resolvedType == CategoryType.expense && rawCap.isNotEmpty) {
+      final parsed = Decimal.tryParse(rawCap);
+      if (parsed == null || parsed < Decimal.zero) {
+        if (widget.hostContext.mounted) {
+          ScaffoldMessenger.of(widget.hostContext).showSnackBar(
+            const SnackBar(
+              content: Text('Enter a valid non-negative budget cap.'),
+            ),
+          );
+        }
+        return;
+      }
+      capMinor = DecimalMath.decimalToMinorUnits(parsed, baseCurrency);
+    }
+
+    setState(() => _saving = true);
+    try {
+      final res = await ref.read(categoryRepositoryProvider).createCategory(
+            parentId: widget.parentCategory?.id,
+            name: _nameController.text,
+            rootCategoryType:
+                widget.parentCategory == null ? _resolvedType : null,
+            monthlyBudgetCapMinor: capMinor,
+          );
+      if (!mounted) return;
+      res.fold(
+        onSuccess: (_) => Navigator.pop(context),
+        onFailure: (f) {
+          if (widget.hostContext.mounted) {
+            ScaffoldMessenger.of(widget.hostContext).showSnackBar(
+              SnackBar(content: Text(f.message)),
+            );
+          }
+        },
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 }

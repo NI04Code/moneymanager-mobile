@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:moneymanager_mobile/core/theme/app_theme.dart';
+import 'package:moneymanager_mobile/core/theme/app_colors.dart';
+import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/money_text.dart';
 import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
@@ -9,75 +13,152 @@ class RootCategoryBreakdownList extends StatelessWidget {
     super.key,
     required this.rollups,
     required this.onSelectCategory,
+    this.emptyMessage =
+        'No categories yet. Open Categories to create Expense, Savings, or Investment buckets.',
   });
 
   final List<CategoryRollup> rollups;
   final ValueChanged<CategoryRollup> onSelectCategory;
+  final String emptyMessage;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     if (rollups.isEmpty) {
-      return const Card(
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Text(
-            'No root categories yet. Open the Categories tab to create Expense, Savings, or Investment roots.',
-          ),
+      return LedgerCard(
+        child: Text(
+          emptyMessage,
+          style: AppTypography.bodySm(color: colors.onSurfaceMuted),
         ),
       );
     }
 
     return Column(
-      children: rollups.map((rollup) {
+      children: rollups.asMap().entries.map((entry) {
+        final index = entry.key;
+        final rollup = entry.value;
         final isInvestment =
             rollup.category.categoryType == CategoryType.investment;
-        final plColor = rollup.unrealizedPlMinor >= 0
-            ? AppTheme.profitColor
-            : AppTheme.lossColor;
+        final isGain = rollup.unrealizedPlMinor >= 0;
+        final cap = rollup.effectiveMonthlyBudgetCapMinor;
+        final remaining = rollup.remainingMonthlyBudgetMinor;
 
-        return Card(
-          child: ListTile(
-            leading: CircleAvatar(
-              child: Icon(_iconForType(rollup.category.categoryType)),
-            ),
-            title: Text(rollup.category.name),
-            subtitle: Text(
-              isInvestment
-                  ? 'Cash: ${MoneyFormatter.formatMinorUnits(rollup.uninvestedCashMinor, rollup.baseCurrency)} · '
-                      'Assets: ${MoneyFormatter.formatMinorUnits(rollup.currentPortfolioValueMinor, rollup.baseCurrency)}'
-                  : 'Type: ${rollup.category.categoryType.dbValue}',
-            ),
-            trailing: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: index == rollups.length - 1 ? 0 : AppSpacing.sm,
+          ),
+          child: LedgerCard(
+            onTap: () => onSelectCategory(rollup),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  MoneyFormatter.formatMinorUnits(
-                    rollup.totalValueMinor,
-                    rollup.baseCurrency,
-                  ),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        rollup.category.name,
+                        style: AppTypography.titleMd(color: colors.onSurface),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    MoneyText(
+                      MoneyFormatter.formatMinorUnits(
+                        isInvestment
+                            ? rollup.totalValueMinor
+                            : (cap != null
+                                ? rollup.spentThisMonthMinor
+                                : rollup.totalValueMinor),
+                        rollup.baseCurrency,
+                      ),
+                      style: AppTypography.titleMd(
+                        color: colors.onSurface,
+                        tabular: true,
+                      ),
+                    ),
+                  ],
                 ),
-                if (isInvestment && rollup.totalInvestedMinor > 0)
-                  Text(
-                    '${MoneyFormatter.formatMinorUnits(rollup.unrealizedPlMinor, rollup.baseCurrency, showPlusSign: true)} '
-                    '(${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}%)',
-                    style: TextStyle(fontSize: 12, color: plColor),
-                  ),
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          LedgerBadge(
+                            label: _badgeLabel(rollup.category.categoryType),
+                            variant: LedgerBadgeVariant.neutral,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          if (isInvestment && rollup.totalInvestedMinor > 0)
+                            LedgerBadge(
+                              label:
+                                  '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}% P/L',
+                              variant: isGain
+                                  ? LedgerBadgeVariant.gain
+                                  : LedgerBadgeVariant.loss,
+                              tabular: true,
+                            )
+                          else if (isInvestment)
+                            Flexible(
+                              child: MoneyText(
+                                'Cash: ${MoneyFormatter.formatMinorUnits(rollup.uninvestedCashMinor, rollup.baseCurrency, showSymbol: false)}',
+                                style: AppTypography.bodySm(
+                                  color: colors.onSurfaceMuted,
+                                  tabular: true,
+                                ),
+                              ),
+                            )
+                          else if (cap != null && remaining != null)
+                            Flexible(
+                              child: MoneyText(
+                                'Left: ${MoneyFormatter.formatMinorUnits(remaining, rollup.baseCurrency, showSymbol: false)}',
+                                style: AppTypography.bodySm(
+                                  color: remaining < 0
+                                      ? colors.loss
+                                      : colors.onSurfaceMuted,
+                                  tabular: true,
+                                ),
+                              ),
+                            )
+                          else
+                            Flexible(
+                              child: MoneyText(
+                                rollup.category.categoryType ==
+                                        CategoryType.expense
+                                    ? 'Spent MTD: ${MoneyFormatter.formatMinorUnits(rollup.spentThisMonthMinor, rollup.baseCurrency, showSymbol: false)}'
+                                    : 'Bal: ${MoneyFormatter.formatMinorUnits(rollup.totalValueMinor, rollup.baseCurrency, showSymbol: false)}',
+                                style: AppTypography.bodySm(
+                                  color: colors.onSurfaceMuted,
+                                  tabular: true,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_forward,
+                      size: 18,
+                      color: colors.onSurfaceMuted,
+                    ),
+                  ],
+                ),
               ],
             ),
-            onTap: () => onSelectCategory(rollup),
           ),
         );
       }).toList(growable: false),
     );
   }
 
-  IconData _iconForType(CategoryType type) {
+  String _badgeLabel(CategoryType type) {
     return switch (type) {
-      CategoryType.expense => Icons.receipt_long,
-      CategoryType.savings => Icons.savings,
-      CategoryType.investment => Icons.trending_up,
+      CategoryType.expense => 'Expense',
+      CategoryType.savings => 'Reserve',
+      CategoryType.investment => 'Portfolio',
     };
   }
 }

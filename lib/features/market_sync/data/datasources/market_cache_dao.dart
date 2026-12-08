@@ -44,17 +44,24 @@ class MarketCacheDao extends DatabaseAccessor<AppDatabase>
   }
 
   Stream<String> watchBaseCurrency() {
-    return (select(appSettings)..where((t) => t.key.equals('base_currency')))
-        .watchSingleOrNull()
-        .map((row) => row?.value ?? 'IDR');
+    return watchSetting('base_currency', defaultValue: 'IDR');
   }
 
   Future<void> setBaseCurrency(String currency) {
-    final normalized = currency.trim().toUpperCase();
+    return setSetting('base_currency', currency.trim().toUpperCase());
+  }
+
+  Stream<String> watchSetting(String key, {String defaultValue = ''}) {
+    return (select(appSettings)..where((t) => t.key.equals(key)))
+        .watchSingleOrNull()
+        .map((row) => row?.value ?? defaultValue);
+  }
+
+  Future<void> setSetting(String key, String value) {
     return into(appSettings).insertOnConflictUpdate(
       AppSettingsCompanion.insert(
-        key: 'base_currency',
-        value: normalized,
+        key: key,
+        value: value,
         updatedAt: DateTime.now().toUtc(),
       ),
     );

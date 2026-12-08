@@ -1,6 +1,8 @@
 import 'package:moneymanager_mobile/core/error/failures.dart';
 import 'package:moneymanager_mobile/core/error/result.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category_deletion.dart';
+import 'package:moneymanager_mobile/features/categories/domain/entities/category_ledger_item.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
 
 /// Domain contract for managing the infinite nested category tree and
@@ -17,15 +19,20 @@ abstract interface class CategoryRepository {
     String? icon,
     String? colorHex,
     int sortOrder = 0,
+    int? monthlyBudgetCapMinor,
   });
 
   Future<Result<Category, Failure>> updateCategory({
     required String id,
     String? name,
+    String? parentId,
+    bool updateParent = false,
     String? icon,
     String? colorHex,
     int? sortOrder,
     bool? isArchived,
+    int? monthlyBudgetCapMinor,
+    bool clearMonthlyBudgetCap = false,
   });
 
   /// Moves [categoryId] under [newParentId] (or makes it a root when null),
@@ -35,6 +42,24 @@ abstract interface class CategoryRepository {
     String? newParentId,
   });
 
+  Future<Result<CategoryDeletionImpact, Failure>> getDeletionImpact(
+    String categoryId,
+  );
+
+  /// Atomically deletes [categoryId]. If non-empty and [target] is null, returns
+  /// a [ValidationFailure] so callers prompt with [getDeletionImpact].
+  Future<Result<void, Failure>> safeDeleteCategory({
+    required String categoryId,
+    SafeDeleteTarget? target,
+  });
+
+  Stream<List<CategoryLedgerItem>> watchAggregatedFolderLedger(
+    String categoryId, {
+    int limit = 100,
+  });
+
+  Stream<List<Category>> watchFrequentExpenseCategories({int limit = 6});
+
   Stream<CategoryRollup> watchCategoryRollup(
     String categoryId, {
     required String baseCurrency,
@@ -42,6 +67,7 @@ abstract interface class CategoryRepository {
 
   Stream<List<CategoryRollup>> watchRootCategoryRollups({
     required String baseCurrency,
+    String? accountId,
     bool includeArchived = false,
   });
 

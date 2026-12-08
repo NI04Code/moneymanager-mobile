@@ -4,6 +4,7 @@ import 'package:moneymanager_mobile/core/database/converters/decimal_text_conver
 import 'package:moneymanager_mobile/core/database/converters/epoch_millis_converter.dart';
 import 'package:moneymanager_mobile/core/database/tables/tables.dart';
 import 'package:moneymanager_mobile/features/accounts/data/datasources/account_dao.dart';
+import 'package:moneymanager_mobile/features/analytics/data/datasources/segregated_analytics_dao.dart';
 import 'package:moneymanager_mobile/features/categories/data/datasources/category_dao.dart';
 import 'package:moneymanager_mobile/features/investments/data/datasources/investment_dao.dart';
 import 'package:moneymanager_mobile/features/ledger/data/datasources/ledger_dao.dart';
@@ -31,19 +32,20 @@ part 'app_database.g.dart';
     InvestmentDao,
     LedgerDao,
     MarketCacheDao,
+    SegregatedAnalyticsDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration {
     return MigrationStrategy(
       beforeOpen: (details) async {
-        // Foreign keys must be enabled per SQLite connection.
+        // Foreign keys must be enabled per SQLite connection after migrations.
         await customStatement('PRAGMA foreign_keys = ON;');
       },
       onCreate: (m) async {
@@ -52,7 +54,160 @@ class AppDatabase extends _$AppDatabase {
         await _createIntegrityTriggers();
         await _seedDefaultSettings();
       },
+      onUpgrade: (m, from, to) async {
+        if (from < 2) {
+          await _ensureMonthlyBudgetCapColumn(m);
+        }
+        if (from < 4) {
+          await _migrateToWorkspaceV4(m);
+        }
+      },
     );
+  }
+
+  Future<void> _ensureMonthlyBudgetCapColumn(Migrator m) async {
+    final cols = await customSelect("PRAGMA table_info('categories');").get();
+    final hasCol = cols.any(
+      (r) => r.read<String>('name') == 'monthly_budget_cap',
+    );
+    if (!hasCol) {
+      await m.addColumn(categories, categories.monthlyBudgetCapMinor);
+    }
+  }
+
+  Future<void> _migrateToWorkspaceV4(Migrator m) async {
+    await _ensureMonthlyBudgetCapColumn(m);
+
+    // Drop every integrity trigger referencing accounts or ledger_entries
+    // before rebuilding tables so SQLite schema checks never hit missing/stale
+    // trigger targets during DROP TABLE / ALTER TABLE ... RENAME TO.
+    const dropTriggers = [
+      'trg_accounts_lock_currency_when_used',
+      'trg_ledger_entries_currency_match_insert',
+      'trg_ledger_entries_currency_match_update',
+      'trg_asset_positions_guard_insert',
+      'trg_asset_positions_guard_update',
+      'trg_categories_inherit_type_insert',
+      'trg_categories_inherit_type_update',
+      'trg_categories_prevent_type_change_with_children',
+    ];
+    for (final trg in dropTriggers) {
+      await customStatement('DROP TRIGGER IF EXISTS $trg;');
+    }
+
+    // 1. Idempotently rebuild accounts only if constraints or rows need v3/v4 alignment.
+    final accMaster = await customSelect(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'accounts';",
+    ).getSingleOrNull();
+    final accSql = (accMaster?.read<String?>('sql') ?? '').toLowerCase();
+    final badAccRows = await customSelect(
+      "SELECT COUNT(*) AS cnt FROM accounts WHERE account_type NOT IN ('daily', 'investment');",
+    ).getSingle();
+    final needsAccountRebuild = !accSql.contains("'daily'") ||
+        !accSql.contains("'investment'") ||
+        accSql.contains("'bank'") ||
+        badAccRows.read<int>('cnt') > 0;
+
+    if (needsAccountRebuild) {
+      await customStatement('DROP TABLE IF EXISTS accounts_v3;');
+      await customStatement('DROP TABLE IF EXISTS accounts_migrated;');
+      await customStatement('''
+        CREATE TABLE accounts_migrated (
+          id TEXT NOT NULL PRIMARY KEY,
+          name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+          account_type TEXT NOT NULL CHECK (account_type IN ('daily', 'investment')),
+          currency TEXT NOT NULL CHECK (length(trim(currency)) >= 3 AND length(currency) BETWEEN 3 AND 6),
+          icon TEXT NULL,
+          color_hex TEXT NULL,
+          is_archived INTEGER NOT NULL DEFAULT 0,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+      ''');
+      await customStatement('''
+        INSERT INTO accounts_migrated (
+          id, name, account_type, currency, icon, color_hex,
+          is_archived, sort_order, created_at, updated_at
+        )
+        SELECT
+          id,
+          CASE
+            WHEN length(trim(name)) = 0 THEN 'Account'
+            ELSE substr(trim(name), 1, 100)
+          END,
+          CASE
+            WHEN lower(trim(account_type)) IN ('broker', 'investment')
+              THEN 'investment'
+            ELSE 'daily'
+          END,
+          CASE
+            WHEN length(trim(currency)) < 3 THEN 'IDR'
+            ELSE upper(substr(trim(currency), 1, 6))
+          END,
+          icon,
+          color_hex,
+          COALESCE(is_archived, 0),
+          COALESCE(sort_order, 0),
+          created_at,
+          updated_at
+        FROM accounts;
+      ''');
+      await customStatement('DROP TABLE accounts;');
+      await customStatement('ALTER TABLE accounts_migrated RENAME TO accounts;');
+    }
+
+    // 2. Idempotently rebuild ledger_entries only if category_id is still NOT NULL.
+    final ledgerCols =
+        await customSelect("PRAGMA table_info('ledger_entries');").get();
+    final categoryCol = ledgerCols.where(
+      (r) => r.read<String>('name') == 'category_id',
+    );
+    final categoryStillNotNull =
+        categoryCol.isNotEmpty && categoryCol.first.read<int>('notnull') == 1;
+
+    if (categoryStillNotNull) {
+      await customStatement('DROP TABLE IF EXISTS ledger_entries_v3;');
+      await customStatement('DROP TABLE IF EXISTS ledger_entries_migrated;');
+      await customStatement('''
+        CREATE TABLE ledger_entries_migrated (
+          id TEXT NOT NULL PRIMARY KEY,
+          transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+          account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+          category_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+          entry_role TEXT NOT NULL CHECK (entry_role IN (
+            'inflow', 'outflow', 'transfer_out', 'transfer_in',
+            'reallocation_out', 'reallocation_in',
+            'asset_buy_cash', 'asset_buy_fee',
+            'asset_sell_proceeds', 'asset_sell_fee',
+            'dividend_yield', 'dividend_fee', 'adjustment'
+          )),
+          amount_minor INTEGER NOT NULL CHECK (amount_minor <> 0),
+          currency TEXT NOT NULL CHECK (length(trim(currency)) >= 3 AND length(currency) BETWEEN 3 AND 6),
+          fx_rate_to_base TEXT NOT NULL,
+          memo TEXT NULL,
+          created_at INTEGER NOT NULL
+        );
+      ''');
+      await customStatement('''
+        INSERT INTO ledger_entries_migrated (
+          id, transaction_id, account_id, category_id, entry_role,
+          amount_minor, currency, fx_rate_to_base, memo, created_at
+        )
+        SELECT
+          id, transaction_id, account_id, category_id, entry_role,
+          amount_minor, currency, fx_rate_to_base, memo, created_at
+        FROM ledger_entries;
+      ''');
+      await customStatement('DROP TABLE ledger_entries;');
+      await customStatement(
+        'ALTER TABLE ledger_entries_migrated RENAME TO ledger_entries;',
+      );
+    }
+
+    await _createIndexes();
+    await _createIntegrityTriggers();
+    await _seedDefaultSettings(ignoreExisting: true);
   }
 
   Future<void> _createIndexes() async {
@@ -222,14 +377,29 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
-  Future<void> _seedDefaultSettings() async {
+  Future<void> _seedDefaultSettings({bool ignoreExisting = false}) async {
     final now = DateTime.now().toUtc();
-    await into(appSettings).insertOnConflictUpdate(
+    final mode =
+        ignoreExisting ? InsertMode.insertOrIgnore : InsertMode.insertOrReplace;
+    final defaults = [
       AppSettingsCompanion.insert(
         key: 'base_currency',
         value: 'IDR',
         updatedAt: now,
       ),
-    );
+      AppSettingsCompanion.insert(
+        key: 'theme_mode',
+        value: 'system',
+        updatedAt: now,
+      ),
+      AppSettingsCompanion.insert(
+        key: 'hide_balances_default',
+        value: 'false',
+        updatedAt: now,
+      ),
+    ];
+    for (final entry in defaults) {
+      await into(appSettings).insert(entry, mode: mode);
+    }
   }
 }

@@ -14,6 +14,7 @@ import 'package:moneymanager_mobile/core/error/failures.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/core/utils/id_generator.dart';
+import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_commands.dart';
 
 part 'ledger_dao.g.dart';
@@ -51,6 +52,43 @@ class PersistedTransactionBundle {
 class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
   LedgerDao(super.attachedDatabase);
 
+  Future<
+      ({
+        String accountId,
+        String categoryId,
+        String assetId,
+        Decimal units,
+        Decimal unitPrice,
+        int grossAmountMinor,
+        int feeMinor,
+      })?> getTradeDetailByTransactionId(String transactionId) async {
+    final row = await (select(assetTradeRecords)
+          ..where((t) => t.transactionId.equals(transactionId)))
+        .getSingleOrNull();
+    if (row == null) return null;
+    return (
+      accountId: row.accountId,
+      categoryId: row.categoryId,
+      assetId: row.assetId,
+      units: row.units,
+      unitPrice: row.unitPrice,
+      grossAmountMinor: row.grossAmountMinor,
+      feeMinor: row.feeMinor,
+    );
+  }
+
+  Future<int> getAccountCashBalanceMinor(String accountId) async {
+    final row = await customSelect(
+      '''
+      SELECT COALESCE(SUM(amount_minor), 0) AS balance_minor
+      FROM ledger_entries
+      WHERE account_id = ?
+      ''',
+      variables: [Variable.withString(accountId)],
+    ).getSingle();
+    return row.read<int>('balance_minor');
+  }
+
   Future<int> getAccountCategoryCashBalanceMinor({
     required String accountId,
     required String categoryId,
@@ -73,6 +111,8 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     required DateTime from,
     required DateTime to,
     required String baseCurrency,
+    String? accountId,
+    bool nonInvestmentOnly = false,
   }) {
     final normalizedBase = baseCurrency.trim().toUpperCase();
     final fromMillis = from.toUtc().millisecondsSinceEpoch;
@@ -80,24 +120,38 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
 
     return customSelect(
       'SELECT 1',
-      readsFrom: {transactions, ledgerEntries, fxRates},
+      readsFrom: {transactions, ledgerEntries, categories, fxRates},
     ).watch().asyncMap((_) async {
+      final conditions = <String>[
+        't.occurred_at >= ?',
+        't.occurred_at < ?',
+        "t.tx_type NOT IN ('account_transfer', 'category_reallocation', 'balance_adjustment')",
+      ];
+      final vars = <Variable<Object>>[
+        Variable.withInt(fromMillis),
+        Variable.withInt(toMillis),
+      ];
+      if (accountId != null) {
+        conditions.add('le.account_id = ?');
+        vars.add(Variable.withString(accountId));
+      }
+      if (nonInvestmentOnly) {
+        conditions.add("(c.category_type IS NULL OR c.category_type <> 'investment')");
+      }
+
       final rows = await customSelect(
         '''
         SELECT
+          le.transaction_id AS transaction_id,
           le.entry_role AS entry_role,
           le.currency AS currency,
-          COALESCE(SUM(le.amount_minor), 0) AS total_minor
+          le.amount_minor AS amount_minor
         FROM ledger_entries le
         INNER JOIN transactions t ON t.id = le.transaction_id
-        WHERE t.occurred_at >= ? AND t.occurred_at < ?
-          AND le.entry_role IN ('inflow', 'dividend_yield', 'outflow', 'dividend_fee')
-        GROUP BY le.entry_role, le.currency
+        LEFT JOIN categories c ON c.id = le.category_id
+        WHERE ${conditions.join(' AND ')}
         ''',
-        variables: [
-          Variable.withInt(fromMillis),
-          Variable.withInt(toMillis),
-        ],
+        variables: vars,
       ).get();
 
       final fxRows = await select(fxRates).get();
@@ -118,38 +172,212 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
       for (final r in rows) {
         final role = r.read<String>('entry_role');
         final currency = r.read<String>('currency');
-        final totalMinor = r.read<int>('total_minor');
-        final conv = fxTable.convertMinor(
-          amountMinor: totalMinor.abs(),
-          fromCurrency: currency,
-          toCurrency: normalizedBase,
-        );
+        final rawMinor = r.read<int>('amount_minor');
+        final convAbs = fxTable
+            .convertMinor(
+              amountMinor: rawMinor.abs(),
+              fromCurrency: currency,
+              toCurrency: normalizedBase,
+            )
+            .amountMinor;
+
         if (role == 'inflow' || role == 'dividend_yield') {
-          inflow += conv.amountMinor;
-        } else {
-          outflow += conv.amountMinor;
+          inflow += convAbs;
+        } else if (role == 'outflow' || role == 'dividend_fee') {
+          outflow += convAbs;
         }
       }
       return (inflowMinor: inflow, outflowMinor: outflow);
     });
   }
 
+  /// Watches monthly Daily-workspace inflow/outflow (transfers excluded) along
+  /// with cumulative cash carry-over prior to [monthStart] and cumulative
+  /// available daily cash at the end of the selected month.
+  Stream<
+      ({
+        int carriedOverMinor,
+        int monthlyInflowMinor,
+        int monthlyOutflowMinor,
+        int availableDailyCashMinor,
+      })> watchDailyCashFlowPeriod({
+    required DateTime monthStart,
+    required String baseCurrency,
+    String? accountId,
+  }) {
+    final normalizedBase = baseCurrency.trim().toUpperCase();
+    final startUtc = DateTime.utc(monthStart.year, monthStart.month, 1);
+    final nextMonthUtc = startUtc.month == 12
+        ? DateTime.utc(startUtc.year + 1, 1, 1)
+        : DateTime.utc(startUtc.year, startUtc.month + 1, 1);
+    final startMillis = startUtc.millisecondsSinceEpoch;
+    final nextMillis = nextMonthUtc.millisecondsSinceEpoch;
+
+    return customSelect(
+      'SELECT 1',
+      readsFrom: {transactions, ledgerEntries, accounts, fxRates},
+    ).watch().asyncMap((_) async {
+      final accountFilter = accountId != null ? 'AND a.id = ?' : '';
+      final rows = await customSelect(
+        '''
+        SELECT
+          tx.occurred_at AS occurred_at,
+          tx.tx_type AS tx_type,
+          le.entry_role AS entry_role,
+          le.currency AS currency,
+          le.amount_minor AS amount_minor
+        FROM ledger_entries le
+        INNER JOIN transactions tx ON tx.id = le.transaction_id
+        INNER JOIN accounts a ON a.id = le.account_id
+        WHERE a.account_type = 'daily'
+          AND tx.occurred_at < ?
+          $accountFilter
+        ''',
+        variables: [
+          Variable.withInt(nextMillis),
+          if (accountId != null) Variable.withString(accountId),
+        ],
+      ).get();
+
+      final fxRows = await select(fxRates).get();
+      final fxTable = FxRateTable(
+        fxRows
+            .map(
+              (r) => (
+                base: r.baseCurrency,
+                quote: r.quoteCurrency,
+                rate: r.rate,
+              ),
+            )
+            .toList(growable: false),
+      );
+
+      var carriedOver = 0;
+      var monthlyInflow = 0;
+      var monthlyOutflow = 0;
+      var availableDaily = 0;
+
+      for (final r in rows) {
+        final occurredAt = r.read<int>('occurred_at');
+        final txType = r.read<String>('tx_type');
+        final role = r.read<String>('entry_role');
+        final currency = r.read<String>('currency');
+        final rawMinor = r.read<int>('amount_minor');
+
+        final convAbs = fxTable
+            .convertMinor(
+              amountMinor: rawMinor.abs(),
+              fromCurrency: currency,
+              toCurrency: normalizedBase,
+            )
+            .amountMinor;
+        final signedConv = rawMinor < 0 ? -convAbs : convAbs;
+
+        availableDaily += signedConv;
+        if (occurredAt < startMillis) {
+          carriedOver += signedConv;
+        } else {
+          if (txType == 'deposit' && role == 'inflow') {
+            monthlyInflow += convAbs;
+          } else if (txType == 'withdrawal' && role == 'outflow') {
+            monthlyOutflow += convAbs;
+          }
+        }
+      }
+
+      return (
+        carriedOverMinor: carriedOver,
+        monthlyInflowMinor: monthlyInflow,
+        monthlyOutflowMinor: monthlyOutflow,
+        availableDailyCashMinor: availableDaily,
+      );
+    });
+  }
+
   Stream<List<PersistedTransactionBundle>> watchRecentTransactions({
     int limit = 50,
+  }) {
+    return watchTransactions(limit: limit);
+  }
+
+  Stream<List<PersistedTransactionBundle>> watchTransactions({
+    DateTime? from,
+    DateTime? to,
+    String? accountId,
+    Set<String>? txTypes,
+    int? limit,
   }) {
     return customSelect(
       'SELECT 1',
       readsFrom: {transactions, ledgerEntries},
     ).watch().asyncMap((_) async {
-      final txRows = await (select(transactions)
-            ..orderBy([
-              (t) => OrderingTerm.desc(t.occurredAt),
-              (t) => OrderingTerm.desc(t.createdAt),
-            ])
-            ..limit(limit))
-          .get();
+      final conditions = <String>[];
+      final vars = <Variable<Object>>[];
 
-      if (txRows.isEmpty) return const [];
+      if (from != null) {
+        conditions.add('t.occurred_at >= ?');
+        vars.add(Variable.withInt(from.toUtc().millisecondsSinceEpoch));
+      }
+      if (to != null) {
+        conditions.add('t.occurred_at < ?');
+        vars.add(Variable.withInt(to.toUtc().millisecondsSinceEpoch));
+      }
+      if (accountId != null) {
+        conditions.add(
+          'EXISTS (SELECT 1 FROM ledger_entries le WHERE le.transaction_id = t.id AND le.account_id = ?)',
+        );
+        vars.add(Variable.withString(accountId));
+      }
+      if (txTypes != null && txTypes.isNotEmpty) {
+        final placeholders = List.filled(txTypes.length, '?').join(', ');
+        conditions.add('t.tx_type IN ($placeholders)');
+        for (final type in txTypes) {
+          vars.add(Variable.withString(type));
+        }
+      }
+
+      final whereClause =
+          conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}';
+      final limitClause = limit == null ? '' : 'LIMIT ?';
+      if (limit != null) {
+        vars.add(Variable.withInt(limit));
+      }
+
+      final rows = await customSelect(
+        '''
+        SELECT t.*
+        FROM transactions t
+        $whereClause
+        ORDER BY t.occurred_at DESC, t.created_at DESC
+        $limitClause
+        ''',
+        variables: vars,
+      ).get();
+
+      if (rows.isEmpty) return const [];
+
+      final txRows = rows
+          .map(
+            (r) => TransactionRow(
+              id: r.read<String>('id'),
+              txType: r.read<String>('tx_type'),
+              occurredAt: DateTime.fromMillisecondsSinceEpoch(
+                r.read<int>('occurred_at'),
+                isUtc: true,
+              ),
+              description: r.read<String>('description'),
+              note: r.read<String?>('note'),
+              baseCurrency: r.read<String>('base_currency'),
+              txCurrency: r.read<String>('tx_currency'),
+              fxRateToBase: Decimal.parse(r.read<String>('fx_rate_to_base')),
+              externalRef: r.read<String?>('external_ref'),
+              createdAt: DateTime.fromMillisecondsSinceEpoch(
+                r.read<int>('created_at'),
+                isUtc: true,
+              ),
+            ),
+          )
+          .toList(growable: false);
 
       final txIds = txRows.map((t) => t.id).toList(growable: false);
       final entryRows = await (select(ledgerEntries)
@@ -173,77 +401,196 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     });
   }
 
+  Stream<void> watchAnalyticsChanges() {
+    return customSelect(
+      'SELECT 1',
+      readsFrom: {
+        transactions,
+        ledgerEntries,
+        categories,
+        assetLotsOrPositions,
+        assets,
+        fxRates,
+      },
+    ).watch().map((_) {});
+  }
+
+  Future<List<FxRateRow>> fetchAllFxRates() => select(fxRates).get();
+
+  Future<List<CategoryRow>> fetchRootCategories() {
+    return (select(categories)
+          ..where((t) => t.parentId.isNull() & t.isArchived.equals(false))
+          ..orderBy([(t) => OrderingTerm.asc(t.sortOrder), (t) => OrderingTerm.asc(t.name)]))
+        .get();
+  }
+
+  Future<List<({String rootId, String rootName, String rootType, int? budgetCap, String currency, int spentMinor})>>
+      fetchRootExpenseSpend({DateTime? from, required DateTime to}) async {
+    final fromMillis = from?.toUtc().millisecondsSinceEpoch ?? 0;
+    final toMillis = to.toUtc().millisecondsSinceEpoch;
+    final rows = await customSelect(
+      '''
+      WITH RECURSIVE tree(root_id, root_name, root_type, budget_cap, descendant_id) AS (
+        SELECT id, name, category_type, monthly_budget_cap, id
+        FROM categories
+        WHERE parent_id IS NULL AND is_archived = 0 AND category_type = 'expense'
+        UNION ALL
+        SELECT t.root_id, t.root_name, t.root_type, t.budget_cap, c.id
+        FROM categories c
+        INNER JOIN tree t ON c.parent_id = t.descendant_id
+      ),
+      period_outflows AS (
+        SELECT le.category_id, le.currency, ABS(le.amount_minor) AS abs_minor
+        FROM ledger_entries le
+        INNER JOIN transactions tx ON tx.id = le.transaction_id
+        WHERE le.entry_role = 'outflow'
+          AND tx.occurred_at >= ?
+          AND tx.occurred_at < ?
+      )
+      SELECT
+        t.root_id AS root_id,
+        t.root_name AS root_name,
+        t.root_type AS root_type,
+        t.budget_cap AS budget_cap,
+        po.currency AS currency,
+        COALESCE(SUM(po.abs_minor), 0) AS spent_minor
+      FROM tree t
+      LEFT JOIN period_outflows po ON po.category_id = t.descendant_id
+      GROUP BY t.root_id, po.currency
+      ''',
+      variables: [
+        Variable.withInt(fromMillis),
+        Variable.withInt(toMillis),
+      ],
+    ).get();
+
+    return rows
+        .map(
+          (r) => (
+            rootId: r.read<String>('root_id'),
+            rootName: r.read<String>('root_name'),
+            rootType: r.read<String>('root_type'),
+            budgetCap: r.read<int?>('budget_cap'),
+            currency: r.read<String?>('currency') ?? 'IDR',
+            spentMinor: r.read<int>('spent_minor'),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<List<({int occurredAtMillis, String entryRole, String currency, int amountMinor})>>
+      fetchLedgerCashMovementsUpTo(DateTime to) async {
+    final toMillis = to.toUtc().millisecondsSinceEpoch;
+    final rows = await customSelect(
+      '''
+      SELECT
+        tx.occurred_at AS occurred_at,
+        le.entry_role AS entry_role,
+        le.currency AS currency,
+        le.amount_minor AS amount_minor
+      FROM ledger_entries le
+      INNER JOIN transactions tx ON tx.id = le.transaction_id
+      WHERE tx.occurred_at < ?
+      ORDER BY tx.occurred_at ASC
+      ''',
+      variables: [Variable.withInt(toMillis)],
+    ).get();
+
+    return rows
+        .map(
+          (r) => (
+            occurredAtMillis: r.read<int>('occurred_at'),
+            entryRole: r.read<String>('entry_role'),
+            currency: r.read<String>('currency'),
+            amountMinor: r.read<int>('amount_minor'),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<List<({String rootId, String rootName, String positionCurrency, Decimal unitsHeld, int costBasisMinor, int realizedPlMinor, int dividendsMinor, String assetCurrency, Decimal lastPrice})>>
+      fetchInvestmentPositionsByRoot() async {
+    final rows = await customSelect(
+      '''
+      WITH RECURSIVE tree(root_id, root_name, descendant_id) AS (
+        SELECT id, name, id
+        FROM categories
+        WHERE parent_id IS NULL AND is_archived = 0 AND category_type = 'investment'
+        UNION ALL
+        SELECT t.root_id, t.root_name, c.id
+        FROM categories c
+        INNER JOIN tree t ON c.parent_id = t.descendant_id
+      )
+      SELECT
+        t.root_id AS root_id,
+        t.root_name AS root_name,
+        p.currency AS position_currency,
+        p.units_held AS units_held,
+        p.total_cost_basis_minor AS total_cost_basis_minor,
+        p.realized_pl_minor AS realized_pl_minor,
+        p.total_dividends_minor AS total_dividends_minor,
+        a.currency AS asset_currency,
+        a.last_price AS last_price
+      FROM tree t
+      INNER JOIN asset_lots_or_positions p ON p.category_id = t.descendant_id
+      INNER JOIN assets a ON a.id = p.asset_id
+      ''',
+    ).get();
+
+    return rows
+        .map(
+          (r) => (
+            rootId: r.read<String>('root_id'),
+            rootName: r.read<String>('root_name'),
+            positionCurrency: r.read<String>('position_currency'),
+            unitsHeld: Decimal.parse(r.read<String>('units_held')),
+            costBasisMinor: r.read<int>('total_cost_basis_minor'),
+            realizedPlMinor: r.read<int>('realized_pl_minor'),
+            dividendsMinor: r.read<int>('total_dividends_minor'),
+            assetCurrency: r.read<String>('asset_currency'),
+            lastPrice: Decimal.parse(r.read<String>('last_price')),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<List<({String currency, int cashMinor})>> fetchTotalCashByCurrency() async {
+    final rows = await customSelect(
+      '''
+      SELECT currency, COALESCE(SUM(amount_minor), 0) AS cash_minor
+      FROM ledger_entries
+      GROUP BY currency
+      ''',
+    ).get();
+
+    return rows
+        .map(
+          (r) => (
+            currency: r.read<String>('currency'),
+            cashMinor: r.read<int>('cash_minor'),
+          ),
+        )
+        .toList(growable: false);
+  }
+
   Future<PersistedTransactionBundle> insertDeposit(
     RecordDepositCommand command,
     IdGenerator ids,
   ) {
     return transaction(() async {
-      if (command.splits.isEmpty) {
-        throw const LedgerFailureException(
-          ValidationFailure('Deposit requires at least one category split.'),
-        );
-      }
-
-      final account = await _requireAccount(command.accountId);
-      for (final split in command.splits) {
-        if (split.amountMinor <= 0) {
-          throw const LedgerFailureException(
-            ValidationFailure('Deposit split amounts must be > 0.'),
-          );
-        }
-        await _requireCategory(split.categoryId);
-      }
-
-      final now = DateTime.now().toUtc();
-      final baseCurrency = await _getBaseCurrency();
-      final fxRateToBase = await _resolveRateOrOne(
-        fromCurrency: account.currency,
-        toCurrency: baseCurrency,
-      );
-
       final txId = ids.nextId();
-      final txRow = TransactionsCompanion.insert(
-        id: txId,
-        txType: 'deposit',
-        occurredAt: command.occurredAt.toUtc(),
-        description: Value(command.description),
-        note: Value(command.note),
-        baseCurrency: baseCurrency,
-        txCurrency: account.currency,
-        fxRateToBase: fxRateToBase,
-        externalRef: Value(command.externalRef),
-        createdAt: now,
+      await _executeDeposit(
+        txId: txId,
+        isUpdate: false,
+        accountId: command.accountId,
+        amountMinor: command.amountMinor,
+        splits: command.splits,
+        occurredAt: command.occurredAt,
+        description: command.description,
+        note: command.note,
+        externalRef: command.externalRef,
+        ids: ids,
       );
-      await into(transactions).insert(txRow);
-
-      final expectedTotal =
-          command.splits.fold<int>(0, (acc, s) => acc + s.amountMinor);
-      var writtenTotal = 0;
-
-      for (final split in command.splits) {
-        await into(ledgerEntries).insert(
-          LedgerEntriesCompanion.insert(
-            id: ids.nextId(),
-            transactionId: txId,
-            accountId: account.id,
-            categoryId: split.categoryId,
-            entryRole: 'inflow',
-            amountMinor: split.amountMinor,
-            currency: account.currency,
-            fxRateToBase: fxRateToBase,
-            memo: Value(split.memo),
-            createdAt: now,
-          ),
-        );
-        writtenTotal += split.amountMinor;
-      }
-
-      if (writtenTotal != expectedTotal || writtenTotal <= 0) {
-        throw const LedgerFailureException(
-          LedgerImbalanceFailure('Deposit splits failed balance verification.'),
-        );
-      }
-
       return _loadBundle(txId);
     });
   }
@@ -253,62 +600,18 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     IdGenerator ids,
   ) {
     return transaction(() async {
-      if (command.lines.isEmpty) {
-        throw const LedgerFailureException(
-          ValidationFailure('Withdrawal requires at least one category line.'),
-        );
-      }
-
-      final account = await _requireAccount(command.accountId);
-      for (final line in command.lines) {
-        if (line.amountMinor <= 0) {
-          throw const LedgerFailureException(
-            ValidationFailure('Withdrawal line amounts must be > 0.'),
-          );
-        }
-        await _requireCategory(line.categoryId);
-      }
-
-      final now = DateTime.now().toUtc();
-      final baseCurrency = await _getBaseCurrency();
-      final fxRateToBase = await _resolveRateOrOne(
-        fromCurrency: account.currency,
-        toCurrency: baseCurrency,
-      );
-
       final txId = ids.nextId();
-      await into(transactions).insert(
-        TransactionsCompanion.insert(
-          id: txId,
-          txType: 'withdrawal',
-          occurredAt: command.occurredAt.toUtc(),
-          description: Value(command.description),
-          note: Value(command.note),
-          baseCurrency: baseCurrency,
-          txCurrency: account.currency,
-          fxRateToBase: fxRateToBase,
-          externalRef: Value(command.externalRef),
-          createdAt: now,
-        ),
+      await _executeWithdrawal(
+        txId: txId,
+        isUpdate: false,
+        accountId: command.accountId,
+        lines: command.lines,
+        occurredAt: command.occurredAt,
+        description: command.description,
+        note: command.note,
+        externalRef: command.externalRef,
+        ids: ids,
       );
-
-      for (final line in command.lines) {
-        await into(ledgerEntries).insert(
-          LedgerEntriesCompanion.insert(
-            id: ids.nextId(),
-            transactionId: txId,
-            accountId: account.id,
-            categoryId: line.categoryId,
-            entryRole: 'outflow',
-            amountMinor: -line.amountMinor,
-            currency: account.currency,
-            fxRateToBase: fxRateToBase,
-            memo: Value(line.memo),
-            createdAt: now,
-          ),
-        );
-      }
-
       return _loadBundle(txId);
     });
   }
@@ -318,107 +621,22 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     IdGenerator ids,
   ) {
     return transaction(() async {
-      if (command.fromAccountId == command.toAccountId) {
-        throw const LedgerFailureException(
-          ValidationFailure('Source and destination accounts must differ.'),
-        );
-      }
-      if (command.fromAmountMinor <= 0 || command.toAmountMinor <= 0) {
-        throw const LedgerFailureException(
-          ValidationFailure('Transfer amounts must be > 0.'),
-        );
-      }
-      if (command.feeMinor < 0) {
-        throw const LedgerFailureException(
-          ValidationFailure('Transfer fee cannot be negative.'),
-        );
-      }
-
-      final fromAccount = await _requireAccount(command.fromAccountId);
-      final toAccount = await _requireAccount(command.toAccountId);
-      await _requireCategory(command.categoryId);
-
-      final sameCurrency =
-          fromAccount.currency.toUpperCase() == toAccount.currency.toUpperCase();
-      if (sameCurrency && command.fromAmountMinor != command.toAmountMinor) {
-        throw const LedgerFailureException(
-          LedgerImbalanceFailure(
-            'Same-currency account transfer must be strictly zero-sum.',
-          ),
-        );
-      }
-
-      final now = DateTime.now().toUtc();
-      final baseCurrency = await _getBaseCurrency();
-      final fromRateToBase = await _resolveRateOrOne(
-        fromCurrency: fromAccount.currency,
-        toCurrency: baseCurrency,
-      );
-      final toRateToBase = await _resolveRateOrOne(
-        fromCurrency: toAccount.currency,
-        toCurrency: baseCurrency,
-      );
-
       final txId = ids.nextId();
-      await into(transactions).insert(
-        TransactionsCompanion.insert(
-          id: txId,
-          txType: 'account_transfer',
-          occurredAt: command.occurredAt.toUtc(),
-          description: Value(command.description),
-          note: Value(command.note),
-          baseCurrency: baseCurrency,
-          txCurrency: fromAccount.currency,
-          fxRateToBase: fromRateToBase,
-          createdAt: now,
-        ),
+      await _executeAccountTransfer(
+        txId: txId,
+        isUpdate: false,
+        fromAccountId: command.fromAccountId,
+        toAccountId: command.toAccountId,
+        categoryId: command.categoryId,
+        toCategoryId: command.toCategoryId,
+        fromAmountMinor: command.fromAmountMinor,
+        toAmountMinor: command.toAmountMinor,
+        feeMinor: command.feeMinor,
+        occurredAt: command.occurredAt,
+        description: command.description,
+        note: command.note,
+        ids: ids,
       );
-
-      await into(ledgerEntries).insert(
-        LedgerEntriesCompanion.insert(
-          id: ids.nextId(),
-          transactionId: txId,
-          accountId: fromAccount.id,
-          categoryId: command.categoryId,
-          entryRole: 'transfer_out',
-          amountMinor: -command.fromAmountMinor,
-          currency: fromAccount.currency,
-          fxRateToBase: fromRateToBase,
-          createdAt: now,
-        ),
-      );
-
-      await into(ledgerEntries).insert(
-        LedgerEntriesCompanion.insert(
-          id: ids.nextId(),
-          transactionId: txId,
-          accountId: toAccount.id,
-          categoryId: command.categoryId,
-          entryRole: 'transfer_in',
-          amountMinor: command.toAmountMinor,
-          currency: toAccount.currency,
-          fxRateToBase: toRateToBase,
-          createdAt: now,
-        ),
-      );
-
-      if (command.feeMinor > 0) {
-        await into(ledgerEntries).insert(
-          LedgerEntriesCompanion.insert(
-            id: ids.nextId(),
-            transactionId: txId,
-            accountId: fromAccount.id,
-            categoryId: command.categoryId,
-            entryRole: 'outflow',
-            amountMinor: -command.feeMinor,
-            currency: fromAccount.currency,
-            fxRateToBase: fromRateToBase,
-            memo: const Value('Transfer fee'),
-            createdAt: now,
-          ),
-        );
-      }
-
       return _loadBundle(txId);
     });
   }
@@ -470,7 +688,7 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
           id: ids.nextId(),
           transactionId: txId,
           accountId: account.id,
-          categoryId: command.fromCategoryId,
+          categoryId: Value(command.fromCategoryId),
           entryRole: 'reallocation_out',
           amountMinor: -command.amountMinor,
           currency: account.currency,
@@ -484,7 +702,7 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
           id: ids.nextId(),
           transactionId: txId,
           accountId: account.id,
-          categoryId: command.toCategoryId,
+          categoryId: Value(command.toCategoryId),
           entryRole: 'reallocation_in',
           amountMinor: command.amountMinor,
           currency: account.currency,
@@ -502,142 +720,21 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     IdGenerator ids,
   ) {
     return transaction(() async {
-      if (command.units <= Decimal.zero || command.unitPrice <= Decimal.zero) {
-        throw const LedgerFailureException(
-          ValidationFailure('Buy units and unit price must be > 0.'),
-        );
-      }
-      if (command.feeMinor < 0) {
-        throw const LedgerFailureException(
-          ValidationFailure('Trading fee cannot be negative.'),
-        );
-      }
-
-      final account = await _requireAccount(command.accountId);
-      await _requireCategory(command.categoryId);
-      final asset = await _requireAsset(command.assetId);
-
-      final grossMinor = await _computeTradeGrossInAccountCurrency(
+      final txId = ids.nextId();
+      await _executeAssetBuy(
+        txId: txId,
+        isUpdate: false,
+        accountId: command.accountId,
+        categoryId: command.categoryId,
+        assetId: command.assetId,
         units: command.units,
         unitPrice: command.unitPrice,
-        assetCurrency: asset.currency,
-        accountCurrency: account.currency,
+        feeMinor: command.feeMinor,
+        occurredAt: command.occurredAt,
+        description: command.description,
+        note: command.note,
+        ids: ids,
       );
-      if (grossMinor <= 0) {
-        throw const LedgerFailureException(
-          ValidationFailure('Computed gross buy amount must be > 0 minor units.'),
-        );
-      }
-
-      final totalCostMinor = grossMinor + command.feeMinor;
-      final now = DateTime.now().toUtc();
-      final baseCurrency = await _getBaseCurrency();
-      final fxRateToBase = await _resolveRateOrOne(
-        fromCurrency: account.currency,
-        toCurrency: baseCurrency,
-      );
-
-      final txId = ids.nextId();
-      await into(transactions).insert(
-        TransactionsCompanion.insert(
-          id: txId,
-          txType: 'asset_buy',
-          occurredAt: command.occurredAt.toUtc(),
-          description: Value(command.description),
-          note: Value(command.note),
-          baseCurrency: baseCurrency,
-          txCurrency: account.currency,
-          fxRateToBase: fxRateToBase,
-          createdAt: now,
-        ),
-      );
-
-      await into(ledgerEntries).insert(
-        LedgerEntriesCompanion.insert(
-          id: ids.nextId(),
-          transactionId: txId,
-          accountId: account.id,
-          categoryId: command.categoryId,
-          entryRole: 'asset_buy_cash',
-          amountMinor: -grossMinor,
-          currency: account.currency,
-          fxRateToBase: fxRateToBase,
-          createdAt: now,
-        ),
-      );
-
-      if (command.feeMinor > 0) {
-        await into(ledgerEntries).insert(
-          LedgerEntriesCompanion.insert(
-            id: ids.nextId(),
-            transactionId: txId,
-            accountId: account.id,
-            categoryId: command.categoryId,
-            entryRole: 'asset_buy_fee',
-            amountMinor: -command.feeMinor,
-            currency: account.currency,
-            fxRateToBase: fxRateToBase,
-            memo: const Value('Buy trading fee'),
-            createdAt: now,
-          ),
-        );
-      }
-
-      final existingPos = await _getPosition(
-        accountId: account.id,
-        categoryId: command.categoryId,
-        assetId: asset.id,
-      );
-
-      final String positionId;
-      if (existingPos == null) {
-        positionId = ids.nextId();
-        await into(assetLotsOrPositions).insert(
-          AssetLotsOrPositionsCompanion.insert(
-            id: positionId,
-            accountId: account.id,
-            categoryId: command.categoryId,
-            assetId: asset.id,
-            unitsHeld: Value(command.units),
-            totalCostBasisMinor: Value(totalCostMinor),
-            currency: account.currency,
-            updatedAt: now,
-          ),
-        );
-      } else {
-        positionId = existingPos.id;
-        await (update(assetLotsOrPositions)
-              ..where((t) => t.id.equals(positionId)))
-            .write(
-          AssetLotsOrPositionsCompanion(
-            unitsHeld: Value(existingPos.unitsHeld + command.units),
-            totalCostBasisMinor:
-                Value(existingPos.totalCostBasisMinor + totalCostMinor),
-            updatedAt: Value(now),
-          ),
-        );
-      }
-
-      await into(assetTradeRecords).insert(
-        AssetTradeRecordsCompanion.insert(
-          id: ids.nextId(),
-          transactionId: txId,
-          positionId: positionId,
-          accountId: account.id,
-          categoryId: command.categoryId,
-          assetId: asset.id,
-          tradeType: 'buy',
-          units: command.units,
-          unitPrice: command.unitPrice,
-          grossAmountMinor: grossMinor,
-          feeMinor: Value(command.feeMinor),
-          netCashImpactMinor: -totalCostMinor,
-          costBasisDeltaMinor: totalCostMinor,
-          realizedPlMinor: const Value(0),
-          executedAt: command.occurredAt.toUtc(),
-        ),
-      );
-
       return _loadBundle(txId);
     });
   }
@@ -647,154 +744,21 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     IdGenerator ids,
   ) {
     return transaction(() async {
-      if (command.units <= Decimal.zero || command.unitPrice < Decimal.zero) {
-        throw const LedgerFailureException(
-          ValidationFailure('Sell units must be > 0 and price >= 0.'),
-        );
-      }
-      if (command.feeMinor < 0) {
-        throw const LedgerFailureException(
-          ValidationFailure('Trading fee cannot be negative.'),
-        );
-      }
-
-      final account = await _requireAccount(command.accountId);
-      await _requireCategory(command.categoryId);
-      final asset = await _requireAsset(command.assetId);
-
-      final position = await _getPosition(
-        accountId: account.id,
+      final txId = ids.nextId();
+      await _executeAssetSell(
+        txId: txId,
+        isUpdate: false,
+        accountId: command.accountId,
         categoryId: command.categoryId,
-        assetId: asset.id,
-      );
-      if (position == null || position.unitsHeld < command.units) {
-        final held = position?.unitsHeld ?? Decimal.zero;
-        throw LedgerFailureException(
-          InsufficientHoldingsFailure(
-            'Cannot sell ${command.units} units of ${asset.ticker}; held $held.',
-          ),
-        );
-      }
-
-      final grossMinor = await _computeTradeGrossInAccountCurrency(
+        assetId: command.assetId,
         units: command.units,
         unitPrice: command.unitPrice,
-        assetCurrency: asset.currency,
-        accountCurrency: account.currency,
+        feeMinor: command.feeMinor,
+        occurredAt: command.occurredAt,
+        description: command.description,
+        note: command.note,
+        ids: ids,
       );
-      if (grossMinor == 0 && command.feeMinor == 0) {
-        throw const LedgerFailureException(
-          ValidationFailure(
-            'Sell transaction must have non-zero gross proceeds or fee.',
-          ),
-        );
-      }
-
-      final soldCostBasisMinor =
-          DecimalMath.computeWeightedAverageSoldCostBasisMinor(
-        totalCostBasisMinor: position.totalCostBasisMinor,
-        unitsHeld: position.unitsHeld,
-        unitsSold: command.units,
-      );
-
-      final netProceedsMinor = grossMinor - command.feeMinor;
-      final realizedPlMinor = netProceedsMinor - soldCostBasisMinor;
-      final remainingUnits = position.unitsHeld - command.units;
-      final remainingCostBasis =
-          position.totalCostBasisMinor - soldCostBasisMinor;
-
-      if (remainingUnits < Decimal.zero || remainingCostBasis < 0) {
-        throw const LedgerFailureException(
-          LedgerImbalanceFailure('Sell caused negative units or cost basis.'),
-        );
-      }
-
-      final now = DateTime.now().toUtc();
-      final baseCurrency = await _getBaseCurrency();
-      final fxRateToBase = await _resolveRateOrOne(
-        fromCurrency: account.currency,
-        toCurrency: baseCurrency,
-      );
-
-      final txId = ids.nextId();
-      await into(transactions).insert(
-        TransactionsCompanion.insert(
-          id: txId,
-          txType: 'asset_sell',
-          occurredAt: command.occurredAt.toUtc(),
-          description: Value(command.description),
-          note: Value(command.note),
-          baseCurrency: baseCurrency,
-          txCurrency: account.currency,
-          fxRateToBase: fxRateToBase,
-          createdAt: now,
-        ),
-      );
-
-      if (grossMinor > 0) {
-        await into(ledgerEntries).insert(
-          LedgerEntriesCompanion.insert(
-            id: ids.nextId(),
-            transactionId: txId,
-            accountId: account.id,
-            categoryId: command.categoryId,
-            entryRole: 'asset_sell_proceeds',
-            amountMinor: grossMinor,
-            currency: account.currency,
-            fxRateToBase: fxRateToBase,
-            createdAt: now,
-          ),
-        );
-      }
-
-      if (command.feeMinor > 0) {
-        await into(ledgerEntries).insert(
-          LedgerEntriesCompanion.insert(
-            id: ids.nextId(),
-            transactionId: txId,
-            accountId: account.id,
-            categoryId: command.categoryId,
-            entryRole: 'asset_sell_fee',
-            amountMinor: -command.feeMinor,
-            currency: account.currency,
-            fxRateToBase: fxRateToBase,
-            memo: const Value('Sell trading fee'),
-            createdAt: now,
-          ),
-        );
-      }
-
-      await (update(assetLotsOrPositions)
-            ..where((t) => t.id.equals(position.id)))
-          .write(
-        AssetLotsOrPositionsCompanion(
-          unitsHeld: Value(remainingUnits),
-          totalCostBasisMinor: Value(remainingCostBasis),
-          realizedPlMinor: Value(position.realizedPlMinor + realizedPlMinor),
-          updatedAt: Value(now),
-        ),
-      );
-
-      await into(assetTradeRecords).insert(
-        AssetTradeRecordsCompanion.insert(
-          id: ids.nextId(),
-          transactionId: txId,
-          positionId: position.id,
-          accountId: account.id,
-          categoryId: command.categoryId,
-          assetId: asset.id,
-          tradeType: 'sell',
-          units: command.units,
-          unitPrice: command.unitPrice,
-          grossAmountMinor: grossMinor,
-          feeMinor: Value(command.feeMinor),
-          netCashImpactMinor: netProceedsMinor,
-          costBasisDeltaMinor: -soldCostBasisMinor,
-          realizedPlMinor: Value(realizedPlMinor),
-          executedAt: command.occurredAt.toUtc(),
-        ),
-      );
-
       return _loadBundle(txId);
     });
   }
@@ -804,129 +768,20 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     IdGenerator ids,
   ) {
     return transaction(() async {
-      if (command.grossAmountMinor <= 0) {
-        throw const LedgerFailureException(
-          ValidationFailure('Dividend gross amount must be > 0.'),
-        );
-      }
-      if (command.feeMinor < 0 ||
-          command.feeMinor >= command.grossAmountMinor) {
-        throw const LedgerFailureException(
-          ValidationFailure('Dividend fee must be in [0, grossAmountMinor).'),
-        );
-      }
-
-      final account = await _requireAccount(command.accountId);
-      await _requireCategory(command.categoryId);
-      final asset = await _requireAsset(command.assetId);
-
-      final netDividendMinor = command.grossAmountMinor - command.feeMinor;
-      final now = DateTime.now().toUtc();
-      final baseCurrency = await _getBaseCurrency();
-      final fxRateToBase = await _resolveRateOrOne(
-        fromCurrency: account.currency,
-        toCurrency: baseCurrency,
-      );
-
       final txId = ids.nextId();
-      await into(transactions).insert(
-        TransactionsCompanion.insert(
-          id: txId,
-          txType: 'dividend',
-          occurredAt: command.occurredAt.toUtc(),
-          description: Value(command.description),
-          note: Value(command.note),
-          baseCurrency: baseCurrency,
-          txCurrency: account.currency,
-          fxRateToBase: fxRateToBase,
-          createdAt: now,
-        ),
-      );
-
-      await into(ledgerEntries).insert(
-        LedgerEntriesCompanion.insert(
-          id: ids.nextId(),
-          transactionId: txId,
-          accountId: account.id,
-          categoryId: command.categoryId,
-          entryRole: 'dividend_yield',
-          amountMinor: command.grossAmountMinor,
-          currency: account.currency,
-          fxRateToBase: fxRateToBase,
-          createdAt: now,
-        ),
-      );
-
-      if (command.feeMinor > 0) {
-        await into(ledgerEntries).insert(
-          LedgerEntriesCompanion.insert(
-            id: ids.nextId(),
-            transactionId: txId,
-            accountId: account.id,
-            categoryId: command.categoryId,
-            entryRole: 'dividend_fee',
-            amountMinor: -command.feeMinor,
-            currency: account.currency,
-            fxRateToBase: fxRateToBase,
-            memo: const Value('Dividend tax/fee'),
-            createdAt: now,
-          ),
-        );
-      }
-
-      final existingPos = await _getPosition(
-        accountId: account.id,
+      await _executeDividend(
+        txId: txId,
+        isUpdate: false,
+        accountId: command.accountId,
         categoryId: command.categoryId,
-        assetId: asset.id,
+        assetId: command.assetId,
+        grossAmountMinor: command.grossAmountMinor,
+        feeMinor: command.feeMinor,
+        occurredAt: command.occurredAt,
+        description: command.description,
+        note: command.note,
+        ids: ids,
       );
-
-      final String positionId;
-      if (existingPos == null) {
-        positionId = ids.nextId();
-        await into(assetLotsOrPositions).insert(
-          AssetLotsOrPositionsCompanion.insert(
-            id: positionId,
-            accountId: account.id,
-            categoryId: command.categoryId,
-            assetId: asset.id,
-            totalDividendsMinor: Value(netDividendMinor),
-            currency: account.currency,
-            updatedAt: now,
-          ),
-        );
-      } else {
-        positionId = existingPos.id;
-        await (update(assetLotsOrPositions)
-              ..where((t) => t.id.equals(positionId)))
-            .write(
-          AssetLotsOrPositionsCompanion(
-            totalDividendsMinor:
-                Value(existingPos.totalDividendsMinor + netDividendMinor),
-            updatedAt: Value(now),
-          ),
-        );
-      }
-
-      await into(assetTradeRecords).insert(
-        AssetTradeRecordsCompanion.insert(
-          id: ids.nextId(),
-          transactionId: txId,
-          positionId: positionId,
-          accountId: account.id,
-          categoryId: command.categoryId,
-          assetId: asset.id,
-          tradeType: 'dividend',
-          units: Decimal.zero,
-          unitPrice: Decimal.zero,
-          grossAmountMinor: command.grossAmountMinor,
-          feeMinor: Value(command.feeMinor),
-          netCashImpactMinor: netDividendMinor,
-          costBasisDeltaMinor: 0,
-          realizedPlMinor: const Value(0),
-          executedAt: command.occurredAt.toUtc(),
-        ),
-      );
-
       return _loadBundle(txId);
     });
   }
@@ -937,12 +792,16 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
   ) {
     return transaction(() async {
       final account = await _requireAccount(command.accountId);
-      await _requireCategory(command.categoryId);
+      if (command.categoryId != null) {
+        await _requireCategory(command.categoryId!);
+      }
 
-      final currentBalance = await getAccountCategoryCashBalanceMinor(
-        accountId: account.id,
-        categoryId: command.categoryId,
-      );
+      final currentBalance = command.categoryId == null
+          ? await getAccountCashBalanceMinor(account.id)
+          : await getAccountCategoryCashBalanceMinor(
+              accountId: account.id,
+              categoryId: command.categoryId!,
+            );
       final delta = command.actualBalanceMinor - currentBalance;
       if (delta == 0) {
         return null;
@@ -975,7 +834,7 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
           id: ids.nextId(),
           transactionId: txId,
           accountId: account.id,
-          categoryId: command.categoryId,
+          categoryId: Value(command.categoryId),
           entryRole: 'adjustment',
           amountMinor: delta,
           currency: account.currency,
@@ -985,6 +844,153 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
       );
 
       return _loadBundle(txId);
+    });
+  }
+
+  /// Atomically deletes [txId], reversing ledger entries and recalculating any
+  /// affected Option A positions' weighted-average cost basis.
+  Future<void> deleteTransaction(String txId) {
+    return transaction(() async {
+      await _requireTransaction(txId);
+      final trades = await (select(assetTradeRecords)
+            ..where((t) => t.transactionId.equals(txId)))
+          .get();
+      final affectedPositions = trades.map((t) => t.positionId).toSet();
+
+      await (delete(assetTradeRecords)
+            ..where((t) => t.transactionId.equals(txId)))
+          .go();
+      await (delete(ledgerEntries)..where((t) => t.transactionId.equals(txId)))
+          .go();
+      await (delete(transactions)..where((t) => t.id.equals(txId))).go();
+
+      final now = DateTime.now().toUtc();
+      for (final posId in affectedPositions) {
+        await _recomputePositionFromTrades(posId, now);
+      }
+    });
+  }
+
+  /// Atomically edits an existing transaction by reverting prior entries and
+  /// re-applying updated values inside one SQLite transaction.
+  Future<PersistedTransactionBundle> updateTransaction(
+    UpdateTransactionCommand command,
+    IdGenerator ids,
+  ) {
+    return transaction(() async {
+      await _requireTransaction(command.transactionId);
+      final oldTrades = await (select(assetTradeRecords)
+            ..where((t) => t.transactionId.equals(command.transactionId)))
+          .get();
+      final affectedPositions = oldTrades.map((t) => t.positionId).toSet();
+
+      await (delete(assetTradeRecords)
+            ..where((t) => t.transactionId.equals(command.transactionId)))
+          .go();
+      await (delete(ledgerEntries)
+            ..where((t) => t.transactionId.equals(command.transactionId)))
+          .go();
+
+      final now = DateTime.now().toUtc();
+      final String? newPositionId;
+      switch (command) {
+        case UpdateDepositCommand():
+          await _executeDeposit(
+            txId: command.transactionId,
+            isUpdate: true,
+            accountId: command.accountId,
+            amountMinor: command.amountMinor,
+            splits: command.splits,
+            occurredAt: command.occurredAt,
+            description: command.description,
+            note: command.note,
+            ids: ids,
+          );
+          newPositionId = null;
+        case UpdateWithdrawalCommand():
+          await _executeWithdrawal(
+            txId: command.transactionId,
+            isUpdate: true,
+            accountId: command.accountId,
+            lines: command.lines,
+            occurredAt: command.occurredAt,
+            description: command.description,
+            note: command.note,
+            ids: ids,
+          );
+          newPositionId = null;
+        case UpdateAccountTransferCommand():
+          await _executeAccountTransfer(
+            txId: command.transactionId,
+            isUpdate: true,
+            fromAccountId: command.fromAccountId,
+            toAccountId: command.toAccountId,
+            categoryId: command.categoryId,
+            toCategoryId: command.toCategoryId,
+            fromAmountMinor: command.fromAmountMinor,
+            toAmountMinor: command.toAmountMinor,
+            feeMinor: command.feeMinor,
+            occurredAt: command.occurredAt,
+            description: command.description,
+            note: command.note,
+            ids: ids,
+          );
+          newPositionId = null;
+        case UpdateAssetBuyCommand():
+          newPositionId = await _executeAssetBuy(
+            txId: command.transactionId,
+            isUpdate: true,
+            accountId: command.accountId,
+            categoryId: command.categoryId,
+            assetId: command.assetId,
+            units: command.units,
+            unitPrice: command.unitPrice,
+            feeMinor: command.feeMinor,
+            occurredAt: command.occurredAt,
+            description: command.description,
+            note: command.note,
+            ids: ids,
+          );
+        case UpdateAssetSellCommand():
+          newPositionId = await _executeAssetSell(
+            txId: command.transactionId,
+            isUpdate: true,
+            accountId: command.accountId,
+            categoryId: command.categoryId,
+            assetId: command.assetId,
+            units: command.units,
+            unitPrice: command.unitPrice,
+            feeMinor: command.feeMinor,
+            occurredAt: command.occurredAt,
+            description: command.description,
+            note: command.note,
+            ids: ids,
+          );
+        case UpdateDividendCommand():
+          newPositionId = await _executeDividend(
+            txId: command.transactionId,
+            isUpdate: true,
+            accountId: command.accountId,
+            categoryId: command.categoryId,
+            assetId: command.assetId,
+            grossAmountMinor: command.grossAmountMinor,
+            feeMinor: command.feeMinor,
+            occurredAt: command.occurredAt,
+            description: command.description,
+            note: command.note,
+            ids: ids,
+          );
+      }
+
+      final allAffected = {
+        ...affectedPositions,
+        if (newPositionId != null) newPositionId,
+      };
+      for (final posId in allAffected) {
+        await _recomputePositionFromTrades(posId, now);
+      }
+
+      return _loadBundle(command.transactionId);
     });
   }
 
@@ -1118,6 +1124,17 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
 
   // ---- Internal Helpers ----
 
+  Future<TransactionRow> _requireTransaction(String txId) async {
+    final row = await (select(transactions)..where((t) => t.id.equals(txId)))
+        .getSingleOrNull();
+    if (row == null) {
+      throw LedgerFailureException(
+        NotFoundFailure('Transaction "$txId" not found.'),
+      );
+    }
+    return row;
+  }
+
   Future<AccountRow> _requireAccount(String accountId) async {
     final row = await (select(accounts)..where((t) => t.id.equals(accountId)))
         .getSingleOrNull();
@@ -1127,6 +1144,925 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
       );
     }
     return row;
+  }
+
+  Future<void> _requireSufficientAccountCash({
+    required AccountRow account,
+    required int requiredMinor,
+  }) async {
+    if (requiredMinor <= 0) return;
+    final availableMinor = await getAccountCashBalanceMinor(account.id);
+    if (availableMinor < requiredMinor) {
+      final kind =
+          account.accountType == 'investment' ? 'buying power' : 'cash balance';
+      final availText = MoneyFormatter.formatMinorUnits(
+        availableMinor,
+        account.currency,
+      );
+      final reqText = MoneyFormatter.formatMinorUnits(
+        requiredMinor,
+        account.currency,
+      );
+      throw LedgerFailureException(
+        InsufficientFundsFailure(
+          'Insufficient $kind in ${account.name}: '
+          'available $availText, required $reqText.',
+        ),
+      );
+    }
+  }
+
+  Future<void> _upsertTransactionRow({
+    required String txId,
+    required bool isUpdate,
+    required String txType,
+    required DateTime occurredAt,
+    required String description,
+    required String? note,
+    required String baseCurrency,
+    required String txCurrency,
+    required Decimal fxRateToBase,
+    String? externalRef,
+    required DateTime now,
+  }) async {
+    if (isUpdate) {
+      await (update(transactions)..where((t) => t.id.equals(txId))).write(
+        TransactionsCompanion(
+          txType: Value(txType),
+          occurredAt: Value(occurredAt.toUtc()),
+          description: Value(description),
+          note: Value(note),
+          baseCurrency: Value(baseCurrency),
+          txCurrency: Value(txCurrency),
+          fxRateToBase: Value(fxRateToBase),
+          externalRef:
+              externalRef == null ? const Value.absent() : Value(externalRef),
+        ),
+      );
+    } else {
+      await into(transactions).insert(
+        TransactionsCompanion.insert(
+          id: txId,
+          txType: txType,
+          occurredAt: occurredAt.toUtc(),
+          description: Value(description),
+          note: Value(note),
+          baseCurrency: baseCurrency,
+          txCurrency: txCurrency,
+          fxRateToBase: fxRateToBase,
+          externalRef: Value(externalRef),
+          createdAt: now,
+        ),
+      );
+    }
+  }
+
+  Future<void> _executeDeposit({
+    required String txId,
+    required bool isUpdate,
+    required String accountId,
+    required int? amountMinor,
+    required List<CategorySplitAllocation> splits,
+    required DateTime occurredAt,
+    required String description,
+    required String? note,
+    String? externalRef,
+    required IdGenerator ids,
+  }) async {
+    if (splits.isEmpty && (amountMinor == null || amountMinor <= 0)) {
+      throw const LedgerFailureException(
+        ValidationFailure(
+          'Deposit requires either a positive amount or category splits.',
+        ),
+      );
+    }
+
+    final account = await _requireAccount(accountId);
+    for (final split in splits) {
+      if (split.amountMinor <= 0) {
+        throw const LedgerFailureException(
+          ValidationFailure('Deposit split amounts must be > 0.'),
+        );
+      }
+      await _requireCategory(split.categoryId);
+    }
+
+    final now = DateTime.now().toUtc();
+    final baseCurrency = await _getBaseCurrency();
+    final fxRateToBase = await _resolveRateOrOne(
+      fromCurrency: account.currency,
+      toCurrency: baseCurrency,
+    );
+
+    await _upsertTransactionRow(
+      txId: txId,
+      isUpdate: isUpdate,
+      txType: 'deposit',
+      occurredAt: occurredAt,
+      description: description,
+      note: note,
+      baseCurrency: baseCurrency,
+      txCurrency: account.currency,
+      fxRateToBase: fxRateToBase,
+      externalRef: externalRef,
+      now: now,
+    );
+
+    if (splits.isEmpty) {
+      await into(ledgerEntries).insert(
+        LedgerEntriesCompanion.insert(
+          id: ids.nextId(),
+          transactionId: txId,
+          accountId: account.id,
+          categoryId: const Value(null),
+          entryRole: 'inflow',
+          amountMinor: amountMinor!,
+          currency: account.currency,
+          fxRateToBase: fxRateToBase,
+          createdAt: now,
+        ),
+      );
+      return;
+    }
+
+    final expectedTotal = splits.fold<int>(0, (acc, s) => acc + s.amountMinor);
+    var writtenTotal = 0;
+    for (final split in splits) {
+      await into(ledgerEntries).insert(
+        LedgerEntriesCompanion.insert(
+          id: ids.nextId(),
+          transactionId: txId,
+          accountId: account.id,
+          categoryId: Value(split.categoryId),
+          entryRole: 'inflow',
+          amountMinor: split.amountMinor,
+          currency: account.currency,
+          fxRateToBase: fxRateToBase,
+          memo: Value(split.memo),
+          createdAt: now,
+        ),
+      );
+      writtenTotal += split.amountMinor;
+    }
+
+    if (writtenTotal != expectedTotal || writtenTotal <= 0) {
+      throw const LedgerFailureException(
+        LedgerImbalanceFailure('Deposit splits failed balance verification.'),
+      );
+    }
+  }
+
+  Future<void> _executeWithdrawal({
+    required String txId,
+    required bool isUpdate,
+    required String accountId,
+    required List<CategorySplitAllocation> lines,
+    required DateTime occurredAt,
+    required String description,
+    required String? note,
+    String? externalRef,
+    required IdGenerator ids,
+  }) async {
+    if (lines.isEmpty) {
+      throw const LedgerFailureException(
+        ValidationFailure('Withdrawal requires at least one category line.'),
+      );
+    }
+
+    final account = await _requireAccount(accountId);
+    if (account.accountType != 'daily') {
+      throw const LedgerFailureException(
+        ValidationFailure(
+          'Daily Expense Outflows must draw from a Daily account.',
+        ),
+      );
+    }
+    for (final line in lines) {
+      if (line.amountMinor <= 0) {
+        throw const LedgerFailureException(
+          ValidationFailure('Withdrawal line amounts must be > 0.'),
+        );
+      }
+      await _requireCategory(line.categoryId);
+    }
+
+    final now = DateTime.now().toUtc();
+    final baseCurrency = await _getBaseCurrency();
+    final fxRateToBase = await _resolveRateOrOne(
+      fromCurrency: account.currency,
+      toCurrency: baseCurrency,
+    );
+
+    await _upsertTransactionRow(
+      txId: txId,
+      isUpdate: isUpdate,
+      txType: 'withdrawal',
+      occurredAt: occurredAt,
+      description: description,
+      note: note,
+      baseCurrency: baseCurrency,
+      txCurrency: account.currency,
+      fxRateToBase: fxRateToBase,
+      externalRef: externalRef,
+      now: now,
+    );
+
+    for (final line in lines) {
+      await into(ledgerEntries).insert(
+        LedgerEntriesCompanion.insert(
+          id: ids.nextId(),
+          transactionId: txId,
+          accountId: account.id,
+          categoryId: Value(line.categoryId),
+          entryRole: 'outflow',
+          amountMinor: -line.amountMinor,
+          currency: account.currency,
+          fxRateToBase: fxRateToBase,
+          memo: Value(line.memo),
+          createdAt: now,
+        ),
+      );
+    }
+  }
+
+  Future<void> _executeAccountTransfer({
+    required String txId,
+    required bool isUpdate,
+    required String fromAccountId,
+    required String toAccountId,
+    required String? categoryId,
+    required String? toCategoryId,
+    required int fromAmountMinor,
+    required int toAmountMinor,
+    required int feeMinor,
+    required DateTime occurredAt,
+    required String description,
+    required String? note,
+    required IdGenerator ids,
+  }) async {
+    if (fromAccountId == toAccountId) {
+      throw const LedgerFailureException(
+        ValidationFailure('Source and destination accounts must differ.'),
+      );
+    }
+    if (fromAmountMinor <= 0 || toAmountMinor <= 0) {
+      throw const LedgerFailureException(
+        ValidationFailure('Transfer amounts must be > 0.'),
+      );
+    }
+    if (feeMinor < 0) {
+      throw const LedgerFailureException(
+        ValidationFailure('Transfer fee cannot be negative.'),
+      );
+    }
+
+    final fromAccount = await _requireAccount(fromAccountId);
+    final toAccount = await _requireAccount(toAccountId);
+    if (categoryId != null) {
+      await _requireCategory(categoryId);
+    }
+    final destCategoryId = toCategoryId ?? categoryId;
+    if (destCategoryId != null && destCategoryId != categoryId) {
+      await _requireCategory(destCategoryId);
+    }
+
+    final sameCurrency =
+        fromAccount.currency.toUpperCase() == toAccount.currency.toUpperCase();
+    if (sameCurrency && fromAmountMinor != toAmountMinor) {
+      throw const LedgerFailureException(
+        LedgerImbalanceFailure(
+          'Same-currency account transfer must be strictly zero-sum.',
+        ),
+      );
+    }
+
+    await _requireSufficientAccountCash(
+      account: fromAccount,
+      requiredMinor: fromAmountMinor + feeMinor,
+    );
+
+    final now = DateTime.now().toUtc();
+    final baseCurrency = await _getBaseCurrency();
+    final fromRateToBase = await _resolveRateOrOne(
+      fromCurrency: fromAccount.currency,
+      toCurrency: baseCurrency,
+    );
+    final toRateToBase = await _resolveRateOrOne(
+      fromCurrency: toAccount.currency,
+      toCurrency: baseCurrency,
+    );
+
+    await _upsertTransactionRow(
+      txId: txId,
+      isUpdate: isUpdate,
+      txType: 'account_transfer',
+      occurredAt: occurredAt,
+      description: description,
+      note: note,
+      baseCurrency: baseCurrency,
+      txCurrency: fromAccount.currency,
+      fxRateToBase: fromRateToBase,
+      now: now,
+    );
+
+    await into(ledgerEntries).insert(
+      LedgerEntriesCompanion.insert(
+        id: ids.nextId(),
+        transactionId: txId,
+        accountId: fromAccount.id,
+        categoryId: Value(categoryId),
+        entryRole: 'transfer_out',
+        amountMinor: -fromAmountMinor,
+        currency: fromAccount.currency,
+        fxRateToBase: fromRateToBase,
+        createdAt: now,
+      ),
+    );
+
+    await into(ledgerEntries).insert(
+      LedgerEntriesCompanion.insert(
+        id: ids.nextId(),
+        transactionId: txId,
+        accountId: toAccount.id,
+        categoryId: Value(destCategoryId),
+        entryRole: 'transfer_in',
+        amountMinor: toAmountMinor,
+        currency: toAccount.currency,
+        fxRateToBase: toRateToBase,
+        createdAt: now,
+      ),
+    );
+
+    if (feeMinor > 0) {
+      await into(ledgerEntries).insert(
+        LedgerEntriesCompanion.insert(
+          id: ids.nextId(),
+          transactionId: txId,
+          accountId: fromAccount.id,
+          categoryId: Value(categoryId),
+          entryRole: 'outflow',
+          amountMinor: -feeMinor,
+          currency: fromAccount.currency,
+          fxRateToBase: fromRateToBase,
+          memo: const Value('Transfer fee'),
+          createdAt: now,
+        ),
+      );
+    }
+  }
+
+  Future<String> _executeAssetBuy({
+    required String txId,
+    required bool isUpdate,
+    required String accountId,
+    required String categoryId,
+    required String assetId,
+    required Decimal units,
+    required Decimal unitPrice,
+    required int feeMinor,
+    required DateTime occurredAt,
+    required String description,
+    required String? note,
+    required IdGenerator ids,
+  }) async {
+    if (units <= Decimal.zero || unitPrice <= Decimal.zero) {
+      throw const LedgerFailureException(
+        ValidationFailure('Buy units and unit price must be > 0.'),
+      );
+    }
+    if (feeMinor < 0) {
+      throw const LedgerFailureException(
+        ValidationFailure('Trading fee cannot be negative.'),
+      );
+    }
+
+    final account = await _requireAccount(accountId);
+    if (account.accountType != 'investment') {
+      throw const LedgerFailureException(
+        ValidationFailure('Asset purchases require an Investment account.'),
+      );
+    }
+    await _requireCategory(categoryId);
+    final asset = await _requireAsset(assetId);
+
+    final grossMinor = await _computeTradeGrossInAccountCurrency(
+      units: units,
+      unitPrice: unitPrice,
+      assetCurrency: asset.currency,
+      accountCurrency: account.currency,
+    );
+    if (grossMinor <= 0) {
+      throw const LedgerFailureException(
+        ValidationFailure('Computed gross buy amount must be > 0 minor units.'),
+      );
+    }
+
+    final totalCostMinor = grossMinor + feeMinor;
+    await _requireSufficientAccountCash(
+      account: account,
+      requiredMinor: totalCostMinor,
+    );
+
+    final now = DateTime.now().toUtc();
+    final baseCurrency = await _getBaseCurrency();
+    final fxRateToBase = await _resolveRateOrOne(
+      fromCurrency: account.currency,
+      toCurrency: baseCurrency,
+    );
+
+    await _upsertTransactionRow(
+      txId: txId,
+      isUpdate: isUpdate,
+      txType: 'asset_buy',
+      occurredAt: occurredAt,
+      description: description,
+      note: note,
+      baseCurrency: baseCurrency,
+      txCurrency: account.currency,
+      fxRateToBase: fxRateToBase,
+      now: now,
+    );
+
+    await into(ledgerEntries).insert(
+      LedgerEntriesCompanion.insert(
+        id: ids.nextId(),
+        transactionId: txId,
+        accountId: account.id,
+        categoryId: Value(categoryId),
+        entryRole: 'asset_buy_cash',
+        amountMinor: -grossMinor,
+        currency: account.currency,
+        fxRateToBase: fxRateToBase,
+        createdAt: now,
+      ),
+    );
+
+    if (feeMinor > 0) {
+      await into(ledgerEntries).insert(
+        LedgerEntriesCompanion.insert(
+          id: ids.nextId(),
+          transactionId: txId,
+          accountId: account.id,
+          categoryId: Value(categoryId),
+          entryRole: 'asset_buy_fee',
+          amountMinor: -feeMinor,
+          currency: account.currency,
+          fxRateToBase: fxRateToBase,
+          memo: const Value('Buy trading fee'),
+          createdAt: now,
+        ),
+      );
+    }
+
+    final existingPos = await _getPosition(
+      accountId: account.id,
+      categoryId: categoryId,
+      assetId: asset.id,
+    );
+
+    final String positionId;
+    if (existingPos == null) {
+      positionId = ids.nextId();
+      await into(assetLotsOrPositions).insert(
+        AssetLotsOrPositionsCompanion.insert(
+          id: positionId,
+          accountId: account.id,
+          categoryId: categoryId,
+          assetId: asset.id,
+          unitsHeld: Value(units),
+          totalCostBasisMinor: Value(totalCostMinor),
+          currency: account.currency,
+          updatedAt: now,
+        ),
+      );
+    } else {
+      positionId = existingPos.id;
+      await (update(assetLotsOrPositions)
+            ..where((t) => t.id.equals(positionId)))
+          .write(
+        AssetLotsOrPositionsCompanion(
+          unitsHeld: Value(existingPos.unitsHeld + units),
+          totalCostBasisMinor:
+              Value(existingPos.totalCostBasisMinor + totalCostMinor),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+
+    await into(assetTradeRecords).insert(
+      AssetTradeRecordsCompanion.insert(
+        id: ids.nextId(),
+        transactionId: txId,
+        positionId: positionId,
+        accountId: account.id,
+        categoryId: categoryId,
+        assetId: asset.id,
+        tradeType: 'buy',
+        units: units,
+        unitPrice: unitPrice,
+        grossAmountMinor: grossMinor,
+        feeMinor: Value(feeMinor),
+        netCashImpactMinor: -totalCostMinor,
+        costBasisDeltaMinor: totalCostMinor,
+        realizedPlMinor: const Value(0),
+        executedAt: occurredAt.toUtc(),
+      ),
+    );
+
+    return positionId;
+  }
+
+  Future<String> _executeAssetSell({
+    required String txId,
+    required bool isUpdate,
+    required String accountId,
+    required String categoryId,
+    required String assetId,
+    required Decimal units,
+    required Decimal unitPrice,
+    required int feeMinor,
+    required DateTime occurredAt,
+    required String description,
+    required String? note,
+    required IdGenerator ids,
+  }) async {
+    if (units <= Decimal.zero || unitPrice < Decimal.zero) {
+      throw const LedgerFailureException(
+        ValidationFailure('Sell units must be > 0 and price >= 0.'),
+      );
+    }
+    if (feeMinor < 0) {
+      throw const LedgerFailureException(
+        ValidationFailure('Trading fee cannot be negative.'),
+      );
+    }
+
+    final account = await _requireAccount(accountId);
+    if (account.accountType != 'investment') {
+      throw const LedgerFailureException(
+        ValidationFailure('Asset sales require an Investment account.'),
+      );
+    }
+    await _requireCategory(categoryId);
+    final asset = await _requireAsset(assetId);
+
+    final position = await _getPosition(
+      accountId: account.id,
+      categoryId: categoryId,
+      assetId: asset.id,
+    );
+    if (!isUpdate && (position == null || position.unitsHeld < units)) {
+      final held = position?.unitsHeld ?? Decimal.zero;
+      throw LedgerFailureException(
+        InsufficientHoldingsFailure(
+          'Cannot sell $units units of ${asset.ticker}; held $held.',
+        ),
+      );
+    }
+    if (position == null) {
+      throw LedgerFailureException(
+        InsufficientHoldingsFailure(
+          'Cannot sell $units units of ${asset.ticker}; held 0.',
+        ),
+      );
+    }
+
+    final grossMinor = await _computeTradeGrossInAccountCurrency(
+      units: units,
+      unitPrice: unitPrice,
+      assetCurrency: asset.currency,
+      accountCurrency: account.currency,
+    );
+    if (grossMinor == 0 && feeMinor == 0) {
+      throw const LedgerFailureException(
+        ValidationFailure(
+          'Sell transaction must have non-zero gross proceeds or fee.',
+        ),
+      );
+    }
+
+    final netProceedsMinor = grossMinor - feeMinor;
+    final int soldCostBasisMinor;
+    final int realizedPlMinor;
+    if (!isUpdate) {
+      soldCostBasisMinor =
+          DecimalMath.computeWeightedAverageSoldCostBasisMinor(
+        totalCostBasisMinor: position.totalCostBasisMinor,
+        unitsHeld: position.unitsHeld,
+        unitsSold: units,
+      );
+      realizedPlMinor = netProceedsMinor - soldCostBasisMinor;
+      final remainingUnits = position.unitsHeld - units;
+      final remainingCostBasis =
+          position.totalCostBasisMinor - soldCostBasisMinor;
+
+      if (remainingUnits < Decimal.zero || remainingCostBasis < 0) {
+        throw const LedgerFailureException(
+          LedgerImbalanceFailure('Sell caused negative units or cost basis.'),
+        );
+      }
+    } else {
+      soldCostBasisMinor = 0;
+      realizedPlMinor = 0;
+    }
+
+    final now = DateTime.now().toUtc();
+    final baseCurrency = await _getBaseCurrency();
+    final fxRateToBase = await _resolveRateOrOne(
+      fromCurrency: account.currency,
+      toCurrency: baseCurrency,
+    );
+
+    await _upsertTransactionRow(
+      txId: txId,
+      isUpdate: isUpdate,
+      txType: 'asset_sell',
+      occurredAt: occurredAt,
+      description: description,
+      note: note,
+      baseCurrency: baseCurrency,
+      txCurrency: account.currency,
+      fxRateToBase: fxRateToBase,
+      now: now,
+    );
+
+    if (grossMinor > 0) {
+      await into(ledgerEntries).insert(
+        LedgerEntriesCompanion.insert(
+          id: ids.nextId(),
+          transactionId: txId,
+          accountId: account.id,
+          categoryId: Value(categoryId),
+          entryRole: 'asset_sell_proceeds',
+          amountMinor: grossMinor,
+          currency: account.currency,
+          fxRateToBase: fxRateToBase,
+          createdAt: now,
+        ),
+      );
+    }
+
+    if (feeMinor > 0) {
+      await into(ledgerEntries).insert(
+        LedgerEntriesCompanion.insert(
+          id: ids.nextId(),
+          transactionId: txId,
+          accountId: account.id,
+          categoryId: Value(categoryId),
+          entryRole: 'asset_sell_fee',
+          amountMinor: -feeMinor,
+          currency: account.currency,
+          fxRateToBase: fxRateToBase,
+          memo: const Value('Sell trading fee'),
+          createdAt: now,
+        ),
+      );
+    }
+
+    if (!isUpdate) {
+      await (update(assetLotsOrPositions)
+            ..where((t) => t.id.equals(position.id)))
+          .write(
+        AssetLotsOrPositionsCompanion(
+          unitsHeld: Value(position.unitsHeld - units),
+          totalCostBasisMinor:
+              Value(position.totalCostBasisMinor - soldCostBasisMinor),
+          realizedPlMinor: Value(position.realizedPlMinor + realizedPlMinor),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+
+    await into(assetTradeRecords).insert(
+      AssetTradeRecordsCompanion.insert(
+        id: ids.nextId(),
+        transactionId: txId,
+        positionId: position.id,
+        accountId: account.id,
+        categoryId: categoryId,
+        assetId: asset.id,
+        tradeType: 'sell',
+        units: units,
+        unitPrice: unitPrice,
+        grossAmountMinor: grossMinor,
+        feeMinor: Value(feeMinor),
+        netCashImpactMinor: netProceedsMinor,
+        costBasisDeltaMinor: -soldCostBasisMinor,
+        realizedPlMinor: Value(realizedPlMinor),
+        executedAt: occurredAt.toUtc(),
+      ),
+    );
+
+    return position.id;
+  }
+
+  Future<String> _executeDividend({
+    required String txId,
+    required bool isUpdate,
+    required String accountId,
+    required String categoryId,
+    required String assetId,
+    required int grossAmountMinor,
+    required int feeMinor,
+    required DateTime occurredAt,
+    required String description,
+    required String? note,
+    required IdGenerator ids,
+  }) async {
+    if (grossAmountMinor <= 0) {
+      throw const LedgerFailureException(
+        ValidationFailure('Dividend gross amount must be > 0.'),
+      );
+    }
+    if (feeMinor < 0 || feeMinor >= grossAmountMinor) {
+      throw const LedgerFailureException(
+        ValidationFailure('Dividend fee must be in [0, grossAmountMinor).'),
+      );
+    }
+
+    final account = await _requireAccount(accountId);
+    if (account.accountType != 'investment') {
+      throw const LedgerFailureException(
+        ValidationFailure('Dividends require an Investment account.'),
+      );
+    }
+    await _requireCategory(categoryId);
+    final asset = await _requireAsset(assetId);
+
+    final netDividendMinor = grossAmountMinor - feeMinor;
+    final now = DateTime.now().toUtc();
+    final baseCurrency = await _getBaseCurrency();
+    final fxRateToBase = await _resolveRateOrOne(
+      fromCurrency: account.currency,
+      toCurrency: baseCurrency,
+    );
+
+    await _upsertTransactionRow(
+      txId: txId,
+      isUpdate: isUpdate,
+      txType: 'dividend',
+      occurredAt: occurredAt,
+      description: description,
+      note: note,
+      baseCurrency: baseCurrency,
+      txCurrency: account.currency,
+      fxRateToBase: fxRateToBase,
+      now: now,
+    );
+
+    await into(ledgerEntries).insert(
+      LedgerEntriesCompanion.insert(
+        id: ids.nextId(),
+        transactionId: txId,
+        accountId: account.id,
+        categoryId: Value(categoryId),
+        entryRole: 'dividend_yield',
+        amountMinor: grossAmountMinor,
+        currency: account.currency,
+        fxRateToBase: fxRateToBase,
+        createdAt: now,
+      ),
+    );
+
+    if (feeMinor > 0) {
+      await into(ledgerEntries).insert(
+        LedgerEntriesCompanion.insert(
+          id: ids.nextId(),
+          transactionId: txId,
+          accountId: account.id,
+          categoryId: Value(categoryId),
+          entryRole: 'dividend_fee',
+          amountMinor: -feeMinor,
+          currency: account.currency,
+          fxRateToBase: fxRateToBase,
+          memo: const Value('Dividend tax/fee'),
+          createdAt: now,
+        ),
+      );
+    }
+
+    final existingPos = await _getPosition(
+      accountId: account.id,
+      categoryId: categoryId,
+      assetId: asset.id,
+    );
+
+    final String positionId;
+    if (existingPos == null) {
+      positionId = ids.nextId();
+      await into(assetLotsOrPositions).insert(
+        AssetLotsOrPositionsCompanion.insert(
+          id: positionId,
+          accountId: account.id,
+          categoryId: categoryId,
+          assetId: asset.id,
+          totalDividendsMinor: Value(netDividendMinor),
+          currency: account.currency,
+          updatedAt: now,
+        ),
+      );
+    } else {
+      positionId = existingPos.id;
+      await (update(assetLotsOrPositions)
+            ..where((t) => t.id.equals(positionId)))
+          .write(
+        AssetLotsOrPositionsCompanion(
+          totalDividendsMinor:
+              Value(existingPos.totalDividendsMinor + netDividendMinor),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+
+    await into(assetTradeRecords).insert(
+      AssetTradeRecordsCompanion.insert(
+        id: ids.nextId(),
+        transactionId: txId,
+        positionId: positionId,
+        accountId: account.id,
+        categoryId: categoryId,
+        assetId: asset.id,
+        tradeType: 'dividend',
+        units: Decimal.zero,
+        unitPrice: Decimal.zero,
+        grossAmountMinor: grossAmountMinor,
+        feeMinor: Value(feeMinor),
+        netCashImpactMinor: netDividendMinor,
+        costBasisDeltaMinor: 0,
+        realizedPlMinor: const Value(0),
+        executedAt: occurredAt.toUtc(),
+      ),
+    );
+
+    return positionId;
+  }
+
+  Future<void> _recomputePositionFromTrades(
+    String positionId,
+    DateTime now,
+  ) async {
+    final rows = await customSelect(
+      '''
+      SELECT *
+      FROM asset_trade_records
+      WHERE position_id = ?
+      ORDER BY executed_at ASC, rowid ASC
+      ''',
+      variables: [Variable.withString(positionId)],
+    ).get();
+
+    if (rows.isEmpty) {
+      await (delete(assetLotsOrPositions)
+            ..where((t) => t.id.equals(positionId)))
+          .go();
+      return;
+    }
+
+    final trades = rows.map((r) => assetTradeRecords.map(r.data)).toList();
+    final replay = DecimalMath.replayTradeHistory(
+      trades
+          .map(
+            (tr) => TradeReplayEntry(
+              id: tr.id,
+              tradeType: tr.tradeType,
+              units: tr.units,
+              grossAmountMinor: tr.grossAmountMinor,
+              feeMinor: tr.feeMinor,
+              netCashImpactMinor: tr.netCashImpactMinor,
+            ),
+          )
+          .toList(growable: false),
+    );
+
+    if (replay == null) {
+      throw const LedgerFailureException(
+        InsufficientHoldingsFailure(
+          'Recomputing remaining trades would leave a negative unit holding.',
+        ),
+      );
+    }
+
+    for (final upd in replay.recordUpdates) {
+      await (update(assetTradeRecords)..where((t) => t.id.equals(upd.id)))
+          .write(
+        AssetTradeRecordsCompanion(
+          costBasisDeltaMinor: Value(upd.costBasisDeltaMinor),
+          realizedPlMinor: Value(upd.realizedPlMinor),
+        ),
+      );
+    }
+
+    await (update(assetLotsOrPositions)
+          ..where((t) => t.id.equals(positionId)))
+        .write(
+      AssetLotsOrPositionsCompanion(
+        unitsHeld: Value(replay.unitsHeld),
+        totalCostBasisMinor: Value(replay.totalCostBasisMinor),
+        realizedPlMinor: Value(replay.realizedPlMinor),
+        totalDividendsMinor: Value(replay.totalDividendsMinor),
+        updatedAt: Value(now),
+      ),
+    );
   }
 
   Future<CategoryRow> _requireCategory(String categoryId) async {

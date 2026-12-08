@@ -2,6 +2,11 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/core/theme/app_colors.dart';
+import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/ledger_filter_pill.dart';
+import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 
 class BatchPriceUpdateScreen extends ConsumerStatefulWidget {
@@ -28,18 +33,21 @@ class _BatchPriceUpdateScreenState
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final assetsAsync = ref.watch(allAssetsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Batch Price / NAV Update'),
+        title: const Text('Batch Update Manual NAVs'),
         actions: [
-          FilterChip(
-            label: const Text('Manual Only'),
-            selected: _manualOnly,
-            onSelected: (v) => setState(() => _manualOnly = v),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.md),
+            child: LedgerFilterPill(
+              label: 'Manual Only',
+              selected: _manualOnly,
+              onTap: () => setState(() => _manualOnly = !_manualOnly),
+            ),
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: assetsAsync.when(
@@ -57,12 +65,15 @@ class _BatchPriceUpdateScreenState
               : assets;
 
           if (visible.isEmpty) {
-            return const Center(
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'No manual/Reksadana assets found. Toggle "Manual Only" off to override auto-synced assets.',
-                  textAlign: TextAlign.center,
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: LedgerCard(
+                  child: Text(
+                    'No manual/Reksadana assets found. Toggle "Manual Only" off to override auto-synced assets.',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.bodySm(color: colors.onSurfaceMuted),
+                  ),
                 ),
               ),
             );
@@ -71,76 +82,102 @@ class _BatchPriceUpdateScreenState
           return Column(
             children: [
               Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: visible.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final asset = visible[index];
-                    final ctrl = _controllers.putIfAbsent(
-                      asset.id,
-                      () => TextEditingController(
-                        text: asset.lastPrice.toString(),
-                      ),
-                    );
-                    return Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    asset.ticker,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${asset.name} (${asset.currency})',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall,
-                                  ),
-                                ],
+                child: ListView(
+                  padding: const EdgeInsets.all(AppSpacing.pageMargin),
+                  children: [
+                    LedgerCard(
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceSunken,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: colors.outline,
+                                  width: 1,
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              flex: 2,
-                              child: TextField(
-                                controller: ctrl,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                  decimal: true,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: Text(
+                                    'Asset',
+                                    style: AppTypography.labelSm(
+                                      color: colors.onSurfaceMuted,
+                                    ),
+                                  ),
                                 ),
-                                decoration: InputDecoration(
-                                  labelText: 'Price (${asset.currency})',
-                                  isDense: true,
+                                Expanded(
+                                  flex: 2,
+                                  child: Text(
+                                    'Prev NAV',
+                                    textAlign: TextAlign.right,
+                                    style: AppTypography.labelSm(
+                                      color: colors.onSurfaceMuted,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  flex: 2,
+                                  child: Text(
+                                    'New NAV',
+                                    textAlign: TextAlign.right,
+                                    style: AppTypography.labelSm(
+                                      color: colors.onSurfaceMuted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          for (var i = 0; i < visible.length; i++) ...[
+                            if (i > 0)
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: colors.outline,
+                              ),
+                            _BatchAssetRow(
+                              asset: visible[i],
+                              controller: _controllers.putIfAbsent(
+                                visible[i].id,
+                                () => TextEditingController(
+                                  text: visible[i].lastPrice.toString(),
                                 ),
                               ),
                             ),
                           ],
-                        ),
+                        ],
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 ),
               ),
-              SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.pageMargin),
+                decoration: BoxDecoration(
+                  color: colors.surfaceElevated,
+                  border: Border(
+                    top: BorderSide(color: colors.outline, width: 1),
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
                   child: SizedBox(
                     width: double.infinity,
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.save_outlined),
-                      label: Text(
-                        _saving ? 'Saving...' : 'Save Batch Prices',
-                      ),
+                    child: FilledButton(
                       onPressed: _saving ? null : () => _saveAll(visible),
+                      child: Text(
+                        _saving ? 'Saving...' : 'Save All & Recalculate',
+                      ),
                     ),
                   ),
                 ),
@@ -191,5 +228,87 @@ class _BatchPriceUpdateScreenState
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+}
+
+class _BatchAssetRow extends StatelessWidget {
+  const _BatchAssetRow({
+    required this.asset,
+    required this.controller,
+  });
+
+  final Asset asset;
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  asset.ticker,
+                  style: AppTypography.monoSm(
+                    color: colors.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  '${asset.name} (${asset.currency})',
+                  style: AppTypography.labelSm(color: colors.onSurfaceMuted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              MoneyFormatter.formatDecimal(
+                asset.lastPrice,
+                maxFractionDigits: 2,
+              ),
+              textAlign: TextAlign.right,
+              style: AppTypography.bodySm(
+                color: colors.onSurfaceMuted,
+                tabular: true,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            flex: 2,
+            child: TextField(
+              controller: controller,
+              textAlign: TextAlign.right,
+              style: AppTypography.bodySm(
+                color: colors.onSurface,
+                tabular: true,
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: 8,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

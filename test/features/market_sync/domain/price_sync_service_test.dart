@@ -107,7 +107,7 @@ void main() {
           AccountsCompanion.insert(
             id: 'acc-usd',
             name: 'Moomoo USD',
-            accountType: 'broker',
+            accountType: 'investment',
             currency: 'USD',
             createdAt: now,
             updatedAt: now,
@@ -211,6 +211,39 @@ void main() {
           ..where((t) => t.id.equals('a-manual')))
         .getSingle();
     expect(manualRow.lastPrice, Decimal.parse('1452.3876'));
+
+    await service.dispose();
+  });
+
+  test('fetchAndCacheFxRate fetches live pair and persists into fx_rates',
+      () async {
+    when(
+      () => fxProvider.fetchRates(
+        baseCurrency: 'USD',
+        quoteCurrencies: {'IDR'},
+      ),
+    ).thenAnswer((_) async => Success({'IDR': Decimal.fromInt(15850)}));
+
+    final service = PriceSyncService(
+      connectivityMonitor: connectivity,
+      cacheRepository: cacheRepo,
+      priceProviders: [yahooProvider, const ManualPriceProvider()],
+      fxProvider: fxProvider,
+      nowProvider: () => now,
+    );
+
+    connectivity.setOnline(true);
+    final res = await service.fetchAndCacheFxRate(
+      fromCurrency: 'USD',
+      toCurrency: 'IDR',
+    );
+    expect(res.valueOrNull, Decimal.fromInt(15850));
+
+    final cachedRates = await db.select(db.fxRates).get();
+    expect(cachedRates.length, 1);
+    expect(cachedRates.single.baseCurrency, 'USD');
+    expect(cachedRates.single.quoteCurrency, 'IDR');
+    expect(cachedRates.single.rate, Decimal.fromInt(15850));
 
     await service.dispose();
   });

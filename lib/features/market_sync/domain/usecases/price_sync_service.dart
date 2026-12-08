@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:decimal/decimal.dart';
 import 'package:moneymanager_mobile/core/error/failures.dart';
 import 'package:moneymanager_mobile/core/error/result.dart';
 import 'package:moneymanager_mobile/core/network/connectivity_monitor.dart';
@@ -205,6 +206,52 @@ class PriceSyncService {
     _latestSummary = summary;
     if (!_statusController.isClosed) {
       _statusController.add(summary);
+    }
+  }
+
+  /// Fetches a single live FX pair (`fromCurrency -> toCurrency`) from [FxProvider]
+  /// and caches it locally in SQLite when online.
+  Future<Result<Decimal, Failure>> fetchAndCacheFxRate({
+    required String fromCurrency,
+    required String toCurrency,
+  }) async {
+    final from = fromCurrency.trim().toUpperCase();
+    final to = toCurrency.trim().toUpperCase();
+    if (from.isEmpty || to.isEmpty) {
+      return const Err(ValidationFailure('Currencies must not be empty.'));
+    }
+    if (from == to) {
+      return Success(Decimal.one);
+    }
+
+    final online = await _connectivity.isOnline;
+    if (!online) {
+      return const Err(
+        NetworkFailure('Device is offline. Cannot fetch live FX rate.'),
+      );
+    }
+
+    final fxRes = await _fxProvider.fetchRates(
+      baseCurrency: from,
+      quoteCurrencies: {to},
+    );
+    switch (fxRes) {
+      case Err(:final failure):
+        return Err(failure);
+      case Success(:final value):
+        final rate = value[to];
+        if (rate == null || rate <= Decimal.zero) {
+          return Err(
+            NetworkFailure('Frankfurter did not return a rate for $from -> $to.'),
+          );
+        }
+        await _cache.saveFxRates(
+          baseCurrency: from,
+          rates: {to: rate},
+          source: FxRateSource.frankfurter,
+          fetchedAt: _now(),
+        );
+        return Success(rate);
     }
   }
 
