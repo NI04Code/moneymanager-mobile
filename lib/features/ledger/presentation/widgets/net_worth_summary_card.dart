@@ -177,11 +177,6 @@ class DailyCashHeroCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Transfers excluded from inflow and outflow totals',
-            style: AppTypography.labelSm(color: colors.onSurfaceMuted),
-          ),
         ],
       ),
     );

@@ -28,6 +28,7 @@ class Category {
     this.isArchived = false,
     this.sortOrder = 0,
     this.monthlyBudgetCapMinor,
+    this.budgetCapCurrency = 'IDR',
     required this.createdAt,
     required this.updatedAt,
   });
@@ -42,6 +43,7 @@ class Category {
   final bool isArchived;
   final int sortOrder;
   final int? monthlyBudgetCapMinor;
+  final String budgetCapCurrency;
   final DateTime createdAt;
   final DateTime updatedAt;
 

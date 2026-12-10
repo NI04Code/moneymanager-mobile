@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/database/database_provider.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
@@ -23,11 +24,20 @@ import 'package:moneymanager_mobile/features/market_sync/data/datasources/manual
 import 'package:moneymanager_mobile/features/market_sync/data/datasources/yahoo_price_provider.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/repositories/market_cache_repository_impl.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/usecases/price_sync_service.dart';
+import 'package:moneymanager_mobile/features/recurring/data/repositories/recurring_repository_impl.dart';
+import 'package:moneymanager_mobile/features/recurring/data/services/local_recurring_notification_service.dart';
+import 'package:moneymanager_mobile/features/recurring/data/services/platform_trusted_clock_service.dart';
+import 'package:moneymanager_mobile/features/recurring/data/services/recurring_background_runner.dart';
+import 'package:moneymanager_mobile/features/recurring/domain/entities/recurring_workflow.dart';
+import 'package:moneymanager_mobile/features/recurring/domain/repositories/recurring_notification_service.dart';
+import 'package:moneymanager_mobile/features/recurring/presentation/screens/recurring_workflows_screen.dart';
+import 'package:moneymanager_mobile/features/recurring/presentation/widgets/pending_due_confirmation_sheet.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
   final ids = UuidV4Generator();
   final connectivity = ConnectivityPlusMonitor();
@@ -85,16 +95,36 @@ void main() {
             ref.watch(appDatabaseProvider).segregatedAnalyticsDao,
           );
         }),
+        recurringRepositoryProvider.overrideWith((ref) {
+          return RecurringRepositoryImpl(
+            ref.watch(appDatabaseProvider).recurringDao,
+            ids,
+          );
+        }),
+        trustedClockServiceProvider.overrideWith((ref) {
+          return PlatformTrustedClockService(
+            ref.watch(marketCacheRepositoryProvider),
+          );
+        }),
+        recurringNotificationServiceProvider.overrideWith((ref) {
+          return LocalRecurringNotificationService();
+        }),
         priceSyncServiceProvider.overrideWith((ref) {
+          void recordServerTime(DateTime serverUtc) {
+            unawaited(
+              ref.read(trustedClockServiceProvider).recordServerTime(serverUtc),
+            );
+          }
+
           final service = PriceSyncService(
             connectivityMonitor: connectivity,
             cacheRepository: ref.watch(marketCacheRepositoryProvider),
             priceProviders: [
-              YahooPriceProvider(),
-              CoinGeckoPriceProvider(),
+              YahooPriceProvider(onServerTime: recordServerTime),
+              CoinGeckoPriceProvider(onServerTime: recordServerTime),
               const ManualPriceProvider(),
             ],
-            fxProvider: FrankfurterFxProvider(),
+            fxProvider: FrankfurterFxProvider(onServerTime: recordServerTime),
           );
           service.startConnectivityListener();
           ref.onDispose(() {
@@ -115,11 +145,111 @@ class MoneyManagerApp extends ConsumerStatefulWidget {
   ConsumerState<MoneyManagerApp> createState() => _MoneyManagerAppState();
 }
 
-class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
+class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
+    with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   bool _appliedInitialPrivacy = false;
+  bool _runningRecurringCheck = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(_initializeAndProcessRecurring());
+      }
+    });
+  }
+
+  Future<void> _initializeAndProcessRecurring() async {
+    final notifications = ref.read(recurringNotificationServiceProvider);
+    await notifications.initialize(
+      onResponse: (payload, actionId) {
+        _handleNotificationNavigation(payload, actionId);
+      },
+    );
+    await notifications.requestPermissionsIfNeeded();
+    await RecurringBackgroundRunner.registerBackgroundWorker();
+
+    final launch = await notifications.takeLaunchResponse();
+    await _verifyAndProcessRecurring();
+    if (launch != null) {
+      _handleNotificationNavigation(launch.payload, launch.actionId);
+    }
+  }
+
+  Future<void> _verifyAndProcessRecurring() async {
+    if (!mounted || _runningRecurringCheck) return;
+    _runningRecurringCheck = true;
+    try {
+      final report = await RecurringBackgroundRunner.runVerifiedDueRecurring(
+        trustedClockService: ref.read(trustedClockServiceProvider),
+        recurringRepository: ref.read(recurringRepositoryProvider),
+        notificationService: ref.read(recurringNotificationServiceProvider),
+        notifyDueConfirmation: false,
+      );
+      if (!mounted) return;
+      ref.read(clockTamperWarningProvider.notifier).state =
+          report.tamperedReason;
+    } finally {
+      _runningRecurringCheck = false;
+    }
+  }
+
+  void _handleNotificationNavigation(String? payload, String? actionId) {
+    final ctx = _navKey.currentContext;
+    if (!mounted || ctx == null) return;
+    final due = ref.read(pendingDueWorkflowsProvider);
+    if (due.isNotEmpty &&
+        (actionId == RecurringNotificationAction.actionPostNow ||
+            (payload ?? '')
+                .startsWith(RecurringNotificationAction.payloadDuePrefix))) {
+      unawaited(
+        PendingDueConfirmationSheet.show(ctx, dueWorkflows: due),
+      );
+      return;
+    }
+    if ((payload ?? '').isNotEmpty) {
+      unawaited(
+        Navigator.of(ctx).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const RecurringWorkflowsScreen(),
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_verifyAndProcessRecurring());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<List<RecurringWorkflow>>>(
+      recurringWorkflowsProvider,
+      (_, next) {
+        final workflows = next.valueOrNull;
+        if (workflows != null) {
+          unawaited(
+            ref
+                .read(recurringNotificationServiceProvider)
+                .rescheduleUpcomingNotifications(workflows),
+          );
+        }
+      },
+    );
+
     final themePref = ref.watch(themeModeSettingProvider).valueOrNull ?? 'system';
     final hideDefaultAsync = ref.watch(hideBalancesDefaultProvider);
     if (!_appliedInitialPrivacy && hideDefaultAsync.hasValue) {
@@ -139,10 +269,27 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
     };
 
     return MaterialApp(
-      title: 'MoneyManager',
+      navigatorKey: _navKey,
+      title: 'Movest',
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
+      builder: (context, child) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final overlayStyle = (isDark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark)
+            .copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
+        );
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: const HomeShell(),
     );
   }

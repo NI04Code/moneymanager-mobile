@@ -15,19 +15,144 @@ import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
+import 'package:moneymanager_mobile/features/categories/domain/utils/category_tree_builder.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/screens/transaction_detail_screen.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/category_picker_sheet.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_transaction_tile.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/transaction_actions.dart';
 
-class TransactionsHistoryScreen extends ConsumerWidget {
+class TransactionsHistoryScreen extends ConsumerStatefulWidget {
   const TransactionsHistoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TransactionsHistoryScreen> createState() =>
+      _TransactionsHistoryScreenState();
+}
+
+class _TransactionsHistoryScreenState
+    extends ConsumerState<TransactionsHistoryScreen> {
+  double _dragOffsetX = 0;
+  bool _isDragging = false;
+  int _slideDirection = 1;
+
+  void _stepPeriod({
+    required HistoryTimeframe timeframe,
+    required DateTime anchor,
+    required int delta,
+  }) {
+    if (timeframe == HistoryTimeframe.all || delta == 0) return;
+    setState(() {
+      _slideDirection = delta > 0 ? 1 : -1;
+      _dragOffsetX = 0;
+      _isDragging = false;
+    });
+    ref.read(historyAnchorDateProvider.notifier).state = stepHistoryAnchor(
+      anchor,
+      timeframe,
+      delta,
+    );
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    final delta = details.primaryDelta ?? 0;
+    setState(() {
+      _isDragging = true;
+      _dragOffsetX = (_dragOffsetX + delta).clamp(-48.0, 48.0);
+    });
+  }
+
+  void _onDragEnd(
+    DragEndDetails details,
+    HistoryTimeframe timeframe,
+    DateTime anchor,
+  ) {
+    final velocity = details.primaryVelocity ?? 0;
+    // Matches Dashboard: swipe right (delta > 0) -> period - 1; swipe left (delta < 0) -> period + 1.
+    if (velocity > 240 || _dragOffsetX > 36) {
+      _stepPeriod(timeframe: timeframe, anchor: anchor, delta: -1);
+      return;
+    }
+    if (velocity < -240 || _dragOffsetX < -36) {
+      _stepPeriod(timeframe: timeframe, anchor: anchor, delta: 1);
+      return;
+    }
+    setState(() {
+      _isDragging = false;
+      _dragOffsetX = 0;
+    });
+  }
+
+  Future<void> _pickCustomRange({
+    required DateTime initialStart,
+    required DateTime initialEnd,
+  }) async {
+    final now = DateTime.now();
+    final maxDate = DateTime(now.year + 1, 12, 31);
+    final safeStart = initialStart.isAfter(maxDate) ? now : initialStart;
+    final safeEnd = initialEnd.isBefore(safeStart)
+        ? safeStart
+        : (initialEnd.isAfter(maxDate) ? maxDate : initialEnd);
+
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: maxDate,
+      initialDateRange: DateTimeRange(start: safeStart, end: safeEnd),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _dragOffsetX = 0;
+      _isDragging = false;
+    });
+    ref.read(historyCustomRangeProvider.notifier).state = (
+      start: picked.start,
+      end: picked.end,
+    );
+    ref.read(historyTimeframeProvider.notifier).state = HistoryTimeframe.custom;
+  }
+
+  Future<void> _pickCategoryFilters(
+    List<Category> categories,
+    Set<String> currentSelection,
+  ) async {
+    final picked = await CategoryPickerSheet.showMulti(
+      context,
+      title: 'Categories',
+      categories: categories,
+      selectedCategoryIds: currentSelection,
+    );
+    if (picked == null || !mounted) return;
+    if (picked.isEmpty) {
+      ref.read(historyCategoryFilterProvider.notifier).state = null;
+      ref.read(historyCategoryFiltersProvider.notifier).state = const {};
+    } else if (picked.length == 1) {
+      ref.read(historyCategoryFilterProvider.notifier).state = picked.first;
+      ref.read(historyCategoryFiltersProvider.notifier).state = const {};
+    } else {
+      ref.read(historyCategoryFilterProvider.notifier).state = null;
+      ref.read(historyCategoryFiltersProvider.notifier).state = picked;
+    }
+  }
+
+  void _clearCategoryFilters() {
+    ref.read(historyCategoryFilterProvider.notifier).state = null;
+    ref.read(historyCategoryFiltersProvider.notifier).state = const {};
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.appColors;
     final timeframe = ref.watch(historyTimeframeProvider);
+    final anchor = ref.watch(historyAnchorDateProvider);
+    final customRange = ref.watch(historyCustomRangeProvider);
     final typeFilter = ref.watch(historyTypeFilterProvider);
+    final categoryFilterId = ref.watch(historyCategoryFilterProvider);
+    final categoryFilterIds = ref.watch(historyCategoryFiltersProvider);
+    final selectedCategoryIds = categoryFilterIds.isNotEmpty
+        ? categoryFilterIds
+        : (categoryFilterId != null ? {categoryFilterId} : const <String>{});
     final txAsync = ref.watch(filteredHistoryTransactionsProvider);
     final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
     final fxTable = ref.watch(fxRateTableProvider);
@@ -40,7 +165,21 @@ class TransactionsHistoryScreen extends ConsumerWidget {
     final accountNames = {
       for (final a in accounts) a.account.id: a.account.name,
     };
-    final categoryNames = {for (final c in categories) c.id: c.name};
+    final categoryNames = buildCategoryPathLabels(categories);
+    final categorySlashNames = buildCategoryPathLabels(
+      categories,
+      separator: ' / ',
+    );
+    final canSwipe = timeframe != HistoryTimeframe.all &&
+        timeframe != HistoryTimeframe.custom;
+    final periodWindow = computeHistoryPeriodWindow(
+      timeframe,
+      anchor,
+      customRange: customRange,
+    );
+    final periodKey = ValueKey(
+      '${timeframe.name}-${periodWindow.startLocal.toIso8601String()}-${periodWindow.endInclusiveLocal.toIso8601String()}',
+    );
 
     final transactions = txAsync.valueOrNull ?? const <LedgerTransaction>[];
 
@@ -70,20 +209,13 @@ class TransactionsHistoryScreen extends ConsumerWidget {
                           onTap: () => Navigator.of(context).pop(),
                           borderRadius:
                               BorderRadius.circular(AppRadius.regular),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: colors.surfaceElevated,
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.regular),
-                              border:
-                                  Border.all(color: colors.outline, width: 1),
-                            ),
+                          child: SizedBox(
+                            width: 40,
+                            height: 40,
                             child: Icon(
                               Icons.arrow_back,
-                              size: 18,
-                              color: colors.onSurfaceMuted,
+                              size: 20,
+                              color: colors.onSurface,
                             ),
                           ),
                         ),
@@ -114,6 +246,42 @@ class TransactionsHistoryScreen extends ConsumerWidget {
                         variant: LedgerBadgeVariant.neutral,
                         tabular: true,
                       ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Tooltip(
+                        message: 'Select Date Range',
+                        child: InkWell(
+                          onTap: () => _pickCustomRange(
+                            initialStart: periodWindow.startLocal,
+                            initialEnd: periodWindow.endInclusiveLocal,
+                          ),
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.regular),
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: timeframe == HistoryTimeframe.custom
+                                  ? colors.primaryContainer
+                                  : colors.surfaceElevated,
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.regular),
+                              border: Border.all(
+                                color: timeframe == HistoryTimeframe.custom
+                                    ? colors.primary
+                                    : colors.outline,
+                                width: 1,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.date_range_outlined,
+                              size: 18,
+                              color: timeframe == HistoryTimeframe.custom
+                                  ? colors.primary
+                                  : colors.onSurfaceMuted,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
@@ -141,8 +309,13 @@ class TransactionsHistoryScreen extends ConsumerWidget {
                       ),
                     ],
                     selected: timeframe,
-                    onChanged: (next) =>
-                        ref.read(historyTimeframeProvider.notifier).state = next,
+                    onChanged: (next) {
+                      setState(() {
+                        _dragOffsetX = 0;
+                        _isDragging = false;
+                      });
+                      ref.read(historyTimeframeProvider.notifier).state = next;
+                    },
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   SingleChildScrollView(
@@ -163,66 +336,230 @@ class TransactionsHistoryScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                            onTap: categories.isEmpty
+                                ? null
+                                : () => _pickCategoryFilters(
+                                      categories,
+                                      selectedCategoryIds,
+                                    ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      selectedCategoryIds.isEmpty
+                                          ? 'All categories'
+                                          : selectedCategoryIds
+                                              .map(
+                                                (id) =>
+                                                    categorySlashNames[id] ??
+                                                    'Category',
+                                              )
+                                              .join(', '),
+                                      style: AppTypography.bodySm(
+                                        color: selectedCategoryIds.isEmpty
+                                            ? colors.onSurfaceMuted
+                                            : colors.primary,
+                                        fontWeight: selectedCategoryIds.isEmpty
+                                            ? FontWeight.w400
+                                            : FontWeight.w500,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (selectedCategoryIds.isEmpty) ...[
+                                    const SizedBox(width: 2),
+                                    Icon(
+                                      Icons.keyboard_arrow_down,
+                                      size: 16,
+                                      color: colors.onSurfaceMuted,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (selectedCategoryIds.isNotEmpty) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                            onTap: _clearCategoryFilters,
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: Icon(
+                                Icons.close,
+                                size: 14,
+                                color: colors.onSurfaceMuted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
             Expanded(
-              child: txAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (err, _) => Center(
-                  child: Text('Error loading activity: $err'),
-                ),
-                data: (items) {
-                  final summary = _computePeriodTotals(
-                    items,
-                    baseCurrency,
-                    fxTable,
-                  );
-                  final groups = _groupTransactions(items);
-
-                  return ListView(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.pageMargin,
-                      AppSpacing.lg,
-                      AppSpacing.pageMargin,
-                      AppSpacing.xl,
-                    ),
-                    children: [
-                      _PeriodSummaryCard(
-                        periodLabel: _periodLabel(timeframe),
-                        baseCurrency: baseCurrency,
-                        inflowMinor: summary.inflowMinor,
-                        outflowMinor: summary.outflowMinor,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onHorizontalDragUpdate: canSwipe ? _onDragUpdate : null,
+                onHorizontalDragEnd: canSwipe
+                    ? (d) => _onDragEnd(d, timeframe, anchor)
+                    : null,
+                onHorizontalDragCancel: canSwipe
+                    ? () => setState(() {
+                          _isDragging = false;
+                          _dragOffsetX = 0;
+                        })
+                    : null,
+                child: txAsync.when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (err, _) => Center(
+                    child: Text('Error loading activity: $err'),
+                  ),
+                  data: (items) {
+                    final summary = _computePeriodTotals(
+                      items,
+                      baseCurrency,
+                      fxTable,
+                    );
+                    final groups = _groupTransactions(items);
+                    final content = ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpacing.pageMargin,
+                        AppSpacing.lg,
+                        AppSpacing.pageMargin,
+                        AppSpacing.xl + AppSpacing.screenBottomInset(context),
                       ),
-                      const SizedBox(height: AppSpacing.section),
-                      if (groups.isEmpty)
-                        LedgerCard(
-                          child: Text(
-                            'No matching records for this filter.',
-                            style: AppTypography.bodySm(
-                              color: colors.onSurfaceMuted,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: _PeriodNavigationHeader(
+                            periodLabel: _periodLabel(
+                              timeframe,
+                              anchor,
+                              customRange: customRange,
                             ),
+                            onTapLabel: () => _pickCustomRange(
+                              initialStart: periodWindow.startLocal,
+                              initialEnd: periodWindow.endInclusiveLocal,
+                            ),
+                            onPrevious: canSwipe
+                                ? () => _stepPeriod(
+                                      timeframe: timeframe,
+                                      anchor: anchor,
+                                      delta: -1,
+                                    )
+                                : null,
+                            onNext: canSwipe
+                                ? () => _stepPeriod(
+                                      timeframe: timeframe,
+                                      anchor: anchor,
+                                      delta: 1,
+                                    )
+                                : null,
                           ),
-                        )
-                      else
-                        for (final group in groups) ...[
-                          _HistoryGroupCard(
-                            title: group.label,
-                            transactions: group.items,
-                            baseCurrency: baseCurrency,
-                            fxTable: fxTable,
-                            accountNames: accountNames,
-                            categoryNames: categoryNames,
-                            onEdit: (tx) =>
-                                showEditTransactionDialog(context, ref, tx),
-                            onDelete: (tx) =>
-                                confirmDeleteTransaction(context, ref, tx),
+                        ),
+                        _PeriodSummaryCard(
+                          baseCurrency: baseCurrency,
+                          inflowMinor: summary.inflowMinor,
+                          outflowMinor: summary.outflowMinor,
+                        ),
+                        const SizedBox(height: AppSpacing.section),
+                        if (groups.isEmpty)
+                          LedgerCard(
+                            child: Text(
+                              'No matching records for this filter.',
+                              style: AppTypography.bodySm(
+                                color: colors.onSurfaceMuted,
+                              ),
+                            ),
+                          )
+                        else
+                          for (final group in groups) ...[
+                            _HistoryGroupCard(
+                              title: group.label,
+                              transactions: group.items,
+                              baseCurrency: baseCurrency,
+                              fxTable: fxTable,
+                              accountNames: accountNames,
+                              categoryNames: categoryNames,
+                              onTap: (tx) => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      TransactionDetailScreen(transaction: tx),
+                                ),
+                              ),
+                              onEdit: (tx) =>
+                                  showEditTransactionDialog(context, ref, tx),
+                              onDelete: (tx) =>
+                                  confirmDeleteTransaction(context, ref, tx),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                          ],
+                      ],
+                    );
+
+                    if (!canSwipe) return content;
+
+                    return ClipRect(
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(end: _dragOffsetX),
+                        duration: _isDragging
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, dx, child) {
+                          return Transform.translate(
+                            offset: Offset(dx, 0),
+                            child: child,
+                          );
+                        },
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 240),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, animation) {
+                            final isIncoming = child.key == periodKey;
+                            final beginOffset = Offset(
+                              (isIncoming ? 0.22 : -0.22) * _slideDirection,
+                              0,
+                            );
+                            return SlideTransition(
+                              position: Tween<Offset>(
+                                begin: beginOffset,
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: KeyedSubtree(
+                            key: periodKey,
+                            child: content,
                           ),
-                          const SizedBox(height: AppSpacing.md),
-                        ],
-                    ],
-                  );
-                },
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ],
@@ -290,64 +627,153 @@ class TransactionsHistoryScreen extends ConsumerWidget {
     if (items.isEmpty) return const [];
     final now = DateTime.now();
     final todayStart = DateTime(now.year, now.month, now.day);
-    final weekStart = todayStart.subtract(Duration(days: now.weekday - 1));
+    final yesterdayStart = DateTime(now.year, now.month, now.day - 1);
 
-    final todayItems = <LedgerTransaction>[];
-    final weekItems = <LedgerTransaction>[];
-    final earlierItems = <LedgerTransaction>[];
-
+    final byDay = <DateTime, List<LedgerTransaction>>{};
     for (final tx in items) {
       final local = tx.occurredAt.toLocal();
       final day = DateTime(local.year, local.month, local.day);
-      if (!day.isBefore(todayStart)) {
-        todayItems.add(tx);
-      } else if (!day.isBefore(weekStart)) {
-        weekItems.add(tx);
-      } else {
-        earlierItems.add(tx);
-      }
+      byDay.putIfAbsent(day, () => []).add(tx);
     }
 
-    return [
-      if (todayItems.isNotEmpty)
-        (
-          label: 'TODAY · ${DateFormat('MMM d').format(todayStart).toUpperCase()}',
-          items: todayItems,
-        ),
-      if (weekItems.isNotEmpty)
-        (
-          label: 'THIS WEEK',
-          items: weekItems,
-        ),
-      if (earlierItems.isNotEmpty)
-        (
-          label: 'EARLIER',
-          items: earlierItems,
-        ),
-    ];
+    final sortedDays = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
+    return sortedDays.map((day) {
+      final formatted = DateFormat('EEE, MMM d, y').format(day).toUpperCase();
+      final String label;
+      if (day == todayStart) {
+        label = 'TODAY · ${DateFormat('MMM d, y').format(day).toUpperCase()}';
+      } else if (day == yesterdayStart) {
+        label =
+            'YESTERDAY · ${DateFormat('MMM d, y').format(day).toUpperCase()}';
+      } else {
+        label = formatted;
+      }
+      return (label: label, items: byDay[day]!);
+    }).toList(growable: false);
   }
 
-  String _periodLabel(HistoryTimeframe tf) {
+  String _periodLabel(
+    HistoryTimeframe tf,
+    DateTime anchor, {
+    HistoryDateRange? customRange,
+  }) {
+    final w = computeHistoryPeriodWindow(
+      tf,
+      anchor,
+      customRange: customRange,
+    );
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     return switch (tf) {
-      HistoryTimeframe.daily => 'TODAY · ${DateFormat('MMM d, y').format(now).toUpperCase()}',
-      HistoryTimeframe.weekly => 'THIS WEEK',
-      HistoryTimeframe.monthly => DateFormat('MMMM y').format(now).toUpperCase(),
-      HistoryTimeframe.yearly => 'FULL YEAR ${now.year}',
+      HistoryTimeframe.daily => w.startLocal == today
+          ? 'TODAY · ${DateFormat('EEE, MMM d, y').format(w.startLocal).toUpperCase()}'
+          : DateFormat('EEE, MMM d, y').format(w.startLocal).toUpperCase(),
+      HistoryTimeframe.weekly => _formatWeekRange(
+          w.startLocal,
+          w.endInclusiveLocal,
+        ),
+      HistoryTimeframe.monthly =>
+        DateFormat('MMMM y').format(w.startLocal).toUpperCase(),
+      HistoryTimeframe.yearly => DateFormat('y').format(w.startLocal),
       HistoryTimeframe.all => 'ALL TIME',
+      HistoryTimeframe.custom => w.startLocal == w.endInclusiveLocal
+          ? DateFormat('EEE, MMM d, y').format(w.startLocal).toUpperCase()
+          : _formatWeekRange(w.startLocal, w.endInclusiveLocal),
     };
+  }
+
+  String _formatWeekRange(DateTime start, DateTime end) {
+    if (start.year == end.year && start.month == end.month) {
+      return '${DateFormat('MMM d').format(start)} – ${DateFormat('d, y').format(end)}'
+          .toUpperCase();
+    }
+    if (start.year == end.year) {
+      return '${DateFormat('MMM d').format(start)} – ${DateFormat('MMM d, y').format(end)}'
+          .toUpperCase();
+    }
+    return '${DateFormat('MMM d, y').format(start)} – ${DateFormat('MMM d, y').format(end)}'
+        .toUpperCase();
+  }
+}
+
+class _PeriodNavigationHeader extends StatelessWidget {
+  const _PeriodNavigationHeader({
+    required this.periodLabel,
+    this.onTapLabel,
+    this.onPrevious,
+    this.onNext,
+  });
+
+  final String periodLabel;
+  final VoidCallback? onTapLabel;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Row(
+      children: [
+        if (onPrevious != null)
+          IconButton(
+            onPressed: onPrevious,
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            icon: Icon(
+              Icons.chevron_left,
+              size: 20,
+              color: colors.onSurfaceMuted,
+            ),
+            tooltip: 'Previous period',
+          ),
+        Expanded(
+          child: InkWell(
+            onTap: onTapLabel,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: 4,
+                horizontal: AppSpacing.xs,
+              ),
+              child: Text(
+                periodLabel,
+                textAlign:
+                    onPrevious != null ? TextAlign.center : TextAlign.left,
+                style: AppTypography.labelLg(
+                  color: colors.onSurface,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ),
+        if (onNext != null)
+          IconButton(
+            onPressed: onNext,
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            icon: Icon(
+              Icons.chevron_right,
+              size: 20,
+              color: colors.onSurfaceMuted,
+            ),
+            tooltip: 'Next period',
+          ),
+      ],
+    );
   }
 }
 
 class _PeriodSummaryCard extends StatelessWidget {
   const _PeriodSummaryCard({
-    required this.periodLabel,
     required this.baseCurrency,
     required this.inflowMinor,
     required this.outflowMinor,
   });
 
-  final String periodLabel;
   final String baseCurrency;
   final int inflowMinor;
   final int outflowMinor;
@@ -361,18 +787,9 @@ class _PeriodSummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                periodLabel,
-                style: AppTypography.labelSm(color: colors.onSurfaceMuted),
-              ),
-              Text(
-                'Net Movement',
-                style: AppTypography.labelSm(color: colors.onSurfaceMuted),
-              ),
-            ],
+          Text(
+            'Net Movement',
+            style: AppTypography.labelSm(color: colors.onSurfaceMuted),
           ),
           const SizedBox(height: AppSpacing.md),
           Container(
@@ -474,6 +891,7 @@ class _HistoryGroupCard extends StatelessWidget {
     required this.fxTable,
     required this.accountNames,
     required this.categoryNames,
+    required this.onTap,
     required this.onEdit,
     required this.onDelete,
   });
@@ -484,6 +902,7 @@ class _HistoryGroupCard extends StatelessWidget {
   final FxRateTable fxTable;
   final Map<String, String> accountNames;
   final Map<String, String> categoryNames;
+  final ValueChanged<LedgerTransaction> onTap;
   final ValueChanged<LedgerTransaction> onEdit;
   final ValueChanged<LedgerTransaction> onDelete;
 
@@ -532,6 +951,7 @@ class _HistoryGroupCard extends StatelessWidget {
               accountNames: accountNames,
               categoryNames: categoryNames,
               showDate: true,
+              onTap: () => onTap(transactions[i]),
               onEdit: () => onEdit(transactions[i]),
               onDelete: () => onDelete(transactions[i]),
             ),

@@ -4,6 +4,7 @@ import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/money_text.dart';
+import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/analytics/domain/entities/segregated_analytics.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/analytics_summary.dart';
@@ -60,11 +61,6 @@ class DailyAnalyticsPanel extends StatelessWidget {
                     tabular: true,
                   ),
                 ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Transfers strictly excluded',
-                style: AppTypography.labelSm(color: colors.onSurfaceMuted),
               ),
               const SizedBox(height: AppSpacing.md),
               _TripletStrip(
@@ -454,52 +450,108 @@ class _BreakdownTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final overCap = showCapRatio &&
-        item.budgetCapMinor != null &&
-        item.amountMinor > item.budgetCapMinor!;
-    final trailingText = showCapRatio && item.budgetCapMinor != null
-        ? '${MoneyFormatter.formatCompactMinorUnits(item.amountMinor, baseCurrency)} / '
-            '${MoneyFormatter.formatCompactMinorUnits(item.budgetCapMinor!, baseCurrency)}'
-        : '${MoneyFormatter.formatDecimal(item.sharePercent, maxFractionDigits: 1)}% · '
-            '${MoneyFormatter.formatCompactMinorUnits(item.amountMinor, baseCurrency)}';
+    final cap = item.budgetCapMinor;
+    final overCap = showCapRatio && cap != null && item.amountMinor > cap;
+    final shareText =
+        '${MoneyFormatter.formatDecimal(item.sharePercent, maxFractionDigits: 1)}%';
+    final amountText = MoneyFormatter.formatCompactMinorUnits(
+      item.amountMinor,
+      baseCurrency,
+    );
+    final trailingText = showCapRatio
+        ? (cap != null
+            ? '$amountText / ${MoneyFormatter.formatCompactMinorUnits(cap, baseCurrency)}'
+            : amountText)
+        : '$shareText · $amountText';
+
+    String? capPercentText;
+    if (showCapRatio && cap != null) {
+      if (cap > 0) {
+        final capPct = DecimalMath.computeReturnPercent(
+          profitLossMinor: item.amountMinor,
+          costBasisMinor: cap,
+        );
+        capPercentText =
+            '${MoneyFormatter.formatDecimal(capPct, maxFractionDigits: 1)}% of cap';
+      } else {
+        capPercentText = overCap ? 'Over cap' : '0% of cap';
+      }
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: dotColor,
-                    borderRadius: BorderRadius.circular(AppRadius.xs),
-                  ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        borderRadius: BorderRadius.circular(AppRadius.xs),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        item.name,
+                        style: AppTypography.bodySm(color: colors.onSurface),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    item.name,
-                    style: AppTypography.bodySm(color: colors.onSurface),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              MoneyText(
+                trailingText,
+                style: AppTypography.bodySm(
+                  color: overCap ? colors.loss : colors.onSurface,
+                  fontWeight: FontWeight.w500,
+                  tabular: true,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.sm),
-          MoneyText(
-            trailingText,
-            style: AppTypography.bodySm(
-              color: overCap ? colors.loss : colors.onSurface,
-              fontWeight: FontWeight.w500,
-              tabular: true,
+          if (showCapRatio) ...[
+            const SizedBox(height: 2),
+            Padding(
+              padding: const EdgeInsets.only(left: 10 + AppSpacing.sm),
+              child: Row(
+                children: [
+                  Text(
+                    '$shareText of spend',
+                    style: AppTypography.labelSm(
+                      color: colors.onSurfaceMuted,
+                      tabular: true,
+                    ),
+                  ),
+                  if (capPercentText != null) ...[
+                    Text(
+                      '  ·  ',
+                      style: AppTypography.labelSm(
+                        color: colors.onSurfaceMuted,
+                      ),
+                    ),
+                    Text(
+                      capPercentText,
+                      style: AppTypography.labelSm(
+                        color: overCap ? colors.loss : colors.onSurfaceMuted,
+                        tabular: true,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

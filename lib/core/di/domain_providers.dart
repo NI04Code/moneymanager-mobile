@@ -31,6 +31,11 @@ import 'package:moneymanager_mobile/features/market_sync/domain/entities/sync_st
 import 'package:moneymanager_mobile/features/market_sync/domain/repositories/market_cache_repository.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/usecases/batch_manual_price_update_usecase.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/usecases/price_sync_service.dart';
+import 'package:moneymanager_mobile/features/recurring/domain/entities/recurring_workflow.dart';
+import 'package:moneymanager_mobile/features/recurring/domain/repositories/recurring_notification_service.dart';
+import 'package:moneymanager_mobile/features/recurring/domain/repositories/recurring_repository.dart';
+import 'package:moneymanager_mobile/features/recurring/domain/repositories/trusted_clock_service.dart';
+import 'package:moneymanager_mobile/features/recurring/domain/usecases/recurring_usecases.dart';
 
 // ---- Repository & Service Contracts (overridden in main.dart) ----
 
@@ -70,6 +75,23 @@ final investmentAnalyticsRepositoryProvider =
     Provider<InvestmentAnalyticsRepository>(
   (ref) => throw UnimplementedError('Override in ProviderScope'),
 );
+
+final recurringRepositoryProvider = Provider<RecurringRepository>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+final trustedClockServiceProvider = Provider<TrustedClockService>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+final recurringNotificationServiceProvider =
+    Provider<RecurringNotificationService>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+/// Non-null when release clock verification detected a manual clock tamper
+/// and paused automatic recurring execution.
+final clockTamperWarningProvider = StateProvider<String?>((ref) => null);
 
 // ---- Pure-Domain UseCases ----
 
@@ -120,6 +142,13 @@ final exportLedgerCsvUseCaseProvider = Provider(
 );
 final exportLedgerJsonUseCaseProvider = Provider(
   (ref) => ExportLedgerJsonUseCase(ref.watch(backupRepositoryProvider)),
+);
+final saveRecurringWorkflowUseCaseProvider = Provider(
+  (ref) => SaveRecurringWorkflowUseCase(ref.watch(recurringRepositoryProvider)),
+);
+final executeRecurringWorkflowUseCaseProvider = Provider(
+  (ref) =>
+      ExecuteRecurringWorkflowUseCase(ref.watch(recurringRepositoryProvider)),
 );
 
 // ---- Reactive Streams for Presentation ----
@@ -257,6 +286,19 @@ final categoryFolderLedgerFamily =
       .watchAggregatedFolderLedger(categoryId);
 });
 
+final categoryMonthlyTransactionsFamily =
+    StreamProvider.family<List<LedgerTransaction>, String>((ref, categoryId) {
+  final now = DateTime.now();
+  final monthStart = DateTime(now.year, now.month, 1).toUtc();
+  final nextMonthStart = DateTime(now.year, now.month + 1, 1).toUtc();
+  return ref.watch(ledgerRepositoryProvider).watchTransactions(
+        from: monthStart,
+        to: nextMonthStart,
+        categoryId: categoryId,
+        limit: 100,
+      );
+});
+
 final dailyAnalyticsFamily =
     StreamProvider.family<DailyAnalyticsSummary, int?>((ref, monthsBack) {
   final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
@@ -275,4 +317,23 @@ final investmentAnalyticsFamily =
         monthsBack: monthsBack,
         baseCurrency: baseCurrency,
       );
+});
+
+final recurringWorkflowsProvider = StreamProvider<List<RecurringWorkflow>>((ref) {
+  return ref.watch(recurringRepositoryProvider).watchWorkflows();
+});
+
+/// Due `ask_confirmation` rules (or failed `auto_post` rules) needing attention.
+final pendingDueWorkflowsProvider = Provider<List<RecurringWorkflow>>((ref) {
+  final all =
+      ref.watch(recurringWorkflowsProvider).valueOrNull ?? const [];
+  final now = DateTime.now();
+  return all
+      .where(
+        (w) =>
+            w.isDueAsOf(now) &&
+            (w.executionBehavior == ExecutionBehavior.askConfirmation ||
+                (w.lastError != null && w.lastError!.isNotEmpty)),
+      )
+      .toList(growable: false);
 });

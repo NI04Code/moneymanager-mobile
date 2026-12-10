@@ -5,6 +5,7 @@ import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_deletion.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
 
 Future<void> showEditCategoryDialog(
   BuildContext context,
@@ -42,6 +43,7 @@ class _EditCategoryDialog extends ConsumerStatefulWidget {
 class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _capCtrl;
+  late String _capEditCurrency;
   String? _parentId;
   bool _busy = false;
 
@@ -50,11 +52,31 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.category.name);
     final capMinor = widget.category.monthlyBudgetCapMinor;
+    final capCurrency = widget.category.budgetCapCurrency;
+    var displayCapMinor = capMinor;
+    _capEditCurrency = widget.baseCurrency;
+
+    if (capMinor != null &&
+        capCurrency.toUpperCase() != widget.baseCurrency.toUpperCase()) {
+      final conv = ref.read(fxRateTableProvider).convertMinor(
+            amountMinor: capMinor,
+            fromCurrency: capCurrency,
+            toCurrency: widget.baseCurrency,
+          );
+      if (conv.missingRate) {
+        _capEditCurrency = capCurrency;
+      } else {
+        displayCapMinor = conv.amountMinor;
+      }
+    }
+
     _capCtrl = TextEditingController(
-      text: capMinor == null
+      text: displayCapMinor == null
           ? ''
-          : DecimalMath.minorUnitsToDecimal(capMinor, widget.baseCurrency)
-              .toString(),
+          : DecimalMath.minorUnitsToDecimal(
+              displayCapMinor,
+              _capEditCurrency,
+            ).toString(),
     );
     _parentId = widget.category.parentId;
   }
@@ -81,6 +103,7 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextField(
               controller: _nameCtrl,
@@ -111,15 +134,31 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
               ],
               onChanged: (v) => setState(() => _parentId = v),
             ),
-            if (widget.category.categoryType == CategoryType.expense) ...[
+            if (widget.category.categoryType == CategoryType.expense &&
+                _parentId == null) ...[
               const SizedBox(height: 10),
               TextField(
                 controller: _capCtrl,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
-                  labelText: 'Soft Monthly Cap (${widget.baseCurrency})',
+                  labelText: 'Soft Monthly Cap ($_capEditCurrency)',
                 ),
+              ),
+            ] else if (widget.category.categoryType == CategoryType.expense &&
+                _parentId != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                widget.category.isRoot &&
+                        widget.category.monthlyBudgetCapMinor != null
+                    ? 'Moving this folder under a parent will clear its monthly budget cap.'
+                    : 'Monthly budget caps apply only to top-level folders.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: widget.category.isRoot &&
+                              widget.category.monthlyBudgetCapMinor != null
+                          ? Theme.of(context).colorScheme.error
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
               ),
             ],
           ],
@@ -142,18 +181,22 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
     int? capMinor;
     var clearCap = false;
     if (widget.category.categoryType == CategoryType.expense) {
-      final raw = _capCtrl.text.trim();
-      if (raw.isEmpty) {
+      if (_parentId != null) {
         clearCap = true;
       } else {
-        final dec = Decimal.tryParse(raw);
-        if (dec == null || dec < Decimal.zero) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Enter a valid monthly cap.')),
-          );
-          return;
+        final raw = _capCtrl.text.trim();
+        if (raw.isEmpty) {
+          clearCap = true;
+        } else {
+          final dec = Decimal.tryParse(raw);
+          if (dec == null || dec < Decimal.zero) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Enter a valid monthly cap.')),
+            );
+            return;
+          }
+          capMinor = DecimalMath.decimalToMinorUnits(dec, _capEditCurrency);
         }
-        capMinor = DecimalMath.decimalToMinorUnits(dec, widget.baseCurrency);
       }
     }
 
@@ -165,6 +208,7 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
             parentId: _parentId,
             updateParent: true,
             monthlyBudgetCapMinor: capMinor,
+            budgetCapCurrency: clearCap ? null : _capEditCurrency,
             clearMonthlyBudgetCap: clearCap,
           );
       if (!mounted) return;

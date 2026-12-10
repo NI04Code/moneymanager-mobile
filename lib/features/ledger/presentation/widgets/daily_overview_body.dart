@@ -32,6 +32,7 @@ class DailyOverviewBody extends StatelessWidget {
     required this.onExploreCategories,
     required this.onSelectCategory,
     required this.onOpenHistory,
+    this.onTapTransaction,
     required this.onEditTransaction,
     required this.onDeleteTransaction,
   });
@@ -51,6 +52,7 @@ class DailyOverviewBody extends StatelessWidget {
   final VoidCallback onExploreCategories;
   final ValueChanged<CategoryRollup> onSelectCategory;
   final VoidCallback onOpenHistory;
+  final ValueChanged<LedgerTransaction>? onTapTransaction;
   final ValueChanged<LedgerTransaction> onEditTransaction;
   final ValueChanged<LedgerTransaction> onDeleteTransaction;
 
@@ -150,14 +152,17 @@ class DailyOverviewBody extends StatelessWidget {
         RootCategoryBreakdownList(
           rollups: expenseRollups
               .where((r) => r.category.categoryType == CategoryType.expense)
-              .toList(growable: false),
+              .toList()
+            ..sort(
+              (a, b) => b.spentThisMonthMinor.compareTo(a.spentThisMonthMinor),
+            ),
           onSelectCategory: onSelectCategory,
           emptyMessage: 'No expense categories yet.',
         ),
         const SizedBox(height: AppSpacing.section),
         _SectionRowHeader(
-          title: 'Recent Daily Ledger',
-          actionLabel: 'Record History',
+          title: 'Recent Records',
+          actionLabel: 'History',
           onAction: onOpenHistory,
           trailingIcon: Icons.arrow_forward,
         ),
@@ -184,6 +189,9 @@ class DailyOverviewBody extends StatelessWidget {
                     accountNames: accountNames,
                     categoryNames: categoryNames,
                     showDate: true,
+                    onTap: onTapTransaction == null
+                        ? null
+                        : () => onTapTransaction!(transactions[i]),
                     onEdit: () => onEditTransaction(transactions[i]),
                     onDelete: () => onDeleteTransaction(transactions[i]),
                   ),

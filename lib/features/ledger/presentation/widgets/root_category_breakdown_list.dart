@@ -68,7 +68,8 @@ class RootCategoryBreakdownList extends StatelessWidget {
                       MoneyFormatter.formatMinorUnits(
                         isInvestment
                             ? rollup.totalValueMinor
-                            : (cap != null
+                            : (rollup.category.categoryType ==
+                                    CategoryType.expense
                                 ? rollup.spentThisMonthMinor
                                 : rollup.totalValueMinor),
                         rollup.baseCurrency,
@@ -128,7 +129,7 @@ class RootCategoryBreakdownList extends StatelessWidget {
                               child: MoneyText(
                                 rollup.category.categoryType ==
                                         CategoryType.expense
-                                    ? 'Spent MTD: ${MoneyFormatter.formatMinorUnits(rollup.spentThisMonthMinor, rollup.baseCurrency, showSymbol: false)}'
+                                    ? 'Incl. subcategories'
                                     : 'Bal: ${MoneyFormatter.formatMinorUnits(rollup.totalValueMinor, rollup.baseCurrency, showSymbol: false)}',
                                 style: AppTypography.bodySm(
                                   color: colors.onSurfaceMuted,

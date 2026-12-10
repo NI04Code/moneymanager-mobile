@@ -122,6 +122,7 @@ class CategoryDao extends DatabaseAccessor<AppDatabase>
     required String? newParentId,
     required int newDepth,
     required DateTime updatedAt,
+    bool clearMonthlyBudgetCap = false,
   }) async {
     final existing = await getById(categoryId);
     if (existing == null) return;
@@ -131,6 +132,9 @@ class CategoryDao extends DatabaseAccessor<AppDatabase>
       CategoriesCompanion(
         parentId: Value(newParentId),
         depth: Value(newDepth),
+        monthlyBudgetCapMinor: clearMonthlyBudgetCap
+            ? const Value(null)
+            : const Value.absent(),
         updatedAt: Value(updatedAt),
       ),
     );
@@ -165,6 +169,8 @@ class CategoryDao extends DatabaseAccessor<AppDatabase>
       readsFrom: {
         categories,
         ledgerEntries,
+        transactions,
+        accounts,
         assetLotsOrPositions,
         assets,
         fxRates,
@@ -377,50 +383,6 @@ class CategoryDao extends DatabaseAccessor<AppDatabase>
           ),
         )
         .toList(growable: false);
-  }
-
-  /// Sums descendant `monthly_budget_cap` values for target categories that do
-  /// not specify their own cap directly.
-  Future<Map<String, int>> fetchDescendantBudgetCapSums({
-    String? categoryId,
-    String? parentId,
-    bool rootsOnly = false,
-    bool includeArchived = false,
-  }) async {
-    final (:seedSql, :vars) = _buildSeedClause(
-      categoryId: categoryId,
-      parentId: parentId,
-      rootsOnly: rootsOnly,
-      includeArchived: includeArchived,
-    );
-
-    final rows = await customSelect(
-      '''
-      WITH RECURSIVE tree(target_id, descendant_id) AS (
-        $seedSql
-        UNION ALL
-        SELECT t.target_id, c.id
-        FROM categories c
-        INNER JOIN tree t ON c.parent_id = t.descendant_id
-      )
-      SELECT
-        t.target_id AS target_id,
-        SUM(c.monthly_budget_cap) AS cap_sum
-      FROM tree t
-      INNER JOIN categories c ON c.id = t.descendant_id
-      WHERE t.descendant_id <> t.target_id
-        AND c.monthly_budget_cap IS NOT NULL
-      GROUP BY t.target_id
-      ''',
-      variables: vars,
-    ).get();
-
-    final map = <String, int>{};
-    for (final r in rows) {
-      final sum = r.read<int?>('cap_sum');
-      if (sum != null) map[r.read<String>('target_id')] = sum;
-    }
-    return map;
   }
 
   /// Resolves account-level cash (Buying Power) across distinct investment

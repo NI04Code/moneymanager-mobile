@@ -9,6 +9,7 @@ import 'package:moneymanager_mobile/features/categories/data/datasources/categor
 import 'package:moneymanager_mobile/features/investments/data/datasources/investment_dao.dart';
 import 'package:moneymanager_mobile/features/ledger/data/datasources/ledger_dao.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/datasources/market_cache_dao.dart';
+import 'package:moneymanager_mobile/features/recurring/data/datasources/recurring_dao.dart';
 
 part 'app_database.g.dart';
 
@@ -25,6 +26,8 @@ part 'app_database.g.dart';
     SplitTemplates,
     SplitTemplateItems,
     AppSettings,
+    RecurringWorkflows,
+    RecurringWorkflowSteps,
   ],
   daos: [
     AccountDao,
@@ -33,13 +36,14 @@ part 'app_database.g.dart';
     LedgerDao,
     MarketCacheDao,
     SegregatedAnalyticsDao,
+    RecurringDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration {
@@ -51,6 +55,7 @@ class AppDatabase extends _$AppDatabase {
       onCreate: (m) async {
         await m.createAll();
         await _createIndexes();
+        await _createRecurringIndexes();
         await _createIntegrityTriggers();
         await _seedDefaultSettings();
       },
@@ -61,8 +66,45 @@ class AppDatabase extends _$AppDatabase {
         if (from < 4) {
           await _migrateToWorkspaceV4(m);
         }
+        if (from < 5) {
+          await _ensureBudgetCapCurrencyColumn(m);
+        }
+        if (from < 6) {
+          await _migrateToRootOnlyCapsV6(m);
+        }
+        if (from < 7) {
+          await _migrateToRecurringV7(m);
+        }
       },
     );
+  }
+
+  Future<void> _migrateToRecurringV7(Migrator m) async {
+    final wfTable = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'recurring_workflows';",
+    ).getSingleOrNull();
+    if (wfTable == null) {
+      await m.createTable(recurringWorkflows);
+    }
+    final stepTable = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'recurring_workflow_steps';",
+    ).getSingleOrNull();
+    if (stepTable == null) {
+      await m.createTable(recurringWorkflowSteps);
+    }
+    await _createRecurringIndexes();
+  }
+
+  Future<void> _createRecurringIndexes() async {
+    const recurringIndexes = [
+      'CREATE INDEX IF NOT EXISTS idx_recurring_workflows_due '
+          'ON recurring_workflows (is_active, next_run_at);',
+      'CREATE INDEX IF NOT EXISTS idx_recurring_workflow_steps_workflow '
+          'ON recurring_workflow_steps (workflow_id, sort_order);',
+    ];
+    for (final sql in recurringIndexes) {
+      await customStatement(sql);
+    }
   }
 
   Future<void> _ensureMonthlyBudgetCapColumn(Migrator m) async {
@@ -75,25 +117,47 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
-  Future<void> _migrateToWorkspaceV4(Migrator m) async {
-    await _ensureMonthlyBudgetCapColumn(m);
+  Future<void> _ensureBudgetCapCurrencyColumn(Migrator m) async {
+    final cols = await customSelect("PRAGMA table_info('categories');").get();
+    final hasCol = cols.any(
+      (r) => r.read<String>('name') == 'budget_cap_currency',
+    );
+    if (!hasCol) {
+      await m.addColumn(categories, categories.budgetCapCurrency);
+    }
+  }
 
-    // Drop every integrity trigger referencing accounts or ledger_entries
-    // before rebuilding tables so SQLite schema checks never hit missing/stale
-    // trigger targets during DROP TABLE / ALTER TABLE ... RENAME TO.
+  Future<void> _dropCategoryTriggers() async {
+    const triggers = [
+      'trg_categories_inherit_type_insert',
+      'trg_categories_inherit_type_update',
+      'trg_categories_prevent_type_change_with_children',
+    ];
+    for (final trg in triggers) {
+      await customStatement('DROP TRIGGER IF EXISTS $trg;');
+    }
+  }
+
+  Future<void> _dropIntegrityTriggers() async {
+    // Drop every integrity trigger referencing tables before rebuilding them so
+    // SQLite schema checks never hit missing/stale trigger targets during
+    // DROP TABLE / ALTER TABLE ... RENAME TO.
     const dropTriggers = [
       'trg_accounts_lock_currency_when_used',
       'trg_ledger_entries_currency_match_insert',
       'trg_ledger_entries_currency_match_update',
       'trg_asset_positions_guard_insert',
       'trg_asset_positions_guard_update',
-      'trg_categories_inherit_type_insert',
-      'trg_categories_inherit_type_update',
-      'trg_categories_prevent_type_change_with_children',
     ];
     for (final trg in dropTriggers) {
       await customStatement('DROP TRIGGER IF EXISTS $trg;');
     }
+    await _dropCategoryTriggers();
+  }
+
+  Future<void> _migrateToWorkspaceV4(Migrator m) async {
+    await _ensureMonthlyBudgetCapColumn(m);
+    await _dropIntegrityTriggers();
 
     // 1. Idempotently rebuild accounts only if constraints or rows need v3/v4 alignment.
     final accMaster = await customSelect(
@@ -210,17 +274,106 @@ class AppDatabase extends _$AppDatabase {
     await _seedDefaultSettings(ignoreExisting: true);
   }
 
-  Future<void> _createIndexes() async {
-    const indexStatements = [
-      // Accounts
-      'CREATE INDEX IF NOT EXISTS idx_accounts_archived_sort '
-          'ON accounts (is_archived, sort_order);',
+  Future<void> _migrateToRootOnlyCapsV6(Migrator m) async {
+    await _ensureMonthlyBudgetCapColumn(m);
+    await _ensureBudgetCapCurrencyColumn(m);
 
-      // Categories (adjacency list + type filtering)
+    final catMaster = await customSelect(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'categories';",
+    ).getSingleOrNull();
+    final catSql = (catMaster?.read<String?>('sql') ?? '').toLowerCase();
+    final badCapRow = await customSelect(
+      "SELECT COUNT(*) AS cnt FROM categories WHERE monthly_budget_cap IS NOT NULL AND (parent_id IS NOT NULL OR category_type <> 'expense');",
+    ).getSingle();
+
+    final needsRebuild =
+        !catSql.contains('monthly_budget_cap is null') ||
+            badCapRow.read<int>('cnt') > 0;
+    if (!needsRebuild) return;
+
+    await _dropCategoryTriggers();
+    await customStatement('DROP TABLE IF EXISTS categories_migrated;');
+    await customStatement('''
+      CREATE TABLE categories_migrated (
+        id TEXT NOT NULL PRIMARY KEY,
+        parent_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+        category_type TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 0,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        monthly_budget_cap INTEGER NULL,
+        budget_cap_currency TEXT NOT NULL DEFAULT 'IDR',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        CHECK (category_type IN ('expense', 'savings', 'investment')),
+        CHECK (depth >= 0),
+        CHECK (parent_id IS NULL OR parent_id <> id),
+        CHECK (monthly_budget_cap IS NULL OR (parent_id IS NULL AND category_type = 'expense'))
+      );
+    ''');
+    await customStatement('''
+      INSERT INTO categories_migrated (
+        id, parent_id, name, category_type, depth, icon, color_hex,
+        is_archived, sort_order, monthly_budget_cap, budget_cap_currency,
+        created_at, updated_at
+      )
+      SELECT
+        id,
+        parent_id,
+        CASE
+          WHEN length(trim(name)) = 0 THEN 'Category'
+          ELSE substr(trim(name), 1, 100)
+        END,
+        category_type,
+        depth,
+        icon,
+        color_hex,
+        COALESCE(is_archived, 0),
+        COALESCE(sort_order, 0),
+        CASE
+          WHEN parent_id IS NULL AND category_type = 'expense'
+            THEN monthly_budget_cap
+          ELSE NULL
+        END,
+        CASE
+          WHEN length(trim(COALESCE(budget_cap_currency, ''))) = 0 THEN 'IDR'
+          ELSE upper(substr(trim(budget_cap_currency), 1, 6))
+        END,
+        created_at,
+        updated_at
+      FROM categories
+      ORDER BY depth ASC, sort_order ASC;
+    ''');
+    await customStatement('DROP TABLE categories;');
+    await customStatement(
+      'ALTER TABLE categories_migrated RENAME TO categories;',
+    );
+
+    await _createCategoryIndexes();
+    await _createCategoryTriggers();
+  }
+
+  Future<void> _createCategoryIndexes() async {
+    const categoryIndexes = [
       'CREATE INDEX IF NOT EXISTS idx_categories_parent_id '
           'ON categories (parent_id);',
       'CREATE INDEX IF NOT EXISTS idx_categories_type_archived '
           'ON categories (category_type, is_archived, sort_order);',
+    ];
+    for (final sql in categoryIndexes) {
+      await customStatement(sql);
+    }
+  }
+
+  Future<void> _createIndexes() async {
+    await _createCategoryIndexes();
+    const indexStatements = [
+      // Accounts
+      'CREATE INDEX IF NOT EXISTS idx_accounts_archived_sort '
+          'ON accounts (is_archived, sort_order);',
 
       // Assets
       'CREATE INDEX IF NOT EXISTS idx_assets_source_staleness '
@@ -262,8 +415,8 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
-  Future<void> _createIntegrityTriggers() async {
-    const triggerStatements = [
+  Future<void> _createCategoryTriggers() async {
+    const categoryTriggers = [
       // Enforce child category_type inheritance on insert.
       '''
       CREATE TRIGGER IF NOT EXISTS trg_categories_inherit_type_insert
@@ -300,7 +453,15 @@ class AppDatabase extends _$AppDatabase {
         SELECT RAISE(ABORT, 'Cannot change category_type of a category that has children');
       END;
       ''',
+    ];
+    for (final sql in categoryTriggers) {
+      await customStatement(sql);
+    }
+  }
 
+  Future<void> _createIntegrityTriggers() async {
+    await _createCategoryTriggers();
+    const triggerStatements = [
       // Enforce ledger_entries.currency == accounts.currency on insert.
       '''
       CREATE TRIGGER IF NOT EXISTS trg_ledger_entries_currency_match_insert

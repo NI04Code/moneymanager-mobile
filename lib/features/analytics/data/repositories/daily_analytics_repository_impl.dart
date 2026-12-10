@@ -76,13 +76,25 @@ class DailyAnalyticsRepositoryImpl implements DailyAnalyticsRepository {
 
           if (mv.occurredAtMillis >= windowStartMillis) {
             final cur = monthlyBars[m] ?? (inflow: 0, outflow: 0);
-            if (mv.txType == 'deposit' && mv.entryRole == 'inflow') {
+            final isDailyInflow =
+                (mv.txType == 'deposit' && mv.entryRole == 'inflow') ||
+                    (mv.txType == 'account_transfer' &&
+                        mv.touchesOtherWorkspace &&
+                        mv.entryRole == 'transfer_in');
+            final isDailyOutflow =
+                (mv.txType == 'withdrawal' && mv.entryRole == 'outflow') ||
+                    (mv.txType == 'account_transfer' &&
+                        mv.touchesOtherWorkspace &&
+                        (mv.entryRole == 'transfer_out' ||
+                            mv.entryRole == 'outflow'));
+
+            if (isDailyInflow) {
               monthlyBars[m] = (
                 inflow: cur.inflow + convAbs,
                 outflow: cur.outflow,
               );
               windowInflow += convAbs;
-            } else if (mv.txType == 'withdrawal' && mv.entryRole == 'outflow') {
+            } else if (isDailyOutflow) {
               monthlyBars[m] = (
                 inflow: cur.inflow,
                 outflow: cur.outflow + convAbs,
@@ -113,10 +125,21 @@ class DailyAnalyticsRepositoryImpl implements DailyAnalyticsRepository {
                   toCurrency: normalizedBase,
                 )
                 .amountMinor;
+        int? convertedCap;
+        if (r.budgetCap != null) {
+          final capConv = fxTable.convertMinor(
+            amountMinor: r.budgetCap!,
+            fromCurrency: r.budgetCapCurrency,
+            toCurrency: normalizedBase,
+          );
+          if (!capConv.missingRate) {
+            convertedCap = capConv.amountMinor;
+          }
+        }
         final prev = expenseMap[r.rootId];
         expenseMap[r.rootId] = (
           name: r.rootName,
-          cap: r.budgetCap,
+          cap: convertedCap,
           spent: (prev?.spent ?? 0) + conv,
         );
         totalSpend += conv;

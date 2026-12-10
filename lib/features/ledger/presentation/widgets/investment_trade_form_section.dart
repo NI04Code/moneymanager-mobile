@@ -10,7 +10,19 @@ import 'package:moneymanager_mobile/features/accounts/domain/entities/account.da
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_commands.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/category_picker_field.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_form_fields.dart';
+
+typedef InvestmentTradeDetail = ({
+  String accountId,
+  String categoryId,
+  String assetId,
+  Decimal units,
+  Decimal unitPrice,
+  int grossAmountMinor,
+  int feeMinor,
+});
 
 enum InvestmentEntryMode { buy, sell, dividend }
 
@@ -23,7 +35,10 @@ class InvestmentTradeFormSection extends ConsumerStatefulWidget {
     required this.accounts,
     required this.categories,
     required this.assets,
+    this.initialTransaction,
+    this.initialTradeDetail,
     required this.onSubmitted,
+    this.onUpdated,
     required this.onError,
   });
 
@@ -31,7 +46,10 @@ class InvestmentTradeFormSection extends ConsumerStatefulWidget {
   final List<Account> accounts;
   final List<Category> categories;
   final List<Asset> assets;
+  final LedgerTransaction? initialTransaction;
+  final InvestmentTradeDetail? initialTradeDetail;
   final VoidCallback onSubmitted;
+  final ValueChanged<LedgerTransaction>? onUpdated;
   final ValueChanged<String> onError;
 
   @override
@@ -50,16 +68,41 @@ class _InvestmentTradeFormSectionState
   final _priceOrGrossCtrl = TextEditingController();
   final _feeCtrl = TextEditingController(text: '0');
   final _descCtrl = TextEditingController();
+  DateTime _selectedDate = DateTime.now();
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
-    _categoryId =
-        widget.categories.isNotEmpty ? widget.categories.first.id : null;
-    _assetId =
-        widget.assets.isNotEmpty ? widget.assets.first.id : _newAssetSentinel;
+    final initial = widget.initialTransaction;
+    final td = widget.initialTradeDetail;
+    if (initial != null && td != null) {
+      _accountId = td.accountId;
+      _categoryId = td.categoryId;
+      _assetId = td.assetId;
+      if (widget.mode == InvestmentEntryMode.dividend) {
+        _priceOrGrossCtrl.text = DecimalMath.minorUnitsToDecimal(
+          td.grossAmountMinor,
+          initial.txCurrency,
+        ).toString();
+      } else {
+        _unitsCtrl.text = td.units.toString();
+        _priceOrGrossCtrl.text = td.unitPrice.toString();
+      }
+      _feeCtrl.text = DecimalMath.minorUnitsToDecimal(
+        td.feeMinor,
+        initial.txCurrency,
+      ).toString();
+      _descCtrl.text = initial.description;
+      _selectedDate = initial.occurredAt.toLocal();
+    } else {
+      _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
+      _categoryId =
+          widget.categories.isNotEmpty ? widget.categories.first.id : null;
+      _assetId = widget.assets.isNotEmpty
+          ? widget.assets.first.id
+          : _newAssetSentinel;
+    }
     _unitsCtrl.addListener(_onChanged);
     _priceOrGrossCtrl.addListener(_onChanged);
     _feeCtrl.addListener(_onChanged);
@@ -135,11 +178,11 @@ class _InvestmentTradeFormSectionState
           ),
         ],
         const SizedBox(height: 10),
-        CategoryDropdownField(
+        CategoryPickerField(
           label: 'Investment Category',
-          value: _categoryId,
+          selectedCategoryId: _categoryId,
           categories: widget.categories,
-          onChanged: (v) => setState(() => _categoryId = v),
+          onSelected: (v) => setState(() => _categoryId = v),
         ),
         const SizedBox(height: 10),
         if (hasAssets) ...[
@@ -195,13 +238,15 @@ class _InvestmentTradeFormSectionState
           DecimalInputField(controller: _unitsCtrl, label: 'Units / Shares'),
           const SizedBox(height: 10),
         ],
-        DecimalInputField(
+        HeroMoneyInputField(
           controller: _priceOrGrossCtrl,
-          label: isDividend ? 'Gross Dividend Amount' : 'Unit Price',
+          currencyCode: accCur,
+          hintText: isDividend ? 'Gross Dividend Amount' : 'Unit Price',
         ),
         const SizedBox(height: 10),
         DecimalInputField(
           controller: _feeCtrl,
+          currencyPrefix: accCur,
           label: isDividend ? 'Tax / Fee' : 'Brokerage Fee',
         ),
         if (cashImpactMinor != null) ...[
@@ -215,6 +260,22 @@ class _InvestmentTradeFormSectionState
           ),
         ],
         const SizedBox(height: 10),
+        RecordDatePickerField(
+          selectedDate: _selectedDate,
+          onDateSelected: (d) => setState(() {
+            _selectedDate = widget.initialTransaction == null
+                ? d
+                : DateTime(
+                    d.year,
+                    d.month,
+                    d.day,
+                    _selectedDate.hour,
+                    _selectedDate.minute,
+                    _selectedDate.second,
+                  );
+          }),
+        ),
+        const SizedBox(height: 10),
         TextField(
           controller: _descCtrl,
           decoration: const InputDecoration(labelText: 'Note / Description'),
@@ -223,11 +284,13 @@ class _InvestmentTradeFormSectionState
         FilledButton(
           onPressed: _busy ? null : _submit,
           child: Text(
-            switch (widget.mode) {
-              InvestmentEntryMode.buy => 'Record Buy Order',
-              InvestmentEntryMode.sell => 'Record Sell Order',
-              InvestmentEntryMode.dividend => 'Record Dividend',
-            },
+            widget.initialTransaction != null
+                ? 'Save Changes'
+                : switch (widget.mode) {
+                    InvestmentEntryMode.buy => 'Record Buy Order',
+                    InvestmentEntryMode.sell => 'Record Sell Order',
+                    InvestmentEntryMode.dividend => 'Record Dividend',
+                  },
           ),
         ),
       ],
@@ -264,7 +327,10 @@ class _InvestmentTradeFormSectionState
       return;
     }
     final feeMinor = DecimalMath.decimalToMinorUnits(feeDec, acc.currency);
-    final now = DateTime.now().toUtc();
+    final initial = widget.initialTransaction;
+    final occurredAt = initial == null
+        ? normalizePickedDateToUtc(_selectedDate)
+        : _selectedDate.toUtc();
 
     if (widget.mode == InvestmentEntryMode.dividend) {
       final grossDec = Decimal.tryParse(_priceOrGrossCtrl.text.trim());
@@ -272,26 +338,50 @@ class _InvestmentTradeFormSectionState
         widget.onError('Enter a valid positive dividend amount.');
         return;
       }
+      final grossMinor =
+          DecimalMath.decimalToMinorUnits(grossDec, acc.currency);
       setState(() => _busy = true);
       try {
         final assetId = await _resolveOrCreateAssetId(acc: acc);
         if (assetId == null) return;
-        final res = await ref.read(recordDividendUseCaseProvider).execute(
-              RecordDividendCommand(
-                accountId: _accountId!,
-                categoryId: _categoryId!,
-                assetId: assetId,
-                grossAmountMinor:
-                    DecimalMath.decimalToMinorUnits(grossDec, acc.currency),
-                feeMinor: feeMinor,
-                occurredAt: now,
-                description: _descCtrl.text.trim(),
-              ),
-            );
-        res.fold(
-          onSuccess: (_) => widget.onSubmitted(),
-          onFailure: (f) => widget.onError(f.message),
-        );
+        if (initial != null) {
+          final res = await ref.read(updateTransactionUseCaseProvider).execute(
+                UpdateDividendCommand(
+                  transactionId: initial.id,
+                  accountId: _accountId!,
+                  categoryId: _categoryId!,
+                  assetId: assetId,
+                  grossAmountMinor: grossMinor,
+                  feeMinor: feeMinor,
+                  occurredAt: occurredAt,
+                  description: _descCtrl.text.trim(),
+                  note: initial.note,
+                ),
+              );
+          res.fold(
+            onSuccess: (updated) {
+              widget.onUpdated?.call(updated);
+              widget.onSubmitted();
+            },
+            onFailure: (f) => widget.onError(f.message),
+          );
+        } else {
+          final res = await ref.read(recordDividendUseCaseProvider).execute(
+                RecordDividendCommand(
+                  accountId: _accountId!,
+                  categoryId: _categoryId!,
+                  assetId: assetId,
+                  grossAmountMinor: grossMinor,
+                  feeMinor: feeMinor,
+                  occurredAt: occurredAt,
+                  description: _descCtrl.text.trim(),
+                ),
+              );
+          res.fold(
+            onSuccess: (_) => widget.onSubmitted(),
+            onFailure: (f) => widget.onError(f.message),
+          );
+        }
       } finally {
         if (mounted) setState(() => _busy = false);
       }
@@ -316,35 +406,72 @@ class _InvestmentTradeFormSectionState
       );
       if (assetId == null) return;
 
-      final res = widget.mode == InvestmentEntryMode.buy
-          ? await ref.read(recordAssetBuyUseCaseProvider).execute(
-                RecordAssetBuyCommand(
-                  accountId: _accountId!,
-                  categoryId: _categoryId!,
-                  assetId: assetId,
-                  units: units,
-                  unitPrice: unitPrice,
-                  feeMinor: feeMinor,
-                  occurredAt: now,
-                  description: _descCtrl.text.trim(),
-                ),
-              )
-          : await ref.read(recordAssetSellUseCaseProvider).execute(
-                RecordAssetSellCommand(
-                  accountId: _accountId!,
-                  categoryId: _categoryId!,
-                  assetId: assetId,
-                  units: units,
-                  unitPrice: unitPrice,
-                  feeMinor: feeMinor,
-                  occurredAt: now,
-                  description: _descCtrl.text.trim(),
-                ),
-              );
-      res.fold(
-        onSuccess: (_) => widget.onSubmitted(),
-        onFailure: (f) => widget.onError(f.message),
-      );
+      if (initial != null) {
+        final res = await ref.read(updateTransactionUseCaseProvider).execute(
+              widget.mode == InvestmentEntryMode.buy
+                  ? UpdateAssetBuyCommand(
+                      transactionId: initial.id,
+                      accountId: _accountId!,
+                      categoryId: _categoryId!,
+                      assetId: assetId,
+                      units: units,
+                      unitPrice: unitPrice,
+                      feeMinor: feeMinor,
+                      occurredAt: occurredAt,
+                      description: _descCtrl.text.trim(),
+                      note: initial.note,
+                    )
+                  : UpdateAssetSellCommand(
+                      transactionId: initial.id,
+                      accountId: _accountId!,
+                      categoryId: _categoryId!,
+                      assetId: assetId,
+                      units: units,
+                      unitPrice: unitPrice,
+                      feeMinor: feeMinor,
+                      occurredAt: occurredAt,
+                      description: _descCtrl.text.trim(),
+                      note: initial.note,
+                    ),
+            );
+        res.fold(
+          onSuccess: (updated) {
+            widget.onUpdated?.call(updated);
+            widget.onSubmitted();
+          },
+          onFailure: (f) => widget.onError(f.message),
+        );
+      } else {
+        final res = widget.mode == InvestmentEntryMode.buy
+            ? await ref.read(recordAssetBuyUseCaseProvider).execute(
+                  RecordAssetBuyCommand(
+                    accountId: _accountId!,
+                    categoryId: _categoryId!,
+                    assetId: assetId,
+                    units: units,
+                    unitPrice: unitPrice,
+                    feeMinor: feeMinor,
+                    occurredAt: occurredAt,
+                    description: _descCtrl.text.trim(),
+                  ),
+                )
+            : await ref.read(recordAssetSellUseCaseProvider).execute(
+                  RecordAssetSellCommand(
+                    accountId: _accountId!,
+                    categoryId: _categoryId!,
+                    assetId: assetId,
+                    units: units,
+                    unitPrice: unitPrice,
+                    feeMinor: feeMinor,
+                    occurredAt: occurredAt,
+                    description: _descCtrl.text.trim(),
+                  ),
+                );
+        res.fold(
+          onSuccess: (_) => widget.onSubmitted(),
+          onFailure: (f) => widget.onError(f.message),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

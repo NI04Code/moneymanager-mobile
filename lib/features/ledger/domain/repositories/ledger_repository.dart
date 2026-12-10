@@ -85,6 +85,7 @@ abstract interface class LedgerRepository {
     DateTime? from,
     DateTime? to,
     String? accountId,
+    String? categoryId,
     Set<TransactionType>? types,
     int? limit,
   });

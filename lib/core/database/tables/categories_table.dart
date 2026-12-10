@@ -30,6 +30,8 @@ class Categories extends Table {
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   IntColumn get monthlyBudgetCapMinor =>
       integer().named('monthly_budget_cap').nullable()();
+  TextColumn get budgetCapCurrency =>
+      text().withDefault(const Constant('IDR'))();
 
   IntColumn get createdAt => integer().map(const EpochMillisConverter())();
   IntColumn get updatedAt => integer().map(const EpochMillisConverter())();
@@ -42,5 +44,6 @@ class Categories extends Table {
         "CHECK (category_type IN ('expense', 'savings', 'investment'))",
         'CHECK (depth >= 0)',
         'CHECK (parent_id IS NULL OR parent_id <> id)',
+        "CHECK (monthly_budget_cap IS NULL OR (parent_id IS NULL AND category_type = 'expense'))",
       ];
 }

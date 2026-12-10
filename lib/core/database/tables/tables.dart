@@ -5,5 +5,6 @@ export 'assets_table.dart';
 export 'categories_table.dart';
 export 'fx_rates_table.dart';
 export 'ledger_entries_table.dart';
+export 'recurring_workflows_table.dart';
 export 'split_templates_table.dart';
 export 'transactions_table.dart';

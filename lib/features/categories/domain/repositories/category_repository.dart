@@ -20,6 +20,7 @@ abstract interface class CategoryRepository {
     String? colorHex,
     int sortOrder = 0,
     int? monthlyBudgetCapMinor,
+    String budgetCapCurrency = 'IDR',
   });
 
   Future<Result<Category, Failure>> updateCategory({
@@ -32,6 +33,7 @@ abstract interface class CategoryRepository {
     int? sortOrder,
     bool? isArchived,
     int? monthlyBudgetCapMinor,
+    String? budgetCapCurrency,
     bool clearMonthlyBudgetCap = false,
   });
 
@@ -68,6 +70,7 @@ abstract interface class CategoryRepository {
   Stream<List<CategoryRollup>> watchRootCategoryRollups({
     required String baseCurrency,
     String? accountId,
+    DateTime? monthStart,
     bool includeArchived = false,
   });
 

@@ -187,7 +187,7 @@ void main() {
   test('supports monthly_budget_cap and schema v3 workspace/nullable category rules',
       () async {
     final now = DateTime.now().toUtc();
-    expect(db.schemaVersion, 4);
+    expect(db.schemaVersion, 7);
 
     await db.into(db.categories).insert(
           CategoriesCompanion.insert(
@@ -578,5 +578,329 @@ void main() {
         );
     final all = await db.select(db.accounts).get();
     expect(all.length, 2);
+  });
+
+  test(
+      'onUpgrade v4->v5 adds budget_cap_currency defaulting to IDR on existing rows',
+      () async {
+    final raw = sqlite3.openInMemory();
+    final nowMs = DateTime.utc(2026, 12, 8).millisecondsSinceEpoch;
+    raw.execute('''
+      CREATE TABLE accounts (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        account_type TEXT NOT NULL CHECK (account_type IN ('daily', 'investment')),
+        currency TEXT NOT NULL,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE categories (
+        id TEXT NOT NULL PRIMARY KEY,
+        parent_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        name TEXT NOT NULL,
+        category_type TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 0,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        monthly_budget_cap INTEGER NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO categories VALUES ('c-food', NULL, 'Food', 'expense', 0, NULL, NULL, 0, 0, 1000000, $nowMs, $nowMs);
+      PRAGMA user_version = 4;
+    ''');
+
+    final migratedDb = AppDatabase(NativeDatabase.opened(raw));
+    addTearDown(() async => migratedDb.close());
+
+    final cats = await migratedDb.select(migratedDb.categories).get();
+    expect(cats.single.monthlyBudgetCapMinor, 1000000);
+    expect(cats.single.budgetCapCurrency, 'IDR');
+
+    final fkViolations =
+        await migratedDb.customSelect('PRAGMA foreign_key_check;').get();
+    expect(fkViolations, isEmpty);
+  });
+
+  test(
+      'onUpgrade v5->v6 clears child/non-expense caps, enforces root-only CHECK, and preserves FK data',
+      () async {
+    final raw = sqlite3.openInMemory();
+    final nowMs = DateTime.utc(2026, 12, 9).millisecondsSinceEpoch;
+    raw.execute('''
+      CREATE TABLE accounts (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        account_type TEXT NOT NULL CHECK (account_type IN ('daily', 'investment')),
+        currency TEXT NOT NULL,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE categories (
+        id TEXT NOT NULL PRIMARY KEY,
+        parent_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        name TEXT NOT NULL,
+        category_type TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 0,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        monthly_budget_cap INTEGER NULL,
+        budget_cap_currency TEXT NOT NULL DEFAULT 'IDR',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE assets (
+        id TEXT NOT NULL PRIMARY KEY,
+        ticker TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        asset_class TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        price_source TEXT NOT NULL,
+        last_price TEXT NULL,
+        last_price_at INTEGER NULL,
+        is_manual_override INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE transactions (
+        id TEXT NOT NULL PRIMARY KEY,
+        tx_type TEXT NOT NULL,
+        description TEXT NULL,
+        occurred_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE ledger_entries (
+        id TEXT NOT NULL PRIMARY KEY,
+        transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        entry_role TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        memo TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE asset_lots_or_positions (
+        id TEXT NOT NULL PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE RESTRICT,
+        currency TEXT NOT NULL,
+        units_held TEXT NOT NULL DEFAULT '0',
+        total_cost_basis_minor INTEGER NOT NULL DEFAULT 0,
+        realized_pl_minor INTEGER NOT NULL DEFAULT 0,
+        total_dividends_minor INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO accounts VALUES ('a-bca', 'BCA', 'daily', 'IDR', NULL, NULL, 0, 0, $nowMs, $nowMs);
+      INSERT INTO accounts VALUES ('a-rdn', 'RDN', 'investment', 'IDR', NULL, NULL, 0, 1, $nowMs, $nowMs);
+      INSERT INTO categories VALUES ('c-food', NULL, 'Food', 'expense', 0, NULL, NULL, 0, 0, 1000000, 'IDR', $nowMs, $nowMs);
+      INSERT INTO categories VALUES ('c-grab', 'c-food', 'Grab', 'expense', 1, NULL, NULL, 0, 0, 500000, 'IDR', $nowMs, $nowMs);
+      INSERT INTO categories VALUES ('c-inv', NULL, 'Stocks', 'investment', 0, NULL, NULL, 0, 1, 2000000, 'IDR', $nowMs, $nowMs);
+      INSERT INTO assets VALUES ('as-bbca', 'BBCA.JK', 'BCA', 'stock', 'IDR', 'yahoo', '10000', $nowMs, 0, $nowMs, $nowMs);
+      INSERT INTO transactions VALUES ('tx-1', 'expense', 'GrabFood', $nowMs, $nowMs, $nowMs);
+      INSERT INTO ledger_entries VALUES ('le-1', 'tx-1', 'a-bca', 'c-grab', 'outflow', -35000, 'IDR', '1', NULL, $nowMs);
+      INSERT INTO asset_lots_or_positions VALUES ('pos-1', 'a-rdn', 'c-inv', 'as-bbca', 'IDR', '10', 95000, 0, 0, $nowMs, $nowMs);
+      PRAGMA user_version = 5;
+    ''');
+
+    final migratedDb = AppDatabase(NativeDatabase.opened(raw));
+    addTearDown(() async => migratedDb.close());
+
+    final cats = await migratedDb.select(migratedDb.categories).get();
+    final food = cats.firstWhere((c) => c.id == 'c-food');
+    final grab = cats.firstWhere((c) => c.id == 'c-grab');
+    final inv = cats.firstWhere((c) => c.id == 'c-inv');
+    expect(food.monthlyBudgetCapMinor, 1000000);
+    expect(grab.monthlyBudgetCapMinor, isNull);
+    expect(inv.monthlyBudgetCapMinor, isNull);
+
+    // Existing ledger & position rows survive intact.
+    expect((await migratedDb.select(migratedDb.ledgerEntries).get()).length, 1);
+    expect(
+      (await migratedDb.select(migratedDb.assetLotsOrPositions).get()).length,
+      1,
+    );
+
+    // Zero FK violations across upgraded tables.
+    final fkViolations =
+        await migratedDb.customSelect('PRAGMA foreign_key_check;').get();
+    expect(fkViolations, isEmpty);
+
+    // SQLite CHECK constraint now blocks inserting a cap on a child category.
+    await expectLater(
+      migratedDb.into(migratedDb.categories).insert(
+            CategoriesCompanion.insert(
+              id: 'c-gojek',
+              parentId: const Value('c-food'),
+              name: 'Gojek',
+              categoryType: 'expense',
+              depth: const Value(1),
+              monthlyBudgetCapMinor: const Value(300000),
+              createdAt: DateTime.utc(2026, 12, 9),
+              updatedAt: DateTime.utc(2026, 12, 9),
+            ),
+          ),
+      throwsException,
+    );
+
+    // Parent RESTRICT FK still blocks deleting a parent category that has children.
+    await expectLater(
+      (migratedDb.delete(migratedDb.categories)
+            ..where((t) => t.id.equals('c-food')))
+          .go(),
+      throwsException,
+    );
+  });
+
+  test(
+      'onUpgrade v6->v7 adds recurring_workflows & recurring_workflow_steps cleanly with zero FK violations',
+      () async {
+    final raw = sqlite3.openInMemory();
+    final nowMs = DateTime.utc(2026, 12, 10).millisecondsSinceEpoch;
+    raw.execute('''
+      CREATE TABLE accounts (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        account_type TEXT NOT NULL CHECK (account_type IN ('daily', 'investment')),
+        currency TEXT NOT NULL,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE categories (
+        id TEXT NOT NULL PRIMARY KEY,
+        parent_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        name TEXT NOT NULL,
+        category_type TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 0,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        monthly_budget_cap INTEGER NULL,
+        budget_cap_currency TEXT NOT NULL DEFAULT 'IDR',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE transactions (
+        id TEXT NOT NULL PRIMARY KEY,
+        tx_type TEXT NOT NULL,
+        occurred_at INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        note TEXT NULL,
+        base_currency TEXT NOT NULL,
+        tx_currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        external_ref TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE ledger_entries (
+        id TEXT NOT NULL PRIMARY KEY,
+        transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        entry_role TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        memo TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE asset_lots_or_positions (
+        id TEXT NOT NULL PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        asset_id TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        units_held TEXT NOT NULL DEFAULT '0',
+        total_cost_basis_minor INTEGER NOT NULL DEFAULT 0,
+        realized_pl_minor INTEGER NOT NULL DEFAULT 0,
+        total_dividends_minor INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE assets (
+        id TEXT NOT NULL PRIMARY KEY,
+        ticker TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        asset_class TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        price_source TEXT NOT NULL,
+        last_price TEXT NULL,
+        last_price_at INTEGER NULL,
+        is_manual_override INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO accounts VALUES ('a-bca', 'BCA', 'daily', 'IDR', NULL, NULL, 0, 0, $nowMs, $nowMs);
+      INSERT INTO categories VALUES ('c-food', NULL, 'Food', 'expense', 0, NULL, NULL, 0, 0, 1000000, 'IDR', $nowMs, $nowMs);
+      INSERT INTO transactions VALUES ('tx-1', 'withdrawal', $nowMs, 'Lunch', NULL, 'IDR', 'IDR', '1', NULL, $nowMs);
+      INSERT INTO ledger_entries VALUES ('le-1', 'tx-1', 'a-bca', 'c-food', 'outflow', -35000, 'IDR', '1', NULL, $nowMs);
+      PRAGMA user_version = 6;
+    ''');
+
+    final migratedDb = AppDatabase(NativeDatabase.opened(raw));
+    addTearDown(() async => migratedDb.close());
+
+    // Existing rows survive cleanly.
+    expect((await migratedDb.select(migratedDb.accounts).get()).length, 1);
+    expect((await migratedDb.select(migratedDb.categories).get()).length, 1);
+    expect((await migratedDb.select(migratedDb.ledgerEntries).get()).length, 1);
+
+    // New scheduled records work and enforce CASCADE delete on steps.
+    final created = DateTime.utc(2026, 12, 10);
+    await migratedDb.into(migratedDb.recurringWorkflows).insert(
+          RecurringWorkflowsCompanion.insert(
+            id: 'wf-1',
+            title: 'Monthly Subscription',
+            frequency: 'monthly',
+            dayOfMonth: const Value(15),
+            startDate: created,
+            executionBehavior: 'auto_post',
+            nextRunAt: Value(DateTime.utc(2026, 12, 15)),
+            createdAt: created,
+            updatedAt: created,
+          ),
+        );
+    await migratedDb.into(migratedDb.recurringWorkflowSteps).insert(
+          RecurringWorkflowStepsCompanion.insert(
+            id: 'wfs-1',
+            workflowId: 'wf-1',
+            stepType: 'withdrawal',
+            amountMinor: const Value(186000),
+            accountId: const Value('a-bca'),
+            categoryId: const Value('c-food'),
+          ),
+        );
+
+    final fkViolations =
+        await migratedDb.customSelect('PRAGMA foreign_key_check;').get();
+    expect(fkViolations, isEmpty);
+
+    await (migratedDb.delete(migratedDb.recurringWorkflows)
+          ..where((t) => t.id.equals('wf-1')))
+        .go();
+    expect(
+      await migratedDb.select(migratedDb.recurringWorkflowSteps).get(),
+      isEmpty,
+    );
   });
 }

@@ -32,6 +32,7 @@ class InvestmentOverviewBody extends StatelessWidget {
     required this.onExploreCategories,
     required this.onSelectCategory,
     required this.onOpenHistory,
+    this.onTapTransaction,
     required this.onEditTransaction,
     required this.onDeleteTransaction,
   });
@@ -50,6 +51,7 @@ class InvestmentOverviewBody extends StatelessWidget {
   final VoidCallback onExploreCategories;
   final ValueChanged<CategoryRollup> onSelectCategory;
   final VoidCallback onOpenHistory;
+  final ValueChanged<LedgerTransaction>? onTapTransaction;
   final ValueChanged<LedgerTransaction> onEditTransaction;
   final ValueChanged<LedgerTransaction> onDeleteTransaction;
 
@@ -199,6 +201,9 @@ class InvestmentOverviewBody extends StatelessWidget {
                     accountNames: accountNames,
                     categoryNames: categoryNames,
                     showDate: true,
+                    onTap: onTapTransaction == null
+                        ? null
+                        : () => onTapTransaction!(transactions[i]),
                     onEdit: () => onEditTransaction(transactions[i]),
                     onDelete: () => onDeleteTransaction(transactions[i]),
                   ),

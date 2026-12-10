@@ -72,12 +72,6 @@ class AccountsAndToolsScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Segregated Containers',
-                              style: AppTypography.labelSm(
-                                color: colors.onSurfaceMuted,
-                              ),
-                            ),
-                            Text(
                               'Accounts',
                               style: AppTypography.headlineMd(
                                 color: colors.onSurface,

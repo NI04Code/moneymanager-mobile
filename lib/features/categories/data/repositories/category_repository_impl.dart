@@ -46,8 +46,10 @@ class CategoryRepositoryImpl implements CategoryRepository {
     String? colorHex,
     int sortOrder = 0,
     int? monthlyBudgetCapMinor,
+    String budgetCapCurrency = 'IDR',
   }) async {
     final trimmedName = name.trim();
+    final normalizedCapCur = budgetCapCurrency.trim().toUpperCase();
     if (trimmedName.isEmpty) {
       return const Err(ValidationFailure('Category name cannot be empty.'));
     }
@@ -89,6 +91,15 @@ class CategoryRepositoryImpl implements CategoryRepository {
         depth = parent.depth + 1;
       }
 
+      if (monthlyBudgetCapMinor != null &&
+          (parentId != null || effectiveType != CategoryType.expense)) {
+        return const Err(
+          ValidationFailure(
+            'Only top-level expense categories can have a monthly budget cap.',
+          ),
+        );
+      }
+
       final now = DateTime.now().toUtc();
       final id = _ids.nextId();
       await _dao.insertCategory(
@@ -102,6 +113,7 @@ class CategoryRepositoryImpl implements CategoryRepository {
           colorHex: Value(colorHex),
           sortOrder: Value(sortOrder),
           monthlyBudgetCapMinor: Value(monthlyBudgetCapMinor),
+          budgetCapCurrency: Value(normalizedCapCur),
           createdAt: now,
           updatedAt: now,
         ),
@@ -124,6 +136,7 @@ class CategoryRepositoryImpl implements CategoryRepository {
     int? sortOrder,
     bool? isArchived,
     int? monthlyBudgetCapMinor,
+    String? budgetCapCurrency,
     bool clearMonthlyBudgetCap = false,
   }) async {
     if (name != null && name.trim().isEmpty) {
@@ -140,6 +153,23 @@ class CategoryRepositoryImpl implements CategoryRepository {
         if (existing == null) {
           return Err(NotFoundFailure('Category "$id" not found.'));
         }
+        final effectiveParentId = updateParent ? parentId : existing.parentId;
+        if (monthlyBudgetCapMinor != null &&
+            (effectiveParentId != null ||
+                CategoryType.fromDb(existing.categoryType) !=
+                    CategoryType.expense)) {
+          return const Err(
+            ValidationFailure(
+              'Only top-level expense categories can have a monthly budget cap.',
+            ),
+          );
+        }
+
+        final demotingToChild =
+            updateParent && parentId != existing.parentId && parentId != null;
+        final shouldClearCap = clearMonthlyBudgetCap || demotingToChild;
+        final now = DateTime.now().toUtc();
+
         if (updateParent && parentId != existing.parentId) {
           var newDepth = 0;
           if (parentId != null) {
@@ -172,7 +202,8 @@ class CategoryRepositoryImpl implements CategoryRepository {
             categoryId: id,
             newParentId: parentId,
             newDepth: newDepth,
-            updatedAt: DateTime.now().toUtc(),
+            updatedAt: now,
+            clearMonthlyBudgetCap: demotingToChild,
           );
         }
 
@@ -186,12 +217,15 @@ class CategoryRepositoryImpl implements CategoryRepository {
                 sortOrder == null ? const Value.absent() : Value(sortOrder),
             isArchived:
                 isArchived == null ? const Value.absent() : Value(isArchived),
-            monthlyBudgetCapMinor: clearMonthlyBudgetCap
+            monthlyBudgetCapMinor: shouldClearCap
                 ? const Value(null)
                 : (monthlyBudgetCapMinor == null
                     ? const Value.absent()
                     : Value(monthlyBudgetCapMinor)),
-            updatedAt: Value(DateTime.now().toUtc()),
+            budgetCapCurrency: budgetCapCurrency == null
+                ? const Value.absent()
+                : Value(budgetCapCurrency.trim().toUpperCase()),
+            updatedAt: Value(now),
           ),
         );
         final updated = await _dao.getById(id);
@@ -243,11 +277,13 @@ class CategoryRepositoryImpl implements CategoryRepository {
           newDepth = newParent.depth + 1;
         }
 
+        final now = DateTime.now().toUtc();
         await _dao.moveCategorySubtree(
           categoryId: categoryId,
           newParentId: newParentId,
           newDepth: newDepth,
-          updatedAt: DateTime.now().toUtc(),
+          updatedAt: now,
+          clearMonthlyBudgetCap: newParentId != null,
         );
         return const Success(null);
       });
@@ -422,12 +458,14 @@ class CategoryRepositoryImpl implements CategoryRepository {
   Stream<List<CategoryRollup>> watchRootCategoryRollups({
     required String baseCurrency,
     String? accountId,
+    DateTime? monthStart,
     bool includeArchived = false,
   }) {
     return _dao.watchRollupChanges().asyncMap((_) {
       return _computeRollups(
         rootsOnly: true,
         accountId: accountId,
+        monthStart: monthStart,
         baseCurrency: baseCurrency,
         includeArchived: includeArchived,
       );
@@ -453,6 +491,7 @@ class CategoryRepositoryImpl implements CategoryRepository {
     String? categoryId,
     String? parentId,
     String? accountId,
+    DateTime? monthStart,
     bool rootsOnly = false,
     required String baseCurrency,
     required bool includeArchived,
@@ -488,23 +527,17 @@ class CategoryRepositoryImpl implements CategoryRepository {
       rootsOnly: rootsOnly,
       includeArchived: includeArchived,
     );
-    final now = DateTime.now().toUtc();
-    final monthStart = DateTime.utc(now.year, now.month, 1);
-    final nextMonthStart = now.month == 12
-        ? DateTime.utc(now.year + 1, 1, 1)
-        : DateTime.utc(now.year, now.month + 1, 1);
+    final refDate = (monthStart ?? DateTime.now()).toUtc();
+    final effectiveMonthStart = DateTime.utc(refDate.year, refDate.month, 1);
+    final nextMonthStart = effectiveMonthStart.month == 12
+        ? DateTime.utc(effectiveMonthStart.year + 1, 1, 1)
+        : DateTime.utc(effectiveMonthStart.year, effectiveMonthStart.month + 1, 1);
     final spentRows = await _dao.fetchRecursiveMonthlyOutflows(
-      from: monthStart,
+      from: effectiveMonthStart,
       to: nextMonthStart,
       categoryId: categoryId,
       parentId: parentId,
       accountId: accountId,
-      rootsOnly: rootsOnly,
-      includeArchived: includeArchived,
-    );
-    final descendantCapSums = await _dao.fetchDescendantBudgetCapSums(
-      categoryId: categoryId,
-      parentId: parentId,
       rootsOnly: rootsOnly,
       includeArchived: includeArchived,
     );
@@ -645,8 +678,21 @@ class CategoryRepositoryImpl implements CategoryRepository {
         missingFx = missingFx || conv.missingRate;
       }
 
-      final effectiveCap =
-          catRow.monthlyBudgetCapMinor ?? descendantCapSums[catRow.id];
+      int? effectiveCap;
+      if (catRow.parentId == null &&
+          catRow.categoryType == 'expense' &&
+          catRow.monthlyBudgetCapMinor != null) {
+        final conv = fxTable.convertMinor(
+          amountMinor: catRow.monthlyBudgetCapMinor!,
+          fromCurrency: catRow.budgetCapCurrency,
+          toCurrency: normalizedBase,
+        );
+        if (conv.missingRate) {
+          missingFx = true;
+        } else {
+          effectiveCap = conv.amountMinor;
+        }
+      }
 
       return CategoryRollup(
         category: _mapRow(catRow),
@@ -678,6 +724,7 @@ class CategoryRepositoryImpl implements CategoryRepository {
       isArchived: row.isArchived,
       sortOrder: row.sortOrder,
       monthlyBudgetCapMinor: row.monthlyBudgetCapMinor,
+      budgetCapCurrency: row.budgetCapCurrency,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     );

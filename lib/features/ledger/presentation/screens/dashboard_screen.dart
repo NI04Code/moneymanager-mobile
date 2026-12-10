@@ -12,15 +12,19 @@ import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
+import 'package:moneymanager_mobile/features/categories/domain/utils/category_tree_builder.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/screens/category_explorer_screen.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/cash_flow_summary.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/screens/transaction_detail_screen.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/transactions_history_screen.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/daily_overview_body.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/investment_overview_body.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/transaction_actions.dart';
-import 'package:moneymanager_mobile/features/market_sync/domain/entities/sync_status.dart';
+import 'package:moneymanager_mobile/features/recurring/presentation/screens/recurring_workflows_screen.dart';
+import 'package:moneymanager_mobile/features/recurring/presentation/widgets/clock_tamper_banner.dart';
+import 'package:moneymanager_mobile/features/recurring/presentation/widgets/pending_due_confirmation_sheet.dart';
 import 'package:moneymanager_mobile/features/settings/presentation/screens/settings_screen.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -111,8 +115,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final dailyPeriodAsync = ref.watch(overviewDailyPeriodProvider);
     final recentTxAsync = ref.watch(filteredOverviewTransactionsProvider);
     final fxTable = ref.watch(fxRateTableProvider);
-    final syncSummary = ref.watch(marketSyncStatusProvider).valueOrNull ??
-        const MarketSyncSummary(state: MarketSyncState.idle);
 
     final allAccounts = accountsAsync.valueOrNull ?? const <AccountWithBalance>[];
     final workspaceType = scope == DashboardScope.expenses
@@ -124,7 +126,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final accountNames = {
       for (final item in allAccounts) item.account.id: item.account.name,
     };
-    final categoryNames = {for (final c in categories) c.id: c.name};
+    final categoryNames = buildCategoryPathLabels(categories);
+    final dueWorkflows = ref.watch(pendingDueWorkflowsProvider);
 
     final nowUtc = DateTime.now().toUtc();
     final maxAllowedMonth = DateTime.utc(nowUtc.year, nowUtc.month + 1, 1);
@@ -137,15 +140,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           children: [
             _OverviewStickyHeader(
               baseCurrency: baseCurrency,
-              syncSummary: syncSummary,
               scope: scope,
               selectedMonth: selectedMonth,
               canGoNextMonth: canGoNextMonth,
+              dueCount: dueWorkflows.length,
               onSelectCurrency: (currency) =>
                   setBaseCurrencyAndSync(ref, currency),
-              onSyncTap: () => ref
-                  .read(priceSyncServiceProvider)
-                  .syncIfStale(force: true),
+              onOpenRecurring: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const RecurringWorkflowsScreen(),
+                ),
+              ),
               onOpenSettings: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const SettingsScreen(),
@@ -193,6 +198,63 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       AppSpacing.xl,
                     ),
                     children: [
+                      const TrustedClockBannerConsumer(),
+                      if (dueWorkflows.isNotEmpty) ...[
+                        LedgerCard(
+                          onTap: () => PendingDueConfirmationSheet.show(
+                            context,
+                            dueWorkflows: dueWorkflows,
+                          ),
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Row(
+                            children: [
+                              LedgerBadge(
+                                label: '${dueWorkflows.length} Due',
+                                variant: LedgerBadgeVariant.warning,
+                                tabular: true,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      dueWorkflows.length == 1
+                                          ? dueWorkflows.first.title
+                                          : '${dueWorkflows.length} recurring workflows due',
+                                      style: AppTypography.bodyMd(
+                                        color: colors.onSurface,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    Text(
+                                      'Tap to review and post steps',
+                                      style: AppTypography.bodySm(
+                                        color: colors.onSurfaceMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                'Review',
+                                style: AppTypography.labelLg(
+                                  color: colors.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                Icons.chevron_right,
+                                size: 16,
+                                color: colors.primary,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
                       if (workspaceAccounts.isNotEmpty) ...[
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
@@ -336,6 +398,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                       onSelectCategory: (r) =>
                                           _pushCategory(context, r.category.id),
                                       onOpenHistory: () => _pushHistory(context),
+                                      onTapTransaction: (tx) =>
+                                          _pushDetail(context, tx),
                                       onEditTransaction: (tx) =>
                                           showEditTransactionDialog(
                                         context,
@@ -392,6 +456,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           onSelectCategory: (r) =>
                               _pushCategory(context, r.category.id),
                           onOpenHistory: () => _pushHistory(context),
+                          onTapTransaction: (tx) => _pushDetail(context, tx),
                           onEditTransaction: (tx) =>
                               showEditTransactionDialog(context, ref, tx),
                           onDeleteTransaction: (tx) =>
@@ -437,9 +502,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   void _pushHistory(BuildContext context) {
+    ref.read(historyCategoryFilterProvider.notifier).state = null;
+    ref.read(historyCategoryFiltersProvider.notifier).state = const {};
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => const TransactionsHistoryScreen(),
+      ),
+    );
+  }
+
+  void _pushDetail(BuildContext context, LedgerTransaction tx) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TransactionDetailScreen(transaction: tx),
       ),
     );
   }
@@ -448,12 +523,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 class _OverviewStickyHeader extends StatelessWidget {
   const _OverviewStickyHeader({
     required this.baseCurrency,
-    required this.syncSummary,
     required this.scope,
     required this.selectedMonth,
     required this.canGoNextMonth,
+    required this.dueCount,
     required this.onSelectCurrency,
-    required this.onSyncTap,
+    required this.onOpenRecurring,
     required this.onOpenSettings,
     required this.onScopeChanged,
     required this.onPrevMonth,
@@ -461,12 +536,12 @@ class _OverviewStickyHeader extends StatelessWidget {
   });
 
   final String baseCurrency;
-  final MarketSyncSummary syncSummary;
   final DashboardScope scope;
   final DateTime selectedMonth;
   final bool canGoNextMonth;
+  final int dueCount;
   final ValueChanged<String> onSelectCurrency;
-  final VoidCallback onSyncTap;
+  final VoidCallback onOpenRecurring;
   final VoidCallback onOpenSettings;
   final ValueChanged<DashboardScope> onScopeChanged;
   final VoidCallback onPrevMonth;
@@ -475,13 +550,6 @@ class _OverviewStickyHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final dotColor = switch (syncSummary.state) {
-      MarketSyncState.syncing => colors.primary,
-      MarketSyncState.offline => colors.warning,
-      MarketSyncState.partialFailure => colors.warning,
-      MarketSyncState.completed => colors.gain,
-      MarketSyncState.idle => colors.onSurfaceMuted,
-    };
     final prevMonth = DateTime.utc(selectedMonth.year, selectedMonth.month - 1, 1);
     final nextMonth = DateTime.utc(selectedMonth.year, selectedMonth.month + 1, 1);
 
@@ -522,13 +590,6 @@ class _OverviewStickyHeader extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      GestureDetector(
-                        onTap: syncSummary.state == MarketSyncState.syncing
-                            ? null
-                            : onSyncTap,
-                        child: LedgerStatusDot(color: dotColor),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
                       Text(
                         baseCurrency,
                         style: AppTypography.labelSm(
@@ -548,6 +609,13 @@ class _OverviewStickyHeader extends StatelessWidget {
               ),
               const Spacer(),
               _HeaderIconSquare(
+                icon: Icons.event_repeat_outlined,
+                tooltip: 'Scheduled Records',
+                badgeCount: dueCount,
+                onTap: onOpenRecurring,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              _HeaderIconSquare(
                 icon: Icons.settings_outlined,
                 tooltip: 'Settings',
                 onTap: onOpenSettings,
@@ -559,7 +627,7 @@ class _OverviewStickyHeader extends StatelessWidget {
             options: const [
               LedgerSegmentOption(
                 value: DashboardScope.expenses,
-                label: 'Daily',
+                label: 'Daily Expenses',
               ),
               LedgerSegmentOption(
                 value: DashboardScope.investments,
@@ -572,25 +640,28 @@ class _OverviewStickyHeader extends StatelessWidget {
           if (scope == DashboardScope.expenses) ...[
             const SizedBox(height: AppSpacing.sm),
             GestureDetector(
+              behavior: HitTestBehavior.translucent,
               onHorizontalDragEnd: (details) {
                 final v = details.primaryVelocity ?? 0;
                 if (v > 200) onPrevMonth();
                 if (v < -200 && canGoNextMonth) onNextMonth();
               },
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: colors.surfaceSunken,
-                  borderRadius: BorderRadius.circular(AppRadius.regular),
-                  border: Border.all(color: colors.outline, width: 1),
-                ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     IconButton(
                       onPressed: onPrevMonth,
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.chevron_left, size: 18),
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: Icon(
+                        Icons.chevron_left,
+                        size: 20,
+                        color: colors.onSurfaceMuted,
+                      ),
                       tooltip: 'Previous Month',
                     ),
                     Flexible(
@@ -609,29 +680,14 @@ class _OverviewStickyHeader extends StatelessWidget {
                                 color: colors.onSurfaceMuted,
                               ),
                             ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.sm,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.surfaceElevated,
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.sm),
-                                border: Border.all(
-                                  color: colors.outline,
-                                  width: 1,
-                                ),
-                              ),
-                              child: Text(
-                                DateFormat('MMMM y').format(selectedMonth),
-                                style: AppTypography.labelLg(
-                                  color: colors.onSurface,
-                                ),
+                            const SizedBox(width: AppSpacing.md),
+                            Text(
+                              DateFormat('MMMM y').format(selectedMonth),
+                              style: AppTypography.labelLg(
+                                color: colors.onSurface,
                               ),
                             ),
-                            const SizedBox(width: AppSpacing.sm),
+                            const SizedBox(width: AppSpacing.md),
                             Text(
                               DateFormat('MMM y').format(nextMonth),
                               style: AppTypography.labelSm(
@@ -647,7 +703,16 @@ class _OverviewStickyHeader extends StatelessWidget {
                     IconButton(
                       onPressed: canGoNextMonth ? onNextMonth : null,
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.chevron_right, size: 18),
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: Icon(
+                        Icons.chevron_right,
+                        size: 20,
+                        color: canGoNextMonth
+                            ? colors.onSurfaceMuted
+                            : colors.onSurfaceFaint,
+                      ),
                       tooltip: 'Next Month',
                     ),
                   ],
@@ -666,11 +731,13 @@ class _HeaderIconSquare extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -688,7 +755,25 @@ class _HeaderIconSquare extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.regular),
             border: Border.all(color: colors.outline, width: 1),
           ),
-          child: Icon(icon, size: 18, color: colors.onSurfaceMuted),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(icon, size: 18, color: colors.onSurfaceMuted),
+              if (badgeCount > 0)
+                Positioned(
+                  top: 7,
+                  right: 7,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: colors.warning,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

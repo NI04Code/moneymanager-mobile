@@ -76,13 +76,14 @@ class _CreateCategoryDialogState extends ConsumerState<_CreateCategoryDialog> {
       title: Text(title),
       content: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TextField(
             controller: _nameController,
             decoration: const InputDecoration(labelText: 'Category Name'),
             autofocus: true,
           ),
-          if (_resolvedType == CategoryType.expense) ...[
+          if (_resolvedType == CategoryType.expense && parent == null) ...[
             const SizedBox(height: 12),
             TextField(
               controller: _budgetController,
@@ -91,6 +92,15 @@ class _CreateCategoryDialogState extends ConsumerState<_CreateCategoryDialog> {
               decoration: InputDecoration(
                 labelText: 'Monthly Budget Cap ($baseCurrency, optional)',
               ),
+            ),
+          ] else if (_resolvedType == CategoryType.expense &&
+              parent != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Monthly budget caps apply only to top-level folders.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
             ),
           ],
         ],
@@ -111,7 +121,9 @@ class _CreateCategoryDialogState extends ConsumerState<_CreateCategoryDialog> {
   Future<void> _submit(String baseCurrency) async {
     int? capMinor;
     final rawCap = _budgetController.text.trim();
-    if (_resolvedType == CategoryType.expense && rawCap.isNotEmpty) {
+    if (_resolvedType == CategoryType.expense &&
+        widget.parentCategory == null &&
+        rawCap.isNotEmpty) {
       final parsed = Decimal.tryParse(rawCap);
       if (parsed == null || parsed < Decimal.zero) {
         if (widget.hostContext.mounted) {
@@ -134,6 +146,7 @@ class _CreateCategoryDialogState extends ConsumerState<_CreateCategoryDialog> {
             rootCategoryType:
                 widget.parentCategory == null ? _resolvedType : null,
             monthlyBudgetCapMinor: capMinor,
+            budgetCapCurrency: baseCurrency,
           );
       if (!mounted) return;
       res.fold(

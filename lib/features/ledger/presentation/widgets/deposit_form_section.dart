@@ -2,12 +2,12 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
-import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
-import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_commands.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_form_fields.dart';
 
 /// Account-only Inflow form (`category_id IS NULL`) used in both Daily and
 /// Investment workspaces.
@@ -16,13 +16,17 @@ class DepositFormSection extends ConsumerStatefulWidget {
     super.key,
     required this.accounts,
     required this.submitLabel,
+    this.initialTransaction,
     required this.onSubmitted,
+    this.onUpdated,
     required this.onError,
   });
 
   final List<Account> accounts;
   final String submitLabel;
+  final LedgerTransaction? initialTransaction;
   final VoidCallback onSubmitted;
+  final ValueChanged<LedgerTransaction>? onUpdated;
   final ValueChanged<String> onError;
 
   @override
@@ -33,12 +37,32 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
   String? _accountId;
   final _amountCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
+  DateTime _selectedDate = DateTime.now();
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
+    final initial = widget.initialTransaction;
+    if (initial != null) {
+      final primary = initial.entries.isNotEmpty ? initial.entries.first : null;
+      _accountId = primary?.accountId ??
+          (widget.accounts.isNotEmpty ? widget.accounts.first.id : null);
+      final totalMinor = initial.entries.fold<int>(
+        0,
+        (sum, e) => sum + e.amountMinor.abs(),
+      );
+      if (totalMinor > 0) {
+        _amountCtrl.text = DecimalMath.minorUnitsToDecimal(
+          totalMinor,
+          initial.txCurrency,
+        ).toString();
+      }
+      _descCtrl.text = initial.description;
+      _selectedDate = initial.occurredAt.toLocal();
+    } else {
+      _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
+    }
   }
 
   @override
@@ -50,7 +74,6 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
     final selectedAccount = widget.accounts.cast<Account?>().firstWhere(
           (a) => a?.id == _accountId,
           orElse: () => null,
@@ -60,42 +83,16 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LedgerCard(
-          variant: LedgerCardVariant.sunken,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              Text(
-                currency,
-                style: AppTypography.labelLg(color: colors.onSurfaceMuted),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: TextField(
-                  controller: _amountCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  style: AppTypography.headlineLg(color: colors.onSurface)
-                      .copyWith(fontFeatures: AppTypography.tabularFeatures),
-                  decoration: const InputDecoration(
-                    hintText: 'Amount',
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        HeroMoneyInputField(
+          controller: _amountCtrl,
+          currencyCode: currency,
+          hintText: 'Amount',
         ),
         const SizedBox(height: AppSpacing.md),
         DropdownButtonFormField<String>(
-          initialValue: _accountId,
+          initialValue: widget.accounts.any((a) => a.id == _accountId)
+              ? _accountId
+              : null,
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Destination Account'),
           items: widget.accounts
@@ -112,6 +109,22 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
           onChanged: (v) => setState(() => _accountId = v),
         ),
         const SizedBox(height: AppSpacing.md),
+        RecordDatePickerField(
+          selectedDate: _selectedDate,
+          onDateSelected: (d) => setState(() {
+            _selectedDate = widget.initialTransaction == null
+                ? d
+                : DateTime(
+                    d.year,
+                    d.month,
+                    d.day,
+                    _selectedDate.hour,
+                    _selectedDate.minute,
+                    _selectedDate.second,
+                  );
+          }),
+        ),
+        const SizedBox(height: AppSpacing.md),
         TextField(
           controller: _descCtrl,
           decoration: const InputDecoration(
@@ -121,7 +134,11 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
         const SizedBox(height: AppSpacing.lg),
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: Text(widget.submitLabel),
+          child: Text(
+            widget.initialTransaction != null
+                ? 'Save Changes'
+                : widget.submitLabel,
+          ),
         ),
       ],
     );
@@ -140,21 +157,55 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
 
     final acc = widget.accounts.firstWhere((a) => a.id == _accountId);
     final minor = DecimalMath.decimalToMinorUnits(amountDec, acc.currency);
+    final initial = widget.initialTransaction;
+    final occurredAt = initial == null
+        ? normalizePickedDateToUtc(_selectedDate)
+        : _selectedDate.toUtc();
 
     setState(() => _busy = true);
     try {
-      final res = await ref.read(recordDepositUseCaseProvider).execute(
-            RecordDepositCommand(
-              accountId: _accountId!,
-              amountMinor: minor,
-              occurredAt: DateTime.now().toUtc(),
-              description: _descCtrl.text.trim(),
-            ),
-          );
-      res.fold(
-        onSuccess: (_) => widget.onSubmitted(),
-        onFailure: (f) => widget.onError(f.message),
-      );
+      if (initial != null) {
+        final primary =
+            initial.entries.isNotEmpty ? initial.entries.first : null;
+        final res = await ref.read(updateTransactionUseCaseProvider).execute(
+              UpdateDepositCommand(
+                transactionId: initial.id,
+                accountId: _accountId!,
+                amountMinor: primary?.categoryId == null ? minor : null,
+                splits: primary?.categoryId == null
+                    ? const []
+                    : [
+                        CategorySplitAllocation(
+                          categoryId: primary!.categoryId!,
+                          amountMinor: minor,
+                        ),
+                      ],
+                occurredAt: occurredAt,
+                description: _descCtrl.text.trim(),
+                note: initial.note,
+              ),
+            );
+        res.fold(
+          onSuccess: (updated) {
+            widget.onUpdated?.call(updated);
+            widget.onSubmitted();
+          },
+          onFailure: (f) => widget.onError(f.message),
+        );
+      } else {
+        final res = await ref.read(recordDepositUseCaseProvider).execute(
+              RecordDepositCommand(
+                accountId: _accountId!,
+                amountMinor: minor,
+                occurredAt: occurredAt,
+                description: _descCtrl.text.trim(),
+              ),
+            );
+        res.fold(
+          onSuccess: (_) => widget.onSubmitted(),
+          onFailure: (f) => widget.onError(f.message),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

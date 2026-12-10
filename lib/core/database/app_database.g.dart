@@ -596,6 +596,14 @@ class $CategoriesTable extends Categories
   late final GeneratedColumn<int> monthlyBudgetCapMinor = GeneratedColumn<int>(
       'monthly_budget_cap', aliasedName, true,
       type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _budgetCapCurrencyMeta =
+      const VerificationMeta('budgetCapCurrency');
+  @override
+  late final GeneratedColumn<String> budgetCapCurrency =
+      GeneratedColumn<String>('budget_cap_currency', aliasedName, false,
+          type: DriftSqlType.string,
+          requiredDuringInsert: false,
+          defaultValue: const Constant('IDR'));
   @override
   late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
       GeneratedColumn<int>('created_at', aliasedName, false,
@@ -618,6 +626,7 @@ class $CategoriesTable extends Categories
         isArchived,
         sortOrder,
         monthlyBudgetCapMinor,
+        budgetCapCurrency,
         createdAt,
         updatedAt
       ];
@@ -682,6 +691,12 @@ class $CategoriesTable extends Categories
           monthlyBudgetCapMinor.isAcceptableOrUnknown(
               data['monthly_budget_cap']!, _monthlyBudgetCapMinorMeta));
     }
+    if (data.containsKey('budget_cap_currency')) {
+      context.handle(
+          _budgetCapCurrencyMeta,
+          budgetCapCurrency.isAcceptableOrUnknown(
+              data['budget_cap_currency']!, _budgetCapCurrencyMeta));
+    }
     return context;
   }
 
@@ -711,6 +726,8 @@ class $CategoriesTable extends Categories
           .read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
       monthlyBudgetCapMinor: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}monthly_budget_cap']),
+      budgetCapCurrency: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}budget_cap_currency'])!,
       createdAt: $CategoriesTable.$convertercreatedAt.fromSql(attachedDatabase
           .typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
@@ -744,6 +761,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
   final bool isArchived;
   final int sortOrder;
   final int? monthlyBudgetCapMinor;
+  final String budgetCapCurrency;
   final DateTime createdAt;
   final DateTime updatedAt;
   const CategoryRow(
@@ -757,6 +775,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       required this.isArchived,
       required this.sortOrder,
       this.monthlyBudgetCapMinor,
+      required this.budgetCapCurrency,
       required this.createdAt,
       required this.updatedAt});
   @override
@@ -780,6 +799,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
     if (!nullToAbsent || monthlyBudgetCapMinor != null) {
       map['monthly_budget_cap'] = Variable<int>(monthlyBudgetCapMinor);
     }
+    map['budget_cap_currency'] = Variable<String>(budgetCapCurrency);
     {
       map['created_at'] =
           Variable<int>($CategoriesTable.$convertercreatedAt.toSql(createdAt));
@@ -809,6 +829,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       monthlyBudgetCapMinor: monthlyBudgetCapMinor == null && nullToAbsent
           ? const Value.absent()
           : Value(monthlyBudgetCapMinor),
+      budgetCapCurrency: Value(budgetCapCurrency),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -829,6 +850,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       monthlyBudgetCapMinor:
           serializer.fromJson<int?>(json['monthlyBudgetCapMinor']),
+      budgetCapCurrency: serializer.fromJson<String>(json['budgetCapCurrency']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -847,6 +869,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       'isArchived': serializer.toJson<bool>(isArchived),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'monthlyBudgetCapMinor': serializer.toJson<int?>(monthlyBudgetCapMinor),
+      'budgetCapCurrency': serializer.toJson<String>(budgetCapCurrency),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -863,6 +886,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           bool? isArchived,
           int? sortOrder,
           Value<int?> monthlyBudgetCapMinor = const Value.absent(),
+          String? budgetCapCurrency,
           DateTime? createdAt,
           DateTime? updatedAt}) =>
       CategoryRow(
@@ -878,6 +902,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
         monthlyBudgetCapMinor: monthlyBudgetCapMinor.present
             ? monthlyBudgetCapMinor.value
             : this.monthlyBudgetCapMinor,
+        budgetCapCurrency: budgetCapCurrency ?? this.budgetCapCurrency,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
       );
@@ -898,6 +923,9 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       monthlyBudgetCapMinor: data.monthlyBudgetCapMinor.present
           ? data.monthlyBudgetCapMinor.value
           : this.monthlyBudgetCapMinor,
+      budgetCapCurrency: data.budgetCapCurrency.present
+          ? data.budgetCapCurrency.value
+          : this.budgetCapCurrency,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -916,6 +944,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           ..write('isArchived: $isArchived, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('monthlyBudgetCapMinor: $monthlyBudgetCapMinor, ')
+          ..write('budgetCapCurrency: $budgetCapCurrency, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -934,6 +963,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
       isArchived,
       sortOrder,
       monthlyBudgetCapMinor,
+      budgetCapCurrency,
       createdAt,
       updatedAt);
   @override
@@ -950,6 +980,7 @@ class CategoryRow extends DataClass implements Insertable<CategoryRow> {
           other.isArchived == this.isArchived &&
           other.sortOrder == this.sortOrder &&
           other.monthlyBudgetCapMinor == this.monthlyBudgetCapMinor &&
+          other.budgetCapCurrency == this.budgetCapCurrency &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -965,6 +996,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
   final Value<bool> isArchived;
   final Value<int> sortOrder;
   final Value<int?> monthlyBudgetCapMinor;
+  final Value<String> budgetCapCurrency;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -979,6 +1011,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     this.isArchived = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.monthlyBudgetCapMinor = const Value.absent(),
+    this.budgetCapCurrency = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -994,6 +1027,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     this.isArchived = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.monthlyBudgetCapMinor = const Value.absent(),
+    this.budgetCapCurrency = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -1013,6 +1047,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     Expression<bool>? isArchived,
     Expression<int>? sortOrder,
     Expression<int>? monthlyBudgetCapMinor,
+    Expression<String>? budgetCapCurrency,
     Expression<int>? createdAt,
     Expression<int>? updatedAt,
     Expression<int>? rowid,
@@ -1029,6 +1064,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
       if (sortOrder != null) 'sort_order': sortOrder,
       if (monthlyBudgetCapMinor != null)
         'monthly_budget_cap': monthlyBudgetCapMinor,
+      if (budgetCapCurrency != null) 'budget_cap_currency': budgetCapCurrency,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -1046,6 +1082,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
       Value<bool>? isArchived,
       Value<int>? sortOrder,
       Value<int?>? monthlyBudgetCapMinor,
+      Value<String>? budgetCapCurrency,
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
       Value<int>? rowid}) {
@@ -1061,6 +1098,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
       sortOrder: sortOrder ?? this.sortOrder,
       monthlyBudgetCapMinor:
           monthlyBudgetCapMinor ?? this.monthlyBudgetCapMinor,
+      budgetCapCurrency: budgetCapCurrency ?? this.budgetCapCurrency,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1100,6 +1138,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
     if (monthlyBudgetCapMinor.present) {
       map['monthly_budget_cap'] = Variable<int>(monthlyBudgetCapMinor.value);
     }
+    if (budgetCapCurrency.present) {
+      map['budget_cap_currency'] = Variable<String>(budgetCapCurrency.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<int>(
           $CategoriesTable.$convertercreatedAt.toSql(createdAt.value));
@@ -1127,6 +1168,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryRow> {
           ..write('isArchived: $isArchived, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('monthlyBudgetCapMinor: $monthlyBudgetCapMinor, ')
+          ..write('budgetCapCurrency: $budgetCapCurrency, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -5380,6 +5422,1737 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingRow> {
   }
 }
 
+class $RecurringWorkflowsTable extends RecurringWorkflows
+    with TableInfo<$RecurringWorkflowsTable, RecurringWorkflowRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RecurringWorkflowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+      'title', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 120),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _isActiveMeta =
+      const VerificationMeta('isActive');
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+      'is_active', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_active" IN (0, 1))'),
+      defaultValue: const Constant(true));
+  static const VerificationMeta _frequencyMeta =
+      const VerificationMeta('frequency');
+  @override
+  late final GeneratedColumn<String> frequency = GeneratedColumn<String>(
+      'frequency', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _intervalCountMeta =
+      const VerificationMeta('intervalCount');
+  @override
+  late final GeneratedColumn<int> intervalCount = GeneratedColumn<int>(
+      'interval_count', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(1));
+  static const VerificationMeta _weekdaysCsvMeta =
+      const VerificationMeta('weekdaysCsv');
+  @override
+  late final GeneratedColumn<String> weekdaysCsv = GeneratedColumn<String>(
+      'weekdays_csv', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _dayOfMonthMeta =
+      const VerificationMeta('dayOfMonth');
+  @override
+  late final GeneratedColumn<int> dayOfMonth = GeneratedColumn<int>(
+      'day_of_month', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _monthOfYearMeta =
+      const VerificationMeta('monthOfYear');
+  @override
+  late final GeneratedColumn<int> monthOfYear = GeneratedColumn<int>(
+      'month_of_year', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> startDate =
+      GeneratedColumn<int>('start_date', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $RecurringWorkflowsTable.$converterstartDate);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, int> endDate =
+      GeneratedColumn<int>('end_date', aliasedName, true,
+              type: DriftSqlType.int, requiredDuringInsert: false)
+          .withConverter<DateTime?>(
+              $RecurringWorkflowsTable.$converterendDaten);
+  static const VerificationMeta _maxOccurrencesMeta =
+      const VerificationMeta('maxOccurrences');
+  @override
+  late final GeneratedColumn<int> maxOccurrences = GeneratedColumn<int>(
+      'max_occurrences', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _occurrencesCompletedMeta =
+      const VerificationMeta('occurrencesCompleted');
+  @override
+  late final GeneratedColumn<int> occurrencesCompleted = GeneratedColumn<int>(
+      'occurrences_completed', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _executionBehaviorMeta =
+      const VerificationMeta('executionBehavior');
+  @override
+  late final GeneratedColumn<String> executionBehavior =
+      GeneratedColumn<String>('execution_behavior', aliasedName, false,
+          type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, int> nextRunAt =
+      GeneratedColumn<int>('next_run_at', aliasedName, true,
+              type: DriftSqlType.int, requiredDuringInsert: false)
+          .withConverter<DateTime?>(
+              $RecurringWorkflowsTable.$converternextRunAtn);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, int> lastRunAt =
+      GeneratedColumn<int>('last_run_at', aliasedName, true,
+              type: DriftSqlType.int, requiredDuringInsert: false)
+          .withConverter<DateTime?>(
+              $RecurringWorkflowsTable.$converterlastRunAtn);
+  static const VerificationMeta _lastErrorMeta =
+      const VerificationMeta('lastError');
+  @override
+  late final GeneratedColumn<String> lastError = GeneratedColumn<String>(
+      'last_error', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>('created_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $RecurringWorkflowsTable.$convertercreatedAt);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>('updated_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $RecurringWorkflowsTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        title,
+        isActive,
+        frequency,
+        intervalCount,
+        weekdaysCsv,
+        dayOfMonth,
+        monthOfYear,
+        startDate,
+        endDate,
+        maxOccurrences,
+        occurrencesCompleted,
+        executionBehavior,
+        nextRunAt,
+        lastRunAt,
+        lastError,
+        createdAt,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'recurring_workflows';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<RecurringWorkflowRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+          _titleMeta, title.isAcceptableOrUnknown(data['title']!, _titleMeta));
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(_isActiveMeta,
+          isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta));
+    }
+    if (data.containsKey('frequency')) {
+      context.handle(_frequencyMeta,
+          frequency.isAcceptableOrUnknown(data['frequency']!, _frequencyMeta));
+    } else if (isInserting) {
+      context.missing(_frequencyMeta);
+    }
+    if (data.containsKey('interval_count')) {
+      context.handle(
+          _intervalCountMeta,
+          intervalCount.isAcceptableOrUnknown(
+              data['interval_count']!, _intervalCountMeta));
+    }
+    if (data.containsKey('weekdays_csv')) {
+      context.handle(
+          _weekdaysCsvMeta,
+          weekdaysCsv.isAcceptableOrUnknown(
+              data['weekdays_csv']!, _weekdaysCsvMeta));
+    }
+    if (data.containsKey('day_of_month')) {
+      context.handle(
+          _dayOfMonthMeta,
+          dayOfMonth.isAcceptableOrUnknown(
+              data['day_of_month']!, _dayOfMonthMeta));
+    }
+    if (data.containsKey('month_of_year')) {
+      context.handle(
+          _monthOfYearMeta,
+          monthOfYear.isAcceptableOrUnknown(
+              data['month_of_year']!, _monthOfYearMeta));
+    }
+    if (data.containsKey('max_occurrences')) {
+      context.handle(
+          _maxOccurrencesMeta,
+          maxOccurrences.isAcceptableOrUnknown(
+              data['max_occurrences']!, _maxOccurrencesMeta));
+    }
+    if (data.containsKey('occurrences_completed')) {
+      context.handle(
+          _occurrencesCompletedMeta,
+          occurrencesCompleted.isAcceptableOrUnknown(
+              data['occurrences_completed']!, _occurrencesCompletedMeta));
+    }
+    if (data.containsKey('execution_behavior')) {
+      context.handle(
+          _executionBehaviorMeta,
+          executionBehavior.isAcceptableOrUnknown(
+              data['execution_behavior']!, _executionBehaviorMeta));
+    } else if (isInserting) {
+      context.missing(_executionBehaviorMeta);
+    }
+    if (data.containsKey('last_error')) {
+      context.handle(_lastErrorMeta,
+          lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  RecurringWorkflowRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RecurringWorkflowRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      title: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}title'])!,
+      isActive: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_active'])!,
+      frequency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}frequency'])!,
+      intervalCount: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}interval_count'])!,
+      weekdaysCsv: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}weekdays_csv'])!,
+      dayOfMonth: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}day_of_month']),
+      monthOfYear: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}month_of_year']),
+      startDate: $RecurringWorkflowsTable.$converterstartDate.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}start_date'])!),
+      endDate: $RecurringWorkflowsTable.$converterendDaten.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}end_date'])),
+      maxOccurrences: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}max_occurrences']),
+      occurrencesCompleted: attachedDatabase.typeMapping.read(
+          DriftSqlType.int, data['${effectivePrefix}occurrences_completed'])!,
+      executionBehavior: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}execution_behavior'])!,
+      nextRunAt: $RecurringWorkflowsTable.$converternextRunAtn.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}next_run_at'])),
+      lastRunAt: $RecurringWorkflowsTable.$converterlastRunAtn.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}last_run_at'])),
+      lastError: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}last_error']),
+      createdAt: $RecurringWorkflowsTable.$convertercreatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
+      updatedAt: $RecurringWorkflowsTable.$converterupdatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!),
+    );
+  }
+
+  @override
+  $RecurringWorkflowsTable createAlias(String alias) {
+    return $RecurringWorkflowsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $converterstartDate =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime, int> $converterendDate =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime?, int?> $converterendDaten =
+      NullAwareTypeConverter.wrap($converterendDate);
+  static TypeConverter<DateTime, int> $converternextRunAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime?, int?> $converternextRunAtn =
+      NullAwareTypeConverter.wrap($converternextRunAt);
+  static TypeConverter<DateTime, int> $converterlastRunAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime?, int?> $converterlastRunAtn =
+      NullAwareTypeConverter.wrap($converterlastRunAt);
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const EpochMillisConverter();
+}
+
+class RecurringWorkflowRow extends DataClass
+    implements Insertable<RecurringWorkflowRow> {
+  final String id;
+  final String title;
+  final bool isActive;
+
+  /// 'weekly', 'monthly', or 'yearly'
+  final String frequency;
+  final int intervalCount;
+
+  /// Comma-separated ISO weekdays (`1..7`) for weekly rules.
+  final String weekdaysCsv;
+
+  /// `1..31`, or `0` = last day of month (monthly/yearly).
+  final int? dayOfMonth;
+
+  /// `1..12` for yearly rules.
+  final int? monthOfYear;
+  final DateTime startDate;
+  final DateTime? endDate;
+  final int? maxOccurrences;
+  final int occurrencesCompleted;
+
+  /// 'auto_post' or 'ask_confirmation'
+  final String executionBehavior;
+  final DateTime? nextRunAt;
+  final DateTime? lastRunAt;
+  final String? lastError;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const RecurringWorkflowRow(
+      {required this.id,
+      required this.title,
+      required this.isActive,
+      required this.frequency,
+      required this.intervalCount,
+      required this.weekdaysCsv,
+      this.dayOfMonth,
+      this.monthOfYear,
+      required this.startDate,
+      this.endDate,
+      this.maxOccurrences,
+      required this.occurrencesCompleted,
+      required this.executionBehavior,
+      this.nextRunAt,
+      this.lastRunAt,
+      this.lastError,
+      required this.createdAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['title'] = Variable<String>(title);
+    map['is_active'] = Variable<bool>(isActive);
+    map['frequency'] = Variable<String>(frequency);
+    map['interval_count'] = Variable<int>(intervalCount);
+    map['weekdays_csv'] = Variable<String>(weekdaysCsv);
+    if (!nullToAbsent || dayOfMonth != null) {
+      map['day_of_month'] = Variable<int>(dayOfMonth);
+    }
+    if (!nullToAbsent || monthOfYear != null) {
+      map['month_of_year'] = Variable<int>(monthOfYear);
+    }
+    {
+      map['start_date'] = Variable<int>(
+          $RecurringWorkflowsTable.$converterstartDate.toSql(startDate));
+    }
+    if (!nullToAbsent || endDate != null) {
+      map['end_date'] = Variable<int>(
+          $RecurringWorkflowsTable.$converterendDaten.toSql(endDate));
+    }
+    if (!nullToAbsent || maxOccurrences != null) {
+      map['max_occurrences'] = Variable<int>(maxOccurrences);
+    }
+    map['occurrences_completed'] = Variable<int>(occurrencesCompleted);
+    map['execution_behavior'] = Variable<String>(executionBehavior);
+    if (!nullToAbsent || nextRunAt != null) {
+      map['next_run_at'] = Variable<int>(
+          $RecurringWorkflowsTable.$converternextRunAtn.toSql(nextRunAt));
+    }
+    if (!nullToAbsent || lastRunAt != null) {
+      map['last_run_at'] = Variable<int>(
+          $RecurringWorkflowsTable.$converterlastRunAtn.toSql(lastRunAt));
+    }
+    if (!nullToAbsent || lastError != null) {
+      map['last_error'] = Variable<String>(lastError);
+    }
+    {
+      map['created_at'] = Variable<int>(
+          $RecurringWorkflowsTable.$convertercreatedAt.toSql(createdAt));
+    }
+    {
+      map['updated_at'] = Variable<int>(
+          $RecurringWorkflowsTable.$converterupdatedAt.toSql(updatedAt));
+    }
+    return map;
+  }
+
+  RecurringWorkflowsCompanion toCompanion(bool nullToAbsent) {
+    return RecurringWorkflowsCompanion(
+      id: Value(id),
+      title: Value(title),
+      isActive: Value(isActive),
+      frequency: Value(frequency),
+      intervalCount: Value(intervalCount),
+      weekdaysCsv: Value(weekdaysCsv),
+      dayOfMonth: dayOfMonth == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dayOfMonth),
+      monthOfYear: monthOfYear == null && nullToAbsent
+          ? const Value.absent()
+          : Value(monthOfYear),
+      startDate: Value(startDate),
+      endDate: endDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(endDate),
+      maxOccurrences: maxOccurrences == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maxOccurrences),
+      occurrencesCompleted: Value(occurrencesCompleted),
+      executionBehavior: Value(executionBehavior),
+      nextRunAt: nextRunAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextRunAt),
+      lastRunAt: lastRunAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastRunAt),
+      lastError: lastError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastError),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory RecurringWorkflowRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RecurringWorkflowRow(
+      id: serializer.fromJson<String>(json['id']),
+      title: serializer.fromJson<String>(json['title']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      frequency: serializer.fromJson<String>(json['frequency']),
+      intervalCount: serializer.fromJson<int>(json['intervalCount']),
+      weekdaysCsv: serializer.fromJson<String>(json['weekdaysCsv']),
+      dayOfMonth: serializer.fromJson<int?>(json['dayOfMonth']),
+      monthOfYear: serializer.fromJson<int?>(json['monthOfYear']),
+      startDate: serializer.fromJson<DateTime>(json['startDate']),
+      endDate: serializer.fromJson<DateTime?>(json['endDate']),
+      maxOccurrences: serializer.fromJson<int?>(json['maxOccurrences']),
+      occurrencesCompleted:
+          serializer.fromJson<int>(json['occurrencesCompleted']),
+      executionBehavior: serializer.fromJson<String>(json['executionBehavior']),
+      nextRunAt: serializer.fromJson<DateTime?>(json['nextRunAt']),
+      lastRunAt: serializer.fromJson<DateTime?>(json['lastRunAt']),
+      lastError: serializer.fromJson<String?>(json['lastError']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'title': serializer.toJson<String>(title),
+      'isActive': serializer.toJson<bool>(isActive),
+      'frequency': serializer.toJson<String>(frequency),
+      'intervalCount': serializer.toJson<int>(intervalCount),
+      'weekdaysCsv': serializer.toJson<String>(weekdaysCsv),
+      'dayOfMonth': serializer.toJson<int?>(dayOfMonth),
+      'monthOfYear': serializer.toJson<int?>(monthOfYear),
+      'startDate': serializer.toJson<DateTime>(startDate),
+      'endDate': serializer.toJson<DateTime?>(endDate),
+      'maxOccurrences': serializer.toJson<int?>(maxOccurrences),
+      'occurrencesCompleted': serializer.toJson<int>(occurrencesCompleted),
+      'executionBehavior': serializer.toJson<String>(executionBehavior),
+      'nextRunAt': serializer.toJson<DateTime?>(nextRunAt),
+      'lastRunAt': serializer.toJson<DateTime?>(lastRunAt),
+      'lastError': serializer.toJson<String?>(lastError),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  RecurringWorkflowRow copyWith(
+          {String? id,
+          String? title,
+          bool? isActive,
+          String? frequency,
+          int? intervalCount,
+          String? weekdaysCsv,
+          Value<int?> dayOfMonth = const Value.absent(),
+          Value<int?> monthOfYear = const Value.absent(),
+          DateTime? startDate,
+          Value<DateTime?> endDate = const Value.absent(),
+          Value<int?> maxOccurrences = const Value.absent(),
+          int? occurrencesCompleted,
+          String? executionBehavior,
+          Value<DateTime?> nextRunAt = const Value.absent(),
+          Value<DateTime?> lastRunAt = const Value.absent(),
+          Value<String?> lastError = const Value.absent(),
+          DateTime? createdAt,
+          DateTime? updatedAt}) =>
+      RecurringWorkflowRow(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        isActive: isActive ?? this.isActive,
+        frequency: frequency ?? this.frequency,
+        intervalCount: intervalCount ?? this.intervalCount,
+        weekdaysCsv: weekdaysCsv ?? this.weekdaysCsv,
+        dayOfMonth: dayOfMonth.present ? dayOfMonth.value : this.dayOfMonth,
+        monthOfYear: monthOfYear.present ? monthOfYear.value : this.monthOfYear,
+        startDate: startDate ?? this.startDate,
+        endDate: endDate.present ? endDate.value : this.endDate,
+        maxOccurrences:
+            maxOccurrences.present ? maxOccurrences.value : this.maxOccurrences,
+        occurrencesCompleted: occurrencesCompleted ?? this.occurrencesCompleted,
+        executionBehavior: executionBehavior ?? this.executionBehavior,
+        nextRunAt: nextRunAt.present ? nextRunAt.value : this.nextRunAt,
+        lastRunAt: lastRunAt.present ? lastRunAt.value : this.lastRunAt,
+        lastError: lastError.present ? lastError.value : this.lastError,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  RecurringWorkflowRow copyWithCompanion(RecurringWorkflowsCompanion data) {
+    return RecurringWorkflowRow(
+      id: data.id.present ? data.id.value : this.id,
+      title: data.title.present ? data.title.value : this.title,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      frequency: data.frequency.present ? data.frequency.value : this.frequency,
+      intervalCount: data.intervalCount.present
+          ? data.intervalCount.value
+          : this.intervalCount,
+      weekdaysCsv:
+          data.weekdaysCsv.present ? data.weekdaysCsv.value : this.weekdaysCsv,
+      dayOfMonth:
+          data.dayOfMonth.present ? data.dayOfMonth.value : this.dayOfMonth,
+      monthOfYear:
+          data.monthOfYear.present ? data.monthOfYear.value : this.monthOfYear,
+      startDate: data.startDate.present ? data.startDate.value : this.startDate,
+      endDate: data.endDate.present ? data.endDate.value : this.endDate,
+      maxOccurrences: data.maxOccurrences.present
+          ? data.maxOccurrences.value
+          : this.maxOccurrences,
+      occurrencesCompleted: data.occurrencesCompleted.present
+          ? data.occurrencesCompleted.value
+          : this.occurrencesCompleted,
+      executionBehavior: data.executionBehavior.present
+          ? data.executionBehavior.value
+          : this.executionBehavior,
+      nextRunAt: data.nextRunAt.present ? data.nextRunAt.value : this.nextRunAt,
+      lastRunAt: data.lastRunAt.present ? data.lastRunAt.value : this.lastRunAt,
+      lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecurringWorkflowRow(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('isActive: $isActive, ')
+          ..write('frequency: $frequency, ')
+          ..write('intervalCount: $intervalCount, ')
+          ..write('weekdaysCsv: $weekdaysCsv, ')
+          ..write('dayOfMonth: $dayOfMonth, ')
+          ..write('monthOfYear: $monthOfYear, ')
+          ..write('startDate: $startDate, ')
+          ..write('endDate: $endDate, ')
+          ..write('maxOccurrences: $maxOccurrences, ')
+          ..write('occurrencesCompleted: $occurrencesCompleted, ')
+          ..write('executionBehavior: $executionBehavior, ')
+          ..write('nextRunAt: $nextRunAt, ')
+          ..write('lastRunAt: $lastRunAt, ')
+          ..write('lastError: $lastError, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      title,
+      isActive,
+      frequency,
+      intervalCount,
+      weekdaysCsv,
+      dayOfMonth,
+      monthOfYear,
+      startDate,
+      endDate,
+      maxOccurrences,
+      occurrencesCompleted,
+      executionBehavior,
+      nextRunAt,
+      lastRunAt,
+      lastError,
+      createdAt,
+      updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RecurringWorkflowRow &&
+          other.id == this.id &&
+          other.title == this.title &&
+          other.isActive == this.isActive &&
+          other.frequency == this.frequency &&
+          other.intervalCount == this.intervalCount &&
+          other.weekdaysCsv == this.weekdaysCsv &&
+          other.dayOfMonth == this.dayOfMonth &&
+          other.monthOfYear == this.monthOfYear &&
+          other.startDate == this.startDate &&
+          other.endDate == this.endDate &&
+          other.maxOccurrences == this.maxOccurrences &&
+          other.occurrencesCompleted == this.occurrencesCompleted &&
+          other.executionBehavior == this.executionBehavior &&
+          other.nextRunAt == this.nextRunAt &&
+          other.lastRunAt == this.lastRunAt &&
+          other.lastError == this.lastError &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class RecurringWorkflowsCompanion
+    extends UpdateCompanion<RecurringWorkflowRow> {
+  final Value<String> id;
+  final Value<String> title;
+  final Value<bool> isActive;
+  final Value<String> frequency;
+  final Value<int> intervalCount;
+  final Value<String> weekdaysCsv;
+  final Value<int?> dayOfMonth;
+  final Value<int?> monthOfYear;
+  final Value<DateTime> startDate;
+  final Value<DateTime?> endDate;
+  final Value<int?> maxOccurrences;
+  final Value<int> occurrencesCompleted;
+  final Value<String> executionBehavior;
+  final Value<DateTime?> nextRunAt;
+  final Value<DateTime?> lastRunAt;
+  final Value<String?> lastError;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const RecurringWorkflowsCompanion({
+    this.id = const Value.absent(),
+    this.title = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.frequency = const Value.absent(),
+    this.intervalCount = const Value.absent(),
+    this.weekdaysCsv = const Value.absent(),
+    this.dayOfMonth = const Value.absent(),
+    this.monthOfYear = const Value.absent(),
+    this.startDate = const Value.absent(),
+    this.endDate = const Value.absent(),
+    this.maxOccurrences = const Value.absent(),
+    this.occurrencesCompleted = const Value.absent(),
+    this.executionBehavior = const Value.absent(),
+    this.nextRunAt = const Value.absent(),
+    this.lastRunAt = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RecurringWorkflowsCompanion.insert({
+    required String id,
+    required String title,
+    this.isActive = const Value.absent(),
+    required String frequency,
+    this.intervalCount = const Value.absent(),
+    this.weekdaysCsv = const Value.absent(),
+    this.dayOfMonth = const Value.absent(),
+    this.monthOfYear = const Value.absent(),
+    required DateTime startDate,
+    this.endDate = const Value.absent(),
+    this.maxOccurrences = const Value.absent(),
+    this.occurrencesCompleted = const Value.absent(),
+    required String executionBehavior,
+    this.nextRunAt = const Value.absent(),
+    this.lastRunAt = const Value.absent(),
+    this.lastError = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        title = Value(title),
+        frequency = Value(frequency),
+        startDate = Value(startDate),
+        executionBehavior = Value(executionBehavior),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<RecurringWorkflowRow> custom({
+    Expression<String>? id,
+    Expression<String>? title,
+    Expression<bool>? isActive,
+    Expression<String>? frequency,
+    Expression<int>? intervalCount,
+    Expression<String>? weekdaysCsv,
+    Expression<int>? dayOfMonth,
+    Expression<int>? monthOfYear,
+    Expression<int>? startDate,
+    Expression<int>? endDate,
+    Expression<int>? maxOccurrences,
+    Expression<int>? occurrencesCompleted,
+    Expression<String>? executionBehavior,
+    Expression<int>? nextRunAt,
+    Expression<int>? lastRunAt,
+    Expression<String>? lastError,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (title != null) 'title': title,
+      if (isActive != null) 'is_active': isActive,
+      if (frequency != null) 'frequency': frequency,
+      if (intervalCount != null) 'interval_count': intervalCount,
+      if (weekdaysCsv != null) 'weekdays_csv': weekdaysCsv,
+      if (dayOfMonth != null) 'day_of_month': dayOfMonth,
+      if (monthOfYear != null) 'month_of_year': monthOfYear,
+      if (startDate != null) 'start_date': startDate,
+      if (endDate != null) 'end_date': endDate,
+      if (maxOccurrences != null) 'max_occurrences': maxOccurrences,
+      if (occurrencesCompleted != null)
+        'occurrences_completed': occurrencesCompleted,
+      if (executionBehavior != null) 'execution_behavior': executionBehavior,
+      if (nextRunAt != null) 'next_run_at': nextRunAt,
+      if (lastRunAt != null) 'last_run_at': lastRunAt,
+      if (lastError != null) 'last_error': lastError,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RecurringWorkflowsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? title,
+      Value<bool>? isActive,
+      Value<String>? frequency,
+      Value<int>? intervalCount,
+      Value<String>? weekdaysCsv,
+      Value<int?>? dayOfMonth,
+      Value<int?>? monthOfYear,
+      Value<DateTime>? startDate,
+      Value<DateTime?>? endDate,
+      Value<int?>? maxOccurrences,
+      Value<int>? occurrencesCompleted,
+      Value<String>? executionBehavior,
+      Value<DateTime?>? nextRunAt,
+      Value<DateTime?>? lastRunAt,
+      Value<String?>? lastError,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return RecurringWorkflowsCompanion(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      isActive: isActive ?? this.isActive,
+      frequency: frequency ?? this.frequency,
+      intervalCount: intervalCount ?? this.intervalCount,
+      weekdaysCsv: weekdaysCsv ?? this.weekdaysCsv,
+      dayOfMonth: dayOfMonth ?? this.dayOfMonth,
+      monthOfYear: monthOfYear ?? this.monthOfYear,
+      startDate: startDate ?? this.startDate,
+      endDate: endDate ?? this.endDate,
+      maxOccurrences: maxOccurrences ?? this.maxOccurrences,
+      occurrencesCompleted: occurrencesCompleted ?? this.occurrencesCompleted,
+      executionBehavior: executionBehavior ?? this.executionBehavior,
+      nextRunAt: nextRunAt ?? this.nextRunAt,
+      lastRunAt: lastRunAt ?? this.lastRunAt,
+      lastError: lastError ?? this.lastError,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (frequency.present) {
+      map['frequency'] = Variable<String>(frequency.value);
+    }
+    if (intervalCount.present) {
+      map['interval_count'] = Variable<int>(intervalCount.value);
+    }
+    if (weekdaysCsv.present) {
+      map['weekdays_csv'] = Variable<String>(weekdaysCsv.value);
+    }
+    if (dayOfMonth.present) {
+      map['day_of_month'] = Variable<int>(dayOfMonth.value);
+    }
+    if (monthOfYear.present) {
+      map['month_of_year'] = Variable<int>(monthOfYear.value);
+    }
+    if (startDate.present) {
+      map['start_date'] = Variable<int>(
+          $RecurringWorkflowsTable.$converterstartDate.toSql(startDate.value));
+    }
+    if (endDate.present) {
+      map['end_date'] = Variable<int>(
+          $RecurringWorkflowsTable.$converterendDaten.toSql(endDate.value));
+    }
+    if (maxOccurrences.present) {
+      map['max_occurrences'] = Variable<int>(maxOccurrences.value);
+    }
+    if (occurrencesCompleted.present) {
+      map['occurrences_completed'] = Variable<int>(occurrencesCompleted.value);
+    }
+    if (executionBehavior.present) {
+      map['execution_behavior'] = Variable<String>(executionBehavior.value);
+    }
+    if (nextRunAt.present) {
+      map['next_run_at'] = Variable<int>(
+          $RecurringWorkflowsTable.$converternextRunAtn.toSql(nextRunAt.value));
+    }
+    if (lastRunAt.present) {
+      map['last_run_at'] = Variable<int>(
+          $RecurringWorkflowsTable.$converterlastRunAtn.toSql(lastRunAt.value));
+    }
+    if (lastError.present) {
+      map['last_error'] = Variable<String>(lastError.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(
+          $RecurringWorkflowsTable.$convertercreatedAt.toSql(createdAt.value));
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(
+          $RecurringWorkflowsTable.$converterupdatedAt.toSql(updatedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecurringWorkflowsCompanion(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('isActive: $isActive, ')
+          ..write('frequency: $frequency, ')
+          ..write('intervalCount: $intervalCount, ')
+          ..write('weekdaysCsv: $weekdaysCsv, ')
+          ..write('dayOfMonth: $dayOfMonth, ')
+          ..write('monthOfYear: $monthOfYear, ')
+          ..write('startDate: $startDate, ')
+          ..write('endDate: $endDate, ')
+          ..write('maxOccurrences: $maxOccurrences, ')
+          ..write('occurrencesCompleted: $occurrencesCompleted, ')
+          ..write('executionBehavior: $executionBehavior, ')
+          ..write('nextRunAt: $nextRunAt, ')
+          ..write('lastRunAt: $lastRunAt, ')
+          ..write('lastError: $lastError, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RecurringWorkflowStepsTable extends RecurringWorkflowSteps
+    with TableInfo<$RecurringWorkflowStepsTable, RecurringWorkflowStepRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RecurringWorkflowStepsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _workflowIdMeta =
+      const VerificationMeta('workflowId');
+  @override
+  late final GeneratedColumn<String> workflowId = GeneratedColumn<String>(
+      'workflow_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _sortOrderMeta =
+      const VerificationMeta('sortOrder');
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+      'sort_order', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _stepTypeMeta =
+      const VerificationMeta('stepType');
+  @override
+  late final GeneratedColumn<String> stepType = GeneratedColumn<String>(
+      'step_type', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _amountModeMeta =
+      const VerificationMeta('amountMode');
+  @override
+  late final GeneratedColumn<String> amountMode = GeneratedColumn<String>(
+      'amount_mode', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('fixed'));
+  static const VerificationMeta _amountMinorMeta =
+      const VerificationMeta('amountMinor');
+  @override
+  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
+      'amount_minor', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _percentBpsMeta =
+      const VerificationMeta('percentBps');
+  @override
+  late final GeneratedColumn<int> percentBps = GeneratedColumn<int>(
+      'percent_bps', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal?, String> units =
+      GeneratedColumn<String>('units', aliasedName, true,
+              type: DriftSqlType.string, requiredDuringInsert: false)
+          .withConverter<Decimal?>(
+              $RecurringWorkflowStepsTable.$converterunitsn);
+  static const VerificationMeta _assetBuyBasisMeta =
+      const VerificationMeta('assetBuyBasis');
+  @override
+  late final GeneratedColumn<String> assetBuyBasis = GeneratedColumn<String>(
+      'asset_buy_basis', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  late final GeneratedColumnWithTypeConverter<Decimal?, String>
+      unitPriceOverride = GeneratedColumn<String>(
+              'unit_price_override', aliasedName, true,
+              type: DriftSqlType.string, requiredDuringInsert: false)
+          .withConverter<Decimal?>(
+              $RecurringWorkflowStepsTable.$converterunitPriceOverriden);
+  static const VerificationMeta _feeMinorMeta =
+      const VerificationMeta('feeMinor');
+  @override
+  late final GeneratedColumn<int> feeMinor = GeneratedColumn<int>(
+      'fee_minor', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _accountIdMeta =
+      const VerificationMeta('accountId');
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+      'account_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _toAccountIdMeta =
+      const VerificationMeta('toAccountId');
+  @override
+  late final GeneratedColumn<String> toAccountId = GeneratedColumn<String>(
+      'to_account_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _categoryIdMeta =
+      const VerificationMeta('categoryId');
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+      'category_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _toCategoryIdMeta =
+      const VerificationMeta('toCategoryId');
+  @override
+  late final GeneratedColumn<String> toCategoryId = GeneratedColumn<String>(
+      'to_category_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _assetIdMeta =
+      const VerificationMeta('assetId');
+  @override
+  late final GeneratedColumn<String> assetId = GeneratedColumn<String>(
+      'asset_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _memoMeta = const VerificationMeta('memo');
+  @override
+  late final GeneratedColumn<String> memo = GeneratedColumn<String>(
+      'memo', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        workflowId,
+        sortOrder,
+        stepType,
+        amountMode,
+        amountMinor,
+        percentBps,
+        units,
+        assetBuyBasis,
+        unitPriceOverride,
+        feeMinor,
+        accountId,
+        toAccountId,
+        categoryId,
+        toCategoryId,
+        assetId,
+        memo
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'recurring_workflow_steps';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<RecurringWorkflowStepRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('workflow_id')) {
+      context.handle(
+          _workflowIdMeta,
+          workflowId.isAcceptableOrUnknown(
+              data['workflow_id']!, _workflowIdMeta));
+    } else if (isInserting) {
+      context.missing(_workflowIdMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(_sortOrderMeta,
+          sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta));
+    }
+    if (data.containsKey('step_type')) {
+      context.handle(_stepTypeMeta,
+          stepType.isAcceptableOrUnknown(data['step_type']!, _stepTypeMeta));
+    } else if (isInserting) {
+      context.missing(_stepTypeMeta);
+    }
+    if (data.containsKey('amount_mode')) {
+      context.handle(
+          _amountModeMeta,
+          amountMode.isAcceptableOrUnknown(
+              data['amount_mode']!, _amountModeMeta));
+    }
+    if (data.containsKey('amount_minor')) {
+      context.handle(
+          _amountMinorMeta,
+          amountMinor.isAcceptableOrUnknown(
+              data['amount_minor']!, _amountMinorMeta));
+    }
+    if (data.containsKey('percent_bps')) {
+      context.handle(
+          _percentBpsMeta,
+          percentBps.isAcceptableOrUnknown(
+              data['percent_bps']!, _percentBpsMeta));
+    }
+    if (data.containsKey('asset_buy_basis')) {
+      context.handle(
+          _assetBuyBasisMeta,
+          assetBuyBasis.isAcceptableOrUnknown(
+              data['asset_buy_basis']!, _assetBuyBasisMeta));
+    }
+    if (data.containsKey('fee_minor')) {
+      context.handle(_feeMinorMeta,
+          feeMinor.isAcceptableOrUnknown(data['fee_minor']!, _feeMinorMeta));
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(_accountIdMeta,
+          accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta));
+    }
+    if (data.containsKey('to_account_id')) {
+      context.handle(
+          _toAccountIdMeta,
+          toAccountId.isAcceptableOrUnknown(
+              data['to_account_id']!, _toAccountIdMeta));
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+          _categoryIdMeta,
+          categoryId.isAcceptableOrUnknown(
+              data['category_id']!, _categoryIdMeta));
+    }
+    if (data.containsKey('to_category_id')) {
+      context.handle(
+          _toCategoryIdMeta,
+          toCategoryId.isAcceptableOrUnknown(
+              data['to_category_id']!, _toCategoryIdMeta));
+    }
+    if (data.containsKey('asset_id')) {
+      context.handle(_assetIdMeta,
+          assetId.isAcceptableOrUnknown(data['asset_id']!, _assetIdMeta));
+    }
+    if (data.containsKey('memo')) {
+      context.handle(
+          _memoMeta, memo.isAcceptableOrUnknown(data['memo']!, _memoMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  RecurringWorkflowStepRow map(Map<String, dynamic> data,
+      {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RecurringWorkflowStepRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      workflowId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}workflow_id'])!,
+      sortOrder: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
+      stepType: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}step_type'])!,
+      amountMode: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}amount_mode'])!,
+      amountMinor: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}amount_minor'])!,
+      percentBps: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}percent_bps']),
+      units: $RecurringWorkflowStepsTable.$converterunitsn.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.string, data['${effectivePrefix}units'])),
+      assetBuyBasis: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}asset_buy_basis']),
+      unitPriceOverride: $RecurringWorkflowStepsTable
+          .$converterunitPriceOverriden
+          .fromSql(attachedDatabase.typeMapping.read(DriftSqlType.string,
+              data['${effectivePrefix}unit_price_override'])),
+      feeMinor: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}fee_minor'])!,
+      accountId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}account_id']),
+      toAccountId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}to_account_id']),
+      categoryId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category_id']),
+      toCategoryId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}to_category_id']),
+      assetId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}asset_id']),
+      memo: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}memo']),
+    );
+  }
+
+  @override
+  $RecurringWorkflowStepsTable createAlias(String alias) {
+    return $RecurringWorkflowStepsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<Decimal, String> $converterunits =
+      const DecimalTextConverter();
+  static TypeConverter<Decimal?, String?> $converterunitsn =
+      NullAwareTypeConverter.wrap($converterunits);
+  static TypeConverter<Decimal, String> $converterunitPriceOverride =
+      const DecimalTextConverter();
+  static TypeConverter<Decimal?, String?> $converterunitPriceOverriden =
+      NullAwareTypeConverter.wrap($converterunitPriceOverride);
+}
+
+class RecurringWorkflowStepRow extends DataClass
+    implements Insertable<RecurringWorkflowStepRow> {
+  final String id;
+  final String workflowId;
+  final int sortOrder;
+
+  /// 'deposit', 'withdrawal', 'account_transfer', 'category_reallocation', 'asset_buy'
+  final String stepType;
+
+  /// 'fixed' or 'percent_of_step1'
+  final String amountMode;
+  final int amountMinor;
+  final int? percentBps;
+  final Decimal? units;
+
+  /// 'cash_budget' or 'fixed_units' (for asset_buy)
+  final String? assetBuyBasis;
+  final Decimal? unitPriceOverride;
+  final int feeMinor;
+  final String? accountId;
+  final String? toAccountId;
+  final String? categoryId;
+  final String? toCategoryId;
+  final String? assetId;
+  final String? memo;
+  const RecurringWorkflowStepRow(
+      {required this.id,
+      required this.workflowId,
+      required this.sortOrder,
+      required this.stepType,
+      required this.amountMode,
+      required this.amountMinor,
+      this.percentBps,
+      this.units,
+      this.assetBuyBasis,
+      this.unitPriceOverride,
+      required this.feeMinor,
+      this.accountId,
+      this.toAccountId,
+      this.categoryId,
+      this.toCategoryId,
+      this.assetId,
+      this.memo});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['workflow_id'] = Variable<String>(workflowId);
+    map['sort_order'] = Variable<int>(sortOrder);
+    map['step_type'] = Variable<String>(stepType);
+    map['amount_mode'] = Variable<String>(amountMode);
+    map['amount_minor'] = Variable<int>(amountMinor);
+    if (!nullToAbsent || percentBps != null) {
+      map['percent_bps'] = Variable<int>(percentBps);
+    }
+    if (!nullToAbsent || units != null) {
+      map['units'] = Variable<String>(
+          $RecurringWorkflowStepsTable.$converterunitsn.toSql(units));
+    }
+    if (!nullToAbsent || assetBuyBasis != null) {
+      map['asset_buy_basis'] = Variable<String>(assetBuyBasis);
+    }
+    if (!nullToAbsent || unitPriceOverride != null) {
+      map['unit_price_override'] = Variable<String>($RecurringWorkflowStepsTable
+          .$converterunitPriceOverriden
+          .toSql(unitPriceOverride));
+    }
+    map['fee_minor'] = Variable<int>(feeMinor);
+    if (!nullToAbsent || accountId != null) {
+      map['account_id'] = Variable<String>(accountId);
+    }
+    if (!nullToAbsent || toAccountId != null) {
+      map['to_account_id'] = Variable<String>(toAccountId);
+    }
+    if (!nullToAbsent || categoryId != null) {
+      map['category_id'] = Variable<String>(categoryId);
+    }
+    if (!nullToAbsent || toCategoryId != null) {
+      map['to_category_id'] = Variable<String>(toCategoryId);
+    }
+    if (!nullToAbsent || assetId != null) {
+      map['asset_id'] = Variable<String>(assetId);
+    }
+    if (!nullToAbsent || memo != null) {
+      map['memo'] = Variable<String>(memo);
+    }
+    return map;
+  }
+
+  RecurringWorkflowStepsCompanion toCompanion(bool nullToAbsent) {
+    return RecurringWorkflowStepsCompanion(
+      id: Value(id),
+      workflowId: Value(workflowId),
+      sortOrder: Value(sortOrder),
+      stepType: Value(stepType),
+      amountMode: Value(amountMode),
+      amountMinor: Value(amountMinor),
+      percentBps: percentBps == null && nullToAbsent
+          ? const Value.absent()
+          : Value(percentBps),
+      units:
+          units == null && nullToAbsent ? const Value.absent() : Value(units),
+      assetBuyBasis: assetBuyBasis == null && nullToAbsent
+          ? const Value.absent()
+          : Value(assetBuyBasis),
+      unitPriceOverride: unitPriceOverride == null && nullToAbsent
+          ? const Value.absent()
+          : Value(unitPriceOverride),
+      feeMinor: Value(feeMinor),
+      accountId: accountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(accountId),
+      toAccountId: toAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toAccountId),
+      categoryId: categoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryId),
+      toCategoryId: toCategoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toCategoryId),
+      assetId: assetId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(assetId),
+      memo: memo == null && nullToAbsent ? const Value.absent() : Value(memo),
+    );
+  }
+
+  factory RecurringWorkflowStepRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RecurringWorkflowStepRow(
+      id: serializer.fromJson<String>(json['id']),
+      workflowId: serializer.fromJson<String>(json['workflowId']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      stepType: serializer.fromJson<String>(json['stepType']),
+      amountMode: serializer.fromJson<String>(json['amountMode']),
+      amountMinor: serializer.fromJson<int>(json['amountMinor']),
+      percentBps: serializer.fromJson<int?>(json['percentBps']),
+      units: serializer.fromJson<Decimal?>(json['units']),
+      assetBuyBasis: serializer.fromJson<String?>(json['assetBuyBasis']),
+      unitPriceOverride:
+          serializer.fromJson<Decimal?>(json['unitPriceOverride']),
+      feeMinor: serializer.fromJson<int>(json['feeMinor']),
+      accountId: serializer.fromJson<String?>(json['accountId']),
+      toAccountId: serializer.fromJson<String?>(json['toAccountId']),
+      categoryId: serializer.fromJson<String?>(json['categoryId']),
+      toCategoryId: serializer.fromJson<String?>(json['toCategoryId']),
+      assetId: serializer.fromJson<String?>(json['assetId']),
+      memo: serializer.fromJson<String?>(json['memo']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'workflowId': serializer.toJson<String>(workflowId),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'stepType': serializer.toJson<String>(stepType),
+      'amountMode': serializer.toJson<String>(amountMode),
+      'amountMinor': serializer.toJson<int>(amountMinor),
+      'percentBps': serializer.toJson<int?>(percentBps),
+      'units': serializer.toJson<Decimal?>(units),
+      'assetBuyBasis': serializer.toJson<String?>(assetBuyBasis),
+      'unitPriceOverride': serializer.toJson<Decimal?>(unitPriceOverride),
+      'feeMinor': serializer.toJson<int>(feeMinor),
+      'accountId': serializer.toJson<String?>(accountId),
+      'toAccountId': serializer.toJson<String?>(toAccountId),
+      'categoryId': serializer.toJson<String?>(categoryId),
+      'toCategoryId': serializer.toJson<String?>(toCategoryId),
+      'assetId': serializer.toJson<String?>(assetId),
+      'memo': serializer.toJson<String?>(memo),
+    };
+  }
+
+  RecurringWorkflowStepRow copyWith(
+          {String? id,
+          String? workflowId,
+          int? sortOrder,
+          String? stepType,
+          String? amountMode,
+          int? amountMinor,
+          Value<int?> percentBps = const Value.absent(),
+          Value<Decimal?> units = const Value.absent(),
+          Value<String?> assetBuyBasis = const Value.absent(),
+          Value<Decimal?> unitPriceOverride = const Value.absent(),
+          int? feeMinor,
+          Value<String?> accountId = const Value.absent(),
+          Value<String?> toAccountId = const Value.absent(),
+          Value<String?> categoryId = const Value.absent(),
+          Value<String?> toCategoryId = const Value.absent(),
+          Value<String?> assetId = const Value.absent(),
+          Value<String?> memo = const Value.absent()}) =>
+      RecurringWorkflowStepRow(
+        id: id ?? this.id,
+        workflowId: workflowId ?? this.workflowId,
+        sortOrder: sortOrder ?? this.sortOrder,
+        stepType: stepType ?? this.stepType,
+        amountMode: amountMode ?? this.amountMode,
+        amountMinor: amountMinor ?? this.amountMinor,
+        percentBps: percentBps.present ? percentBps.value : this.percentBps,
+        units: units.present ? units.value : this.units,
+        assetBuyBasis:
+            assetBuyBasis.present ? assetBuyBasis.value : this.assetBuyBasis,
+        unitPriceOverride: unitPriceOverride.present
+            ? unitPriceOverride.value
+            : this.unitPriceOverride,
+        feeMinor: feeMinor ?? this.feeMinor,
+        accountId: accountId.present ? accountId.value : this.accountId,
+        toAccountId: toAccountId.present ? toAccountId.value : this.toAccountId,
+        categoryId: categoryId.present ? categoryId.value : this.categoryId,
+        toCategoryId:
+            toCategoryId.present ? toCategoryId.value : this.toCategoryId,
+        assetId: assetId.present ? assetId.value : this.assetId,
+        memo: memo.present ? memo.value : this.memo,
+      );
+  RecurringWorkflowStepRow copyWithCompanion(
+      RecurringWorkflowStepsCompanion data) {
+    return RecurringWorkflowStepRow(
+      id: data.id.present ? data.id.value : this.id,
+      workflowId:
+          data.workflowId.present ? data.workflowId.value : this.workflowId,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      stepType: data.stepType.present ? data.stepType.value : this.stepType,
+      amountMode:
+          data.amountMode.present ? data.amountMode.value : this.amountMode,
+      amountMinor:
+          data.amountMinor.present ? data.amountMinor.value : this.amountMinor,
+      percentBps:
+          data.percentBps.present ? data.percentBps.value : this.percentBps,
+      units: data.units.present ? data.units.value : this.units,
+      assetBuyBasis: data.assetBuyBasis.present
+          ? data.assetBuyBasis.value
+          : this.assetBuyBasis,
+      unitPriceOverride: data.unitPriceOverride.present
+          ? data.unitPriceOverride.value
+          : this.unitPriceOverride,
+      feeMinor: data.feeMinor.present ? data.feeMinor.value : this.feeMinor,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      toAccountId:
+          data.toAccountId.present ? data.toAccountId.value : this.toAccountId,
+      categoryId:
+          data.categoryId.present ? data.categoryId.value : this.categoryId,
+      toCategoryId: data.toCategoryId.present
+          ? data.toCategoryId.value
+          : this.toCategoryId,
+      assetId: data.assetId.present ? data.assetId.value : this.assetId,
+      memo: data.memo.present ? data.memo.value : this.memo,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecurringWorkflowStepRow(')
+          ..write('id: $id, ')
+          ..write('workflowId: $workflowId, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('stepType: $stepType, ')
+          ..write('amountMode: $amountMode, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('percentBps: $percentBps, ')
+          ..write('units: $units, ')
+          ..write('assetBuyBasis: $assetBuyBasis, ')
+          ..write('unitPriceOverride: $unitPriceOverride, ')
+          ..write('feeMinor: $feeMinor, ')
+          ..write('accountId: $accountId, ')
+          ..write('toAccountId: $toAccountId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('toCategoryId: $toCategoryId, ')
+          ..write('assetId: $assetId, ')
+          ..write('memo: $memo')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      workflowId,
+      sortOrder,
+      stepType,
+      amountMode,
+      amountMinor,
+      percentBps,
+      units,
+      assetBuyBasis,
+      unitPriceOverride,
+      feeMinor,
+      accountId,
+      toAccountId,
+      categoryId,
+      toCategoryId,
+      assetId,
+      memo);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RecurringWorkflowStepRow &&
+          other.id == this.id &&
+          other.workflowId == this.workflowId &&
+          other.sortOrder == this.sortOrder &&
+          other.stepType == this.stepType &&
+          other.amountMode == this.amountMode &&
+          other.amountMinor == this.amountMinor &&
+          other.percentBps == this.percentBps &&
+          other.units == this.units &&
+          other.assetBuyBasis == this.assetBuyBasis &&
+          other.unitPriceOverride == this.unitPriceOverride &&
+          other.feeMinor == this.feeMinor &&
+          other.accountId == this.accountId &&
+          other.toAccountId == this.toAccountId &&
+          other.categoryId == this.categoryId &&
+          other.toCategoryId == this.toCategoryId &&
+          other.assetId == this.assetId &&
+          other.memo == this.memo);
+}
+
+class RecurringWorkflowStepsCompanion
+    extends UpdateCompanion<RecurringWorkflowStepRow> {
+  final Value<String> id;
+  final Value<String> workflowId;
+  final Value<int> sortOrder;
+  final Value<String> stepType;
+  final Value<String> amountMode;
+  final Value<int> amountMinor;
+  final Value<int?> percentBps;
+  final Value<Decimal?> units;
+  final Value<String?> assetBuyBasis;
+  final Value<Decimal?> unitPriceOverride;
+  final Value<int> feeMinor;
+  final Value<String?> accountId;
+  final Value<String?> toAccountId;
+  final Value<String?> categoryId;
+  final Value<String?> toCategoryId;
+  final Value<String?> assetId;
+  final Value<String?> memo;
+  final Value<int> rowid;
+  const RecurringWorkflowStepsCompanion({
+    this.id = const Value.absent(),
+    this.workflowId = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.stepType = const Value.absent(),
+    this.amountMode = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.percentBps = const Value.absent(),
+    this.units = const Value.absent(),
+    this.assetBuyBasis = const Value.absent(),
+    this.unitPriceOverride = const Value.absent(),
+    this.feeMinor = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.toAccountId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.toCategoryId = const Value.absent(),
+    this.assetId = const Value.absent(),
+    this.memo = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RecurringWorkflowStepsCompanion.insert({
+    required String id,
+    required String workflowId,
+    this.sortOrder = const Value.absent(),
+    required String stepType,
+    this.amountMode = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.percentBps = const Value.absent(),
+    this.units = const Value.absent(),
+    this.assetBuyBasis = const Value.absent(),
+    this.unitPriceOverride = const Value.absent(),
+    this.feeMinor = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.toAccountId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.toCategoryId = const Value.absent(),
+    this.assetId = const Value.absent(),
+    this.memo = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        workflowId = Value(workflowId),
+        stepType = Value(stepType);
+  static Insertable<RecurringWorkflowStepRow> custom({
+    Expression<String>? id,
+    Expression<String>? workflowId,
+    Expression<int>? sortOrder,
+    Expression<String>? stepType,
+    Expression<String>? amountMode,
+    Expression<int>? amountMinor,
+    Expression<int>? percentBps,
+    Expression<String>? units,
+    Expression<String>? assetBuyBasis,
+    Expression<String>? unitPriceOverride,
+    Expression<int>? feeMinor,
+    Expression<String>? accountId,
+    Expression<String>? toAccountId,
+    Expression<String>? categoryId,
+    Expression<String>? toCategoryId,
+    Expression<String>? assetId,
+    Expression<String>? memo,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (workflowId != null) 'workflow_id': workflowId,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (stepType != null) 'step_type': stepType,
+      if (amountMode != null) 'amount_mode': amountMode,
+      if (amountMinor != null) 'amount_minor': amountMinor,
+      if (percentBps != null) 'percent_bps': percentBps,
+      if (units != null) 'units': units,
+      if (assetBuyBasis != null) 'asset_buy_basis': assetBuyBasis,
+      if (unitPriceOverride != null) 'unit_price_override': unitPriceOverride,
+      if (feeMinor != null) 'fee_minor': feeMinor,
+      if (accountId != null) 'account_id': accountId,
+      if (toAccountId != null) 'to_account_id': toAccountId,
+      if (categoryId != null) 'category_id': categoryId,
+      if (toCategoryId != null) 'to_category_id': toCategoryId,
+      if (assetId != null) 'asset_id': assetId,
+      if (memo != null) 'memo': memo,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RecurringWorkflowStepsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? workflowId,
+      Value<int>? sortOrder,
+      Value<String>? stepType,
+      Value<String>? amountMode,
+      Value<int>? amountMinor,
+      Value<int?>? percentBps,
+      Value<Decimal?>? units,
+      Value<String?>? assetBuyBasis,
+      Value<Decimal?>? unitPriceOverride,
+      Value<int>? feeMinor,
+      Value<String?>? accountId,
+      Value<String?>? toAccountId,
+      Value<String?>? categoryId,
+      Value<String?>? toCategoryId,
+      Value<String?>? assetId,
+      Value<String?>? memo,
+      Value<int>? rowid}) {
+    return RecurringWorkflowStepsCompanion(
+      id: id ?? this.id,
+      workflowId: workflowId ?? this.workflowId,
+      sortOrder: sortOrder ?? this.sortOrder,
+      stepType: stepType ?? this.stepType,
+      amountMode: amountMode ?? this.amountMode,
+      amountMinor: amountMinor ?? this.amountMinor,
+      percentBps: percentBps ?? this.percentBps,
+      units: units ?? this.units,
+      assetBuyBasis: assetBuyBasis ?? this.assetBuyBasis,
+      unitPriceOverride: unitPriceOverride ?? this.unitPriceOverride,
+      feeMinor: feeMinor ?? this.feeMinor,
+      accountId: accountId ?? this.accountId,
+      toAccountId: toAccountId ?? this.toAccountId,
+      categoryId: categoryId ?? this.categoryId,
+      toCategoryId: toCategoryId ?? this.toCategoryId,
+      assetId: assetId ?? this.assetId,
+      memo: memo ?? this.memo,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (workflowId.present) {
+      map['workflow_id'] = Variable<String>(workflowId.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (stepType.present) {
+      map['step_type'] = Variable<String>(stepType.value);
+    }
+    if (amountMode.present) {
+      map['amount_mode'] = Variable<String>(amountMode.value);
+    }
+    if (amountMinor.present) {
+      map['amount_minor'] = Variable<int>(amountMinor.value);
+    }
+    if (percentBps.present) {
+      map['percent_bps'] = Variable<int>(percentBps.value);
+    }
+    if (units.present) {
+      map['units'] = Variable<String>(
+          $RecurringWorkflowStepsTable.$converterunitsn.toSql(units.value));
+    }
+    if (assetBuyBasis.present) {
+      map['asset_buy_basis'] = Variable<String>(assetBuyBasis.value);
+    }
+    if (unitPriceOverride.present) {
+      map['unit_price_override'] = Variable<String>($RecurringWorkflowStepsTable
+          .$converterunitPriceOverriden
+          .toSql(unitPriceOverride.value));
+    }
+    if (feeMinor.present) {
+      map['fee_minor'] = Variable<int>(feeMinor.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (toAccountId.present) {
+      map['to_account_id'] = Variable<String>(toAccountId.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (toCategoryId.present) {
+      map['to_category_id'] = Variable<String>(toCategoryId.value);
+    }
+    if (assetId.present) {
+      map['asset_id'] = Variable<String>(assetId.value);
+    }
+    if (memo.present) {
+      map['memo'] = Variable<String>(memo.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecurringWorkflowStepsCompanion(')
+          ..write('id: $id, ')
+          ..write('workflowId: $workflowId, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('stepType: $stepType, ')
+          ..write('amountMode: $amountMode, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('percentBps: $percentBps, ')
+          ..write('units: $units, ')
+          ..write('assetBuyBasis: $assetBuyBasis, ')
+          ..write('unitPriceOverride: $unitPriceOverride, ')
+          ..write('feeMinor: $feeMinor, ')
+          ..write('accountId: $accountId, ')
+          ..write('toAccountId: $toAccountId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('toCategoryId: $toCategoryId, ')
+          ..write('assetId: $assetId, ')
+          ..write('memo: $memo, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -5397,6 +7170,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SplitTemplateItemsTable splitTemplateItems =
       $SplitTemplateItemsTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
+  late final $RecurringWorkflowsTable recurringWorkflows =
+      $RecurringWorkflowsTable(this);
+  late final $RecurringWorkflowStepsTable recurringWorkflowSteps =
+      $RecurringWorkflowStepsTable(this);
   late final AccountDao accountDao = AccountDao(this as AppDatabase);
   late final CategoryDao categoryDao = CategoryDao(this as AppDatabase);
   late final InvestmentDao investmentDao = InvestmentDao(this as AppDatabase);
@@ -5405,6 +7182,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       MarketCacheDao(this as AppDatabase);
   late final SegregatedAnalyticsDao segregatedAnalyticsDao =
       SegregatedAnalyticsDao(this as AppDatabase);
+  late final RecurringDao recurringDao = RecurringDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5420,7 +7198,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         fxRates,
         splitTemplates,
         splitTemplateItems,
-        appSettings
+        appSettings,
+        recurringWorkflows,
+        recurringWorkflowSteps
       ];
 }
 
@@ -5679,6 +7459,7 @@ typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
   Value<bool> isArchived,
   Value<int> sortOrder,
   Value<int?> monthlyBudgetCapMinor,
+  Value<String> budgetCapCurrency,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -5694,6 +7475,7 @@ typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
   Value<bool> isArchived,
   Value<int> sortOrder,
   Value<int?> monthlyBudgetCapMinor,
+  Value<String> budgetCapCurrency,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -5737,6 +7519,10 @@ class $$CategoriesTableFilterComposer
 
   ColumnFilters<int> get monthlyBudgetCapMinor => $composableBuilder(
       column: $table.monthlyBudgetCapMinor,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get budgetCapCurrency => $composableBuilder(
+      column: $table.budgetCapCurrency,
       builder: (column) => ColumnFilters(column));
 
   ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
@@ -5791,6 +7577,10 @@ class $$CategoriesTableOrderingComposer
       column: $table.monthlyBudgetCapMinor,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get budgetCapCurrency => $composableBuilder(
+      column: $table.budgetCapCurrency,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<int> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
 
@@ -5837,6 +7627,9 @@ class $$CategoriesTableAnnotationComposer
   GeneratedColumn<int> get monthlyBudgetCapMinor => $composableBuilder(
       column: $table.monthlyBudgetCapMinor, builder: (column) => column);
 
+  GeneratedColumn<String> get budgetCapCurrency => $composableBuilder(
+      column: $table.budgetCapCurrency, builder: (column) => column);
+
   GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -5877,6 +7670,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             Value<bool> isArchived = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
             Value<int?> monthlyBudgetCapMinor = const Value.absent(),
+            Value<String> budgetCapCurrency = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
@@ -5892,6 +7686,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             isArchived: isArchived,
             sortOrder: sortOrder,
             monthlyBudgetCapMinor: monthlyBudgetCapMinor,
+            budgetCapCurrency: budgetCapCurrency,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -5907,6 +7702,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             Value<bool> isArchived = const Value.absent(),
             Value<int> sortOrder = const Value.absent(),
             Value<int?> monthlyBudgetCapMinor = const Value.absent(),
+            Value<String> budgetCapCurrency = const Value.absent(),
             required DateTime createdAt,
             required DateTime updatedAt,
             Value<int> rowid = const Value.absent(),
@@ -5922,6 +7718,7 @@ class $$CategoriesTableTableManager extends RootTableManager<
             isArchived: isArchived,
             sortOrder: sortOrder,
             monthlyBudgetCapMinor: monthlyBudgetCapMinor,
+            budgetCapCurrency: budgetCapCurrency,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -8035,6 +9832,765 @@ typedef $$AppSettingsTableProcessedTableManager = ProcessedTableManager<
     ),
     AppSettingRow,
     PrefetchHooks Function()>;
+typedef $$RecurringWorkflowsTableCreateCompanionBuilder
+    = RecurringWorkflowsCompanion Function({
+  required String id,
+  required String title,
+  Value<bool> isActive,
+  required String frequency,
+  Value<int> intervalCount,
+  Value<String> weekdaysCsv,
+  Value<int?> dayOfMonth,
+  Value<int?> monthOfYear,
+  required DateTime startDate,
+  Value<DateTime?> endDate,
+  Value<int?> maxOccurrences,
+  Value<int> occurrencesCompleted,
+  required String executionBehavior,
+  Value<DateTime?> nextRunAt,
+  Value<DateTime?> lastRunAt,
+  Value<String?> lastError,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$RecurringWorkflowsTableUpdateCompanionBuilder
+    = RecurringWorkflowsCompanion Function({
+  Value<String> id,
+  Value<String> title,
+  Value<bool> isActive,
+  Value<String> frequency,
+  Value<int> intervalCount,
+  Value<String> weekdaysCsv,
+  Value<int?> dayOfMonth,
+  Value<int?> monthOfYear,
+  Value<DateTime> startDate,
+  Value<DateTime?> endDate,
+  Value<int?> maxOccurrences,
+  Value<int> occurrencesCompleted,
+  Value<String> executionBehavior,
+  Value<DateTime?> nextRunAt,
+  Value<DateTime?> lastRunAt,
+  Value<String?> lastError,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$RecurringWorkflowsTableFilterComposer
+    extends Composer<_$AppDatabase, $RecurringWorkflowsTable> {
+  $$RecurringWorkflowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get title => $composableBuilder(
+      column: $table.title, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get frequency => $composableBuilder(
+      column: $table.frequency, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get intervalCount => $composableBuilder(
+      column: $table.intervalCount, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get weekdaysCsv => $composableBuilder(
+      column: $table.weekdaysCsv, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get dayOfMonth => $composableBuilder(
+      column: $table.dayOfMonth, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get monthOfYear => $composableBuilder(
+      column: $table.monthOfYear, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get startDate =>
+      $composableBuilder(
+          column: $table.startDate,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get endDate =>
+      $composableBuilder(
+          column: $table.endDate,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<int> get maxOccurrences => $composableBuilder(
+      column: $table.maxOccurrences,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get occurrencesCompleted => $composableBuilder(
+      column: $table.occurrencesCompleted,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get executionBehavior => $composableBuilder(
+      column: $table.executionBehavior,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get nextRunAt =>
+      $composableBuilder(
+          column: $table.nextRunAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get lastRunAt =>
+      $composableBuilder(
+          column: $table.lastRunAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<String> get lastError => $composableBuilder(
+      column: $table.lastError, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+          column: $table.createdAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+          column: $table.updatedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$RecurringWorkflowsTableOrderingComposer
+    extends Composer<_$AppDatabase, $RecurringWorkflowsTable> {
+  $$RecurringWorkflowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get title => $composableBuilder(
+      column: $table.title, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get frequency => $composableBuilder(
+      column: $table.frequency, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get intervalCount => $composableBuilder(
+      column: $table.intervalCount,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get weekdaysCsv => $composableBuilder(
+      column: $table.weekdaysCsv, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get dayOfMonth => $composableBuilder(
+      column: $table.dayOfMonth, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get monthOfYear => $composableBuilder(
+      column: $table.monthOfYear, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get startDate => $composableBuilder(
+      column: $table.startDate, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get endDate => $composableBuilder(
+      column: $table.endDate, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get maxOccurrences => $composableBuilder(
+      column: $table.maxOccurrences,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get occurrencesCompleted => $composableBuilder(
+      column: $table.occurrencesCompleted,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get executionBehavior => $composableBuilder(
+      column: $table.executionBehavior,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get nextRunAt => $composableBuilder(
+      column: $table.nextRunAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get lastRunAt => $composableBuilder(
+      column: $table.lastRunAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get lastError => $composableBuilder(
+      column: $table.lastError, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$RecurringWorkflowsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RecurringWorkflowsTable> {
+  $$RecurringWorkflowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<String> get frequency =>
+      $composableBuilder(column: $table.frequency, builder: (column) => column);
+
+  GeneratedColumn<int> get intervalCount => $composableBuilder(
+      column: $table.intervalCount, builder: (column) => column);
+
+  GeneratedColumn<String> get weekdaysCsv => $composableBuilder(
+      column: $table.weekdaysCsv, builder: (column) => column);
+
+  GeneratedColumn<int> get dayOfMonth => $composableBuilder(
+      column: $table.dayOfMonth, builder: (column) => column);
+
+  GeneratedColumn<int> get monthOfYear => $composableBuilder(
+      column: $table.monthOfYear, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get startDate =>
+      $composableBuilder(column: $table.startDate, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime?, int> get endDate =>
+      $composableBuilder(column: $table.endDate, builder: (column) => column);
+
+  GeneratedColumn<int> get maxOccurrences => $composableBuilder(
+      column: $table.maxOccurrences, builder: (column) => column);
+
+  GeneratedColumn<int> get occurrencesCompleted => $composableBuilder(
+      column: $table.occurrencesCompleted, builder: (column) => column);
+
+  GeneratedColumn<String> get executionBehavior => $composableBuilder(
+      column: $table.executionBehavior, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime?, int> get nextRunAt =>
+      $composableBuilder(column: $table.nextRunAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime?, int> get lastRunAt =>
+      $composableBuilder(column: $table.lastRunAt, builder: (column) => column);
+
+  GeneratedColumn<String> get lastError =>
+      $composableBuilder(column: $table.lastError, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$RecurringWorkflowsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $RecurringWorkflowsTable,
+    RecurringWorkflowRow,
+    $$RecurringWorkflowsTableFilterComposer,
+    $$RecurringWorkflowsTableOrderingComposer,
+    $$RecurringWorkflowsTableAnnotationComposer,
+    $$RecurringWorkflowsTableCreateCompanionBuilder,
+    $$RecurringWorkflowsTableUpdateCompanionBuilder,
+    (
+      RecurringWorkflowRow,
+      BaseReferences<_$AppDatabase, $RecurringWorkflowsTable,
+          RecurringWorkflowRow>
+    ),
+    RecurringWorkflowRow,
+    PrefetchHooks Function()> {
+  $$RecurringWorkflowsTableTableManager(
+      _$AppDatabase db, $RecurringWorkflowsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RecurringWorkflowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RecurringWorkflowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RecurringWorkflowsTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> title = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            Value<String> frequency = const Value.absent(),
+            Value<int> intervalCount = const Value.absent(),
+            Value<String> weekdaysCsv = const Value.absent(),
+            Value<int?> dayOfMonth = const Value.absent(),
+            Value<int?> monthOfYear = const Value.absent(),
+            Value<DateTime> startDate = const Value.absent(),
+            Value<DateTime?> endDate = const Value.absent(),
+            Value<int?> maxOccurrences = const Value.absent(),
+            Value<int> occurrencesCompleted = const Value.absent(),
+            Value<String> executionBehavior = const Value.absent(),
+            Value<DateTime?> nextRunAt = const Value.absent(),
+            Value<DateTime?> lastRunAt = const Value.absent(),
+            Value<String?> lastError = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              RecurringWorkflowsCompanion(
+            id: id,
+            title: title,
+            isActive: isActive,
+            frequency: frequency,
+            intervalCount: intervalCount,
+            weekdaysCsv: weekdaysCsv,
+            dayOfMonth: dayOfMonth,
+            monthOfYear: monthOfYear,
+            startDate: startDate,
+            endDate: endDate,
+            maxOccurrences: maxOccurrences,
+            occurrencesCompleted: occurrencesCompleted,
+            executionBehavior: executionBehavior,
+            nextRunAt: nextRunAt,
+            lastRunAt: lastRunAt,
+            lastError: lastError,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String title,
+            Value<bool> isActive = const Value.absent(),
+            required String frequency,
+            Value<int> intervalCount = const Value.absent(),
+            Value<String> weekdaysCsv = const Value.absent(),
+            Value<int?> dayOfMonth = const Value.absent(),
+            Value<int?> monthOfYear = const Value.absent(),
+            required DateTime startDate,
+            Value<DateTime?> endDate = const Value.absent(),
+            Value<int?> maxOccurrences = const Value.absent(),
+            Value<int> occurrencesCompleted = const Value.absent(),
+            required String executionBehavior,
+            Value<DateTime?> nextRunAt = const Value.absent(),
+            Value<DateTime?> lastRunAt = const Value.absent(),
+            Value<String?> lastError = const Value.absent(),
+            required DateTime createdAt,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              RecurringWorkflowsCompanion.insert(
+            id: id,
+            title: title,
+            isActive: isActive,
+            frequency: frequency,
+            intervalCount: intervalCount,
+            weekdaysCsv: weekdaysCsv,
+            dayOfMonth: dayOfMonth,
+            monthOfYear: monthOfYear,
+            startDate: startDate,
+            endDate: endDate,
+            maxOccurrences: maxOccurrences,
+            occurrencesCompleted: occurrencesCompleted,
+            executionBehavior: executionBehavior,
+            nextRunAt: nextRunAt,
+            lastRunAt: lastRunAt,
+            lastError: lastError,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$RecurringWorkflowsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $RecurringWorkflowsTable,
+    RecurringWorkflowRow,
+    $$RecurringWorkflowsTableFilterComposer,
+    $$RecurringWorkflowsTableOrderingComposer,
+    $$RecurringWorkflowsTableAnnotationComposer,
+    $$RecurringWorkflowsTableCreateCompanionBuilder,
+    $$RecurringWorkflowsTableUpdateCompanionBuilder,
+    (
+      RecurringWorkflowRow,
+      BaseReferences<_$AppDatabase, $RecurringWorkflowsTable,
+          RecurringWorkflowRow>
+    ),
+    RecurringWorkflowRow,
+    PrefetchHooks Function()>;
+typedef $$RecurringWorkflowStepsTableCreateCompanionBuilder
+    = RecurringWorkflowStepsCompanion Function({
+  required String id,
+  required String workflowId,
+  Value<int> sortOrder,
+  required String stepType,
+  Value<String> amountMode,
+  Value<int> amountMinor,
+  Value<int?> percentBps,
+  Value<Decimal?> units,
+  Value<String?> assetBuyBasis,
+  Value<Decimal?> unitPriceOverride,
+  Value<int> feeMinor,
+  Value<String?> accountId,
+  Value<String?> toAccountId,
+  Value<String?> categoryId,
+  Value<String?> toCategoryId,
+  Value<String?> assetId,
+  Value<String?> memo,
+  Value<int> rowid,
+});
+typedef $$RecurringWorkflowStepsTableUpdateCompanionBuilder
+    = RecurringWorkflowStepsCompanion Function({
+  Value<String> id,
+  Value<String> workflowId,
+  Value<int> sortOrder,
+  Value<String> stepType,
+  Value<String> amountMode,
+  Value<int> amountMinor,
+  Value<int?> percentBps,
+  Value<Decimal?> units,
+  Value<String?> assetBuyBasis,
+  Value<Decimal?> unitPriceOverride,
+  Value<int> feeMinor,
+  Value<String?> accountId,
+  Value<String?> toAccountId,
+  Value<String?> categoryId,
+  Value<String?> toCategoryId,
+  Value<String?> assetId,
+  Value<String?> memo,
+  Value<int> rowid,
+});
+
+class $$RecurringWorkflowStepsTableFilterComposer
+    extends Composer<_$AppDatabase, $RecurringWorkflowStepsTable> {
+  $$RecurringWorkflowStepsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get workflowId => $composableBuilder(
+      column: $table.workflowId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+      column: $table.sortOrder, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get stepType => $composableBuilder(
+      column: $table.stepType, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get amountMode => $composableBuilder(
+      column: $table.amountMode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get amountMinor => $composableBuilder(
+      column: $table.amountMinor, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get percentBps => $composableBuilder(
+      column: $table.percentBps, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Decimal?, Decimal, String> get units =>
+      $composableBuilder(
+          column: $table.units,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<String> get assetBuyBasis => $composableBuilder(
+      column: $table.assetBuyBasis, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Decimal?, Decimal, String>
+      get unitPriceOverride => $composableBuilder(
+          column: $table.unitPriceOverride,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<int> get feeMinor => $composableBuilder(
+      column: $table.feeMinor, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get toAccountId => $composableBuilder(
+      column: $table.toAccountId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get toCategoryId => $composableBuilder(
+      column: $table.toCategoryId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get assetId => $composableBuilder(
+      column: $table.assetId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get memo => $composableBuilder(
+      column: $table.memo, builder: (column) => ColumnFilters(column));
+}
+
+class $$RecurringWorkflowStepsTableOrderingComposer
+    extends Composer<_$AppDatabase, $RecurringWorkflowStepsTable> {
+  $$RecurringWorkflowStepsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get workflowId => $composableBuilder(
+      column: $table.workflowId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+      column: $table.sortOrder, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get stepType => $composableBuilder(
+      column: $table.stepType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get amountMode => $composableBuilder(
+      column: $table.amountMode, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get amountMinor => $composableBuilder(
+      column: $table.amountMinor, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get percentBps => $composableBuilder(
+      column: $table.percentBps, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get units => $composableBuilder(
+      column: $table.units, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get assetBuyBasis => $composableBuilder(
+      column: $table.assetBuyBasis,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get unitPriceOverride => $composableBuilder(
+      column: $table.unitPriceOverride,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get feeMinor => $composableBuilder(
+      column: $table.feeMinor, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get toAccountId => $composableBuilder(
+      column: $table.toAccountId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get toCategoryId => $composableBuilder(
+      column: $table.toCategoryId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get assetId => $composableBuilder(
+      column: $table.assetId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get memo => $composableBuilder(
+      column: $table.memo, builder: (column) => ColumnOrderings(column));
+}
+
+class $$RecurringWorkflowStepsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RecurringWorkflowStepsTable> {
+  $$RecurringWorkflowStepsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get workflowId => $composableBuilder(
+      column: $table.workflowId, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get stepType =>
+      $composableBuilder(column: $table.stepType, builder: (column) => column);
+
+  GeneratedColumn<String> get amountMode => $composableBuilder(
+      column: $table.amountMode, builder: (column) => column);
+
+  GeneratedColumn<int> get amountMinor => $composableBuilder(
+      column: $table.amountMinor, builder: (column) => column);
+
+  GeneratedColumn<int> get percentBps => $composableBuilder(
+      column: $table.percentBps, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Decimal?, String> get units =>
+      $composableBuilder(column: $table.units, builder: (column) => column);
+
+  GeneratedColumn<String> get assetBuyBasis => $composableBuilder(
+      column: $table.assetBuyBasis, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Decimal?, String> get unitPriceOverride =>
+      $composableBuilder(
+          column: $table.unitPriceOverride, builder: (column) => column);
+
+  GeneratedColumn<int> get feeMinor =>
+      $composableBuilder(column: $table.feeMinor, builder: (column) => column);
+
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<String> get toAccountId => $composableBuilder(
+      column: $table.toAccountId, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => column);
+
+  GeneratedColumn<String> get toCategoryId => $composableBuilder(
+      column: $table.toCategoryId, builder: (column) => column);
+
+  GeneratedColumn<String> get assetId =>
+      $composableBuilder(column: $table.assetId, builder: (column) => column);
+
+  GeneratedColumn<String> get memo =>
+      $composableBuilder(column: $table.memo, builder: (column) => column);
+}
+
+class $$RecurringWorkflowStepsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $RecurringWorkflowStepsTable,
+    RecurringWorkflowStepRow,
+    $$RecurringWorkflowStepsTableFilterComposer,
+    $$RecurringWorkflowStepsTableOrderingComposer,
+    $$RecurringWorkflowStepsTableAnnotationComposer,
+    $$RecurringWorkflowStepsTableCreateCompanionBuilder,
+    $$RecurringWorkflowStepsTableUpdateCompanionBuilder,
+    (
+      RecurringWorkflowStepRow,
+      BaseReferences<_$AppDatabase, $RecurringWorkflowStepsTable,
+          RecurringWorkflowStepRow>
+    ),
+    RecurringWorkflowStepRow,
+    PrefetchHooks Function()> {
+  $$RecurringWorkflowStepsTableTableManager(
+      _$AppDatabase db, $RecurringWorkflowStepsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RecurringWorkflowStepsTableFilterComposer(
+                  $db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RecurringWorkflowStepsTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RecurringWorkflowStepsTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> workflowId = const Value.absent(),
+            Value<int> sortOrder = const Value.absent(),
+            Value<String> stepType = const Value.absent(),
+            Value<String> amountMode = const Value.absent(),
+            Value<int> amountMinor = const Value.absent(),
+            Value<int?> percentBps = const Value.absent(),
+            Value<Decimal?> units = const Value.absent(),
+            Value<String?> assetBuyBasis = const Value.absent(),
+            Value<Decimal?> unitPriceOverride = const Value.absent(),
+            Value<int> feeMinor = const Value.absent(),
+            Value<String?> accountId = const Value.absent(),
+            Value<String?> toAccountId = const Value.absent(),
+            Value<String?> categoryId = const Value.absent(),
+            Value<String?> toCategoryId = const Value.absent(),
+            Value<String?> assetId = const Value.absent(),
+            Value<String?> memo = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              RecurringWorkflowStepsCompanion(
+            id: id,
+            workflowId: workflowId,
+            sortOrder: sortOrder,
+            stepType: stepType,
+            amountMode: amountMode,
+            amountMinor: amountMinor,
+            percentBps: percentBps,
+            units: units,
+            assetBuyBasis: assetBuyBasis,
+            unitPriceOverride: unitPriceOverride,
+            feeMinor: feeMinor,
+            accountId: accountId,
+            toAccountId: toAccountId,
+            categoryId: categoryId,
+            toCategoryId: toCategoryId,
+            assetId: assetId,
+            memo: memo,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String workflowId,
+            Value<int> sortOrder = const Value.absent(),
+            required String stepType,
+            Value<String> amountMode = const Value.absent(),
+            Value<int> amountMinor = const Value.absent(),
+            Value<int?> percentBps = const Value.absent(),
+            Value<Decimal?> units = const Value.absent(),
+            Value<String?> assetBuyBasis = const Value.absent(),
+            Value<Decimal?> unitPriceOverride = const Value.absent(),
+            Value<int> feeMinor = const Value.absent(),
+            Value<String?> accountId = const Value.absent(),
+            Value<String?> toAccountId = const Value.absent(),
+            Value<String?> categoryId = const Value.absent(),
+            Value<String?> toCategoryId = const Value.absent(),
+            Value<String?> assetId = const Value.absent(),
+            Value<String?> memo = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              RecurringWorkflowStepsCompanion.insert(
+            id: id,
+            workflowId: workflowId,
+            sortOrder: sortOrder,
+            stepType: stepType,
+            amountMode: amountMode,
+            amountMinor: amountMinor,
+            percentBps: percentBps,
+            units: units,
+            assetBuyBasis: assetBuyBasis,
+            unitPriceOverride: unitPriceOverride,
+            feeMinor: feeMinor,
+            accountId: accountId,
+            toAccountId: toAccountId,
+            categoryId: categoryId,
+            toCategoryId: toCategoryId,
+            assetId: assetId,
+            memo: memo,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$RecurringWorkflowStepsTableProcessedTableManager
+    = ProcessedTableManager<
+        _$AppDatabase,
+        $RecurringWorkflowStepsTable,
+        RecurringWorkflowStepRow,
+        $$RecurringWorkflowStepsTableFilterComposer,
+        $$RecurringWorkflowStepsTableOrderingComposer,
+        $$RecurringWorkflowStepsTableAnnotationComposer,
+        $$RecurringWorkflowStepsTableCreateCompanionBuilder,
+        $$RecurringWorkflowStepsTableUpdateCompanionBuilder,
+        (
+          RecurringWorkflowStepRow,
+          BaseReferences<_$AppDatabase, $RecurringWorkflowStepsTable,
+              RecurringWorkflowStepRow>
+        ),
+        RecurringWorkflowStepRow,
+        PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -8061,4 +10617,9 @@ class $AppDatabaseManager {
       $$SplitTemplateItemsTableTableManager(_db, _db.splitTemplateItems);
   $$AppSettingsTableTableManager get appSettings =>
       $$AppSettingsTableTableManager(_db, _db.appSettings);
+  $$RecurringWorkflowsTableTableManager get recurringWorkflows =>
+      $$RecurringWorkflowsTableTableManager(_db, _db.recurringWorkflows);
+  $$RecurringWorkflowStepsTableTableManager get recurringWorkflowSteps =>
+      $$RecurringWorkflowStepsTableTableManager(
+          _db, _db.recurringWorkflowSteps);
 }

@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
-import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_filter_pill.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
+import 'package:moneymanager_mobile/features/categories/domain/utils/category_tree_builder.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_commands.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/category_picker_field.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_form_fields.dart';
 
 class SimpleCashFormSection extends ConsumerStatefulWidget {
   const SimpleCashFormSection({
@@ -18,7 +21,9 @@ class SimpleCashFormSection extends ConsumerStatefulWidget {
     required this.accounts,
     required this.categories,
     this.quickCategories = const [],
+    this.initialTransaction,
     required this.onSubmitted,
+    this.onUpdated,
     required this.onError,
   });
 
@@ -26,7 +31,9 @@ class SimpleCashFormSection extends ConsumerStatefulWidget {
   final List<Account> accounts;
   final List<Category> categories;
   final List<Category> quickCategories;
+  final LedgerTransaction? initialTransaction;
   final VoidCallback onSubmitted;
+  final ValueChanged<LedgerTransaction>? onUpdated;
   final ValueChanged<String> onError;
 
   @override
@@ -39,15 +46,37 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
   String? _categoryId;
   final _amountCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
+  DateTime _selectedDate = DateTime.now();
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
-    _categoryId = widget.categories.isNotEmpty
-        ? widget.categories.first.id
-        : null;
+    final initial = widget.initialTransaction;
+    if (initial != null) {
+      final primary = initial.entries.isNotEmpty ? initial.entries.first : null;
+      _accountId = primary?.accountId ??
+          (widget.accounts.isNotEmpty ? widget.accounts.first.id : null);
+      _categoryId = primary?.categoryId ??
+          (widget.categories.isNotEmpty ? widget.categories.first.id : null);
+      final totalMinor = initial.entries.fold<int>(
+        0,
+        (sum, e) => sum + e.amountMinor.abs(),
+      );
+      if (totalMinor > 0) {
+        _amountCtrl.text = DecimalMath.minorUnitsToDecimal(
+          totalMinor,
+          initial.txCurrency,
+        ).toString();
+      }
+      _descCtrl.text = initial.description;
+      _selectedDate = initial.occurredAt.toLocal();
+    } else {
+      _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
+      _categoryId = widget.categories.isNotEmpty
+          ? widget.categories.first.id
+          : null;
+    }
   }
 
   @override
@@ -65,89 +94,31 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
           orElse: () => null,
         );
     final currency = selectedAccount?.currency ?? 'IDR';
+    final pathLabels = buildCategoryPathLabels(widget.categories);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LedgerCard(
-          variant: LedgerCardVariant.sunken,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                currency,
-                style: AppTypography.labelLg(color: colors.onSurfaceMuted),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: TextField(
-                  controller: _amountCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  style: AppTypography.headlineLg(color: colors.onSurface)
-                      .copyWith(fontFeatures: AppTypography.tabularFeatures),
-                  decoration: InputDecoration(
-                    hintText: widget.isAdjustment ? '0' : 'Amount',
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        HeroMoneyInputField(
+          controller: _amountCtrl,
+          currencyCode: currency,
+          hintText: widget.isAdjustment ? '0' : 'Amount',
         ),
         const SizedBox(height: AppSpacing.md),
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: _accountId,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'From Account (Daily)',
-                ),
-                items: widget.accounts
-                    .map(
-                      (a) => DropdownMenuItem(
-                        value: a.id,
-                        child: Text(
-                          '${a.name} (${a.currency})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(growable: false),
-                onChanged: (v) => setState(() => _accountId = v),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: _categoryId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'To Category'),
-                items: widget.categories
-                    .map(
-                      (c) => DropdownMenuItem(
-                        value: c.id,
-                        child: Text(
-                          '${'  ' * c.depth}${c.name}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(growable: false),
-                onChanged: (v) => setState(() => _categoryId = v),
-              ),
-            ),
-          ],
+        AccountDropdownField(
+          label: 'From Account (Daily)',
+          value: widget.accounts.any((a) => a.id == _accountId)
+              ? _accountId
+              : null,
+          accounts: widget.accounts,
+          onChanged: (v) => setState(() => _accountId = v),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        CategoryPickerField(
+          label: 'Category',
+          selectedCategoryId: _categoryId,
+          categories: widget.categories,
+          onSelected: (v) => setState(() => _categoryId = v),
         ),
         if (widget.quickCategories.isNotEmpty && !widget.isAdjustment) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -162,7 +133,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
               children: [
                 for (final cat in widget.quickCategories) ...[
                   LedgerFilterPill(
-                    label: cat.name,
+                    label: pathLabels[cat.id] ?? cat.name,
                     selected: _categoryId == cat.id,
                     onTap: () => setState(() => _categoryId = cat.id),
                   ),
@@ -172,6 +143,22 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
             ),
           ),
         ],
+        const SizedBox(height: AppSpacing.md),
+        RecordDatePickerField(
+          selectedDate: _selectedDate,
+          onDateSelected: (d) => setState(() {
+            _selectedDate = widget.initialTransaction == null
+                ? d
+                : DateTime(
+                    d.year,
+                    d.month,
+                    d.day,
+                    _selectedDate.hour,
+                    _selectedDate.minute,
+                    _selectedDate.second,
+                  );
+          }),
+        ),
         const SizedBox(height: AppSpacing.md),
         TextField(
           controller: _descCtrl,
@@ -183,7 +170,9 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
         FilledButton(
           onPressed: _busy ? null : _submit,
           child: Text(
-            widget.isAdjustment ? 'Reconcile Balance' : 'Record Outflow',
+            widget.initialTransaction != null
+                ? 'Save Changes'
+                : (widget.isAdjustment ? 'Reconcile Balance' : 'Record Outflow'),
           ),
         ),
       ],
@@ -202,11 +191,37 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
     }
     final account = widget.accounts.firstWhere((a) => a.id == _accountId);
     final minor = DecimalMath.decimalToMinorUnits(dec, account.currency);
-    final now = DateTime.now().toUtc();
+    final initial = widget.initialTransaction;
+    final occurredAt = initial == null
+        ? normalizePickedDateToUtc(_selectedDate)
+        : _selectedDate.toUtc();
 
     setState(() => _busy = true);
     try {
-      if (widget.isAdjustment) {
+      if (initial != null && !widget.isAdjustment) {
+        final res = await ref.read(updateTransactionUseCaseProvider).execute(
+              UpdateWithdrawalCommand(
+                transactionId: initial.id,
+                accountId: _accountId!,
+                lines: [
+                  CategorySplitAllocation(
+                    categoryId: _categoryId!,
+                    amountMinor: minor,
+                  ),
+                ],
+                occurredAt: occurredAt,
+                description: _descCtrl.text.trim(),
+                note: initial.note,
+              ),
+            );
+        res.fold(
+          onSuccess: (updated) {
+            widget.onUpdated?.call(updated);
+            widget.onSubmitted();
+          },
+          onFailure: (f) => widget.onError(f.message),
+        );
+      } else if (widget.isAdjustment) {
         final res = await ref
             .read(recordBalanceAdjustmentUseCaseProvider)
             .execute(
@@ -214,7 +229,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
                 accountId: _accountId!,
                 categoryId: _categoryId,
                 actualBalanceMinor: minor,
-                occurredAt: now,
+                occurredAt: occurredAt,
                 description: _descCtrl.text.trim(),
               ),
             );
@@ -232,7 +247,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
                     amountMinor: minor,
                   ),
                 ],
-                occurredAt: now,
+                occurredAt: occurredAt,
                 description: _descCtrl.text.trim(),
               ),
             );

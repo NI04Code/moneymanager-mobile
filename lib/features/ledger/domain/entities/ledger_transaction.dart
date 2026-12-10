@@ -99,4 +99,51 @@ class LedgerTransaction {
   final String? externalRef;
   final DateTime createdAt;
   final List<LedgerEntry> entries;
+
+  /// Fee or tax minor units deducted inside this transaction (transfers & trades).
+  int get feeMinor {
+    switch (txType) {
+      case TransactionType.accountTransfer:
+        return entries
+            .where(
+              (e) =>
+                  e.entryRole == LedgerEntryRole.outflow && e.amountMinor < 0,
+            )
+            .fold<int>(0, (sum, e) => sum + e.amountMinor.abs());
+      case TransactionType.assetBuy:
+      case TransactionType.assetSell:
+      case TransactionType.dividend:
+        return entries
+            .where(
+              (e) =>
+                  e.entryRole == LedgerEntryRole.assetBuyFee ||
+                  e.entryRole == LedgerEntryRole.assetSellFee ||
+                  e.entryRole == LedgerEntryRole.dividendFee,
+            )
+            .fold<int>(0, (sum, e) => sum + e.amountMinor.abs());
+      case TransactionType.deposit:
+      case TransactionType.withdrawal:
+      case TransactionType.categoryReallocation:
+      case TransactionType.balanceAdjustment:
+        return 0;
+    }
+  }
+
+  /// Primary display amount in [txCurrency] minor units.
+  ///
+  /// For transfers, reflects total source cash debited (`transferAmount + fee`).
+  int get displayAmountMinor {
+    if (txType == TransactionType.accountTransfer) {
+      if (entries.isEmpty) return 0;
+      final outEntry = entries.firstWhere(
+        (e) => e.entryRole == LedgerEntryRole.transferOut,
+        orElse: () => entries.first,
+      );
+      return outEntry.amountMinor.abs() + feeMinor;
+    }
+    if (txType == TransactionType.categoryReallocation) {
+      return entries.isEmpty ? 0 : entries.first.amountMinor.abs();
+    }
+    return entries.fold<int>(0, (sum, e) => sum + e.amountMinor);
+  }
 }

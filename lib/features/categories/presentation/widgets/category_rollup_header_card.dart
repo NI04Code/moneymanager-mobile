@@ -60,15 +60,28 @@ class CategoryRollupHeaderCard extends StatelessWidget {
               ),
               style: AppTypography.displayLgMobile(color: colors.onSurface),
             ),
+            if (cap != null &&
+                rollup.category.monthlyBudgetCapMinor != null &&
+                rollup.category.budgetCapCurrency.toUpperCase() !=
+                    rollup.baseCurrency.toUpperCase()) ...[
+              const SizedBox(height: 2),
+              MoneyText(
+                'Actual: ${MoneyFormatter.formatMinorUnits(rollup.category.monthlyBudgetCapMinor!, rollup.category.budgetCapCurrency)}',
+                style: AppTypography.labelSm(
+                  color: colors.onSurfaceMuted,
+                  tabular: true,
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
             _GridStats(
-              topLeftLabel: 'Spent MTD',
+              topLeftLabel: 'Monthly Spent',
               topLeftValue: MoneyFormatter.formatMinorUnits(
                 -rollup.spentThisMonthMinor,
                 rollup.baseCurrency,
               ),
               topLeftColor: colors.loss,
-              topRightLabel: 'Remaining',
+              topRightLabel: 'Remaining Budget',
               topRightValue: remaining != null
                   ? MoneyFormatter.formatMinorUnits(
                       remaining,
@@ -76,7 +89,7 @@ class CategoryRollupHeaderCard extends StatelessWidget {
                     )
                   : 'No Cap',
               topRightColor: (remaining ?? 0) < 0 ? colors.loss : colors.onSurface,
-              bottomLeftLabel: 'Allocated Cash',
+              bottomLeftLabel: 'Total Used Cash',
               bottomLeftValue: MoneyFormatter.formatMinorUnits(
                 rollup.uninvestedCashMinor,
                 rollup.baseCurrency,

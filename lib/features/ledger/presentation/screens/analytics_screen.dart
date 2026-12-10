@@ -45,12 +45,6 @@ class AnalyticsScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Segregated Insights',
-                              style: AppTypography.labelSm(
-                                color: colors.onSurfaceMuted,
-                              ),
-                            ),
-                            Text(
                               'Analytics',
                               style: AppTypography.headlineMd(
                                 color: colors.onSurface,
@@ -120,7 +114,7 @@ class AnalyticsScreen extends ConsumerWidget {
                     options: const [
                       LedgerSegmentOption(
                         value: AnalyticsScope.cashflow,
-                        label: 'Daily Analytics',
+                        label: 'Daily Expenses Analytics',
                       ),
                       LedgerSegmentOption(
                         value: AnalyticsScope.investments,

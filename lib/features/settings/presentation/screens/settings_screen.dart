@@ -9,6 +9,7 @@ import 'package:moneymanager_mobile/core/theme/widgets/ledger_segmented_control.
 import 'package:moneymanager_mobile/features/backup/presentation/widgets/backup_dialogs.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
+import 'package:moneymanager_mobile/features/recurring/presentation/screens/recurring_workflows_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -43,11 +44,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _SettingsHeader(onBack: () => Navigator.of(context).pop()),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
                   AppSpacing.pageMargin,
                   AppSpacing.lg,
                   AppSpacing.pageMargin,
-                  AppSpacing.xl,
+                  AppSpacing.xl + AppSpacing.screenBottomInset(context),
                 ),
                 children: [
                   Text(
@@ -172,6 +173,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ),
                         ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.section),
+                  Text(
+                    'Automation',
+                    style: AppTypography.labelLg(color: colors.onSurfaceMuted),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  LedgerCard(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.event_repeat_outlined,
+                        color: colors.primary,
+                      ),
+                      title: const Text('Schedule Recurring Records'),
+                      subtitle: const Text(
+                        'Scheduled entries & multi-step batches',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RecurringWorkflowsScreen(),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.section),

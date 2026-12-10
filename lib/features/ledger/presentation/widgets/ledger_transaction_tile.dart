@@ -6,6 +6,7 @@ import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/converted_money_text.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
 import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
+import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
 
 class LedgerTransactionTile extends StatefulWidget {
@@ -100,8 +101,8 @@ class _LedgerTransactionTileState extends State<LedgerTransactionTile>
 
     final isInternalMove = tx.txType == TransactionType.accountTransfer ||
         tx.txType == TransactionType.categoryReallocation;
-    final displayMinor =
-        isInternalMove ? (primaryEntry?.amountMinor.abs() ?? 0) : netMinor;
+    final feeMinor = tx.feeMinor;
+    final displayMinor = tx.displayAmountMinor;
 
     final amountColor = isInternalMove
         ? colors.onSurface
@@ -146,24 +147,37 @@ class _LedgerTransactionTileState extends State<LedgerTransactionTile>
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  ConvertedMoneyText(
-                    amountMinor: displayMinor,
-                    nativeCurrency: tx.txCurrency,
-                    baseCurrency: widget.baseCurrency ?? tx.txCurrency,
-                    fxTable: widget.fxTable,
-                    directRateToBase: widget.baseCurrency != null &&
-                            tx.baseCurrency.toUpperCase() ==
-                                widget.baseCurrency!.toUpperCase() &&
-                            tx.fxRateToBase > Decimal.zero
-                        ? tx.fxRateToBase
-                        : null,
-                    showPlusSign: !isInternalMove,
+                  Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
-                    primaryStyle: AppTypography.bodyMd(
-                      color: amountColor,
-                      fontWeight: FontWeight.w500,
-                      tabular: true,
-                    ),
+                    children: [
+                      ConvertedMoneyText(
+                        amountMinor: displayMinor,
+                        nativeCurrency: tx.txCurrency,
+                        baseCurrency: widget.baseCurrency ?? tx.txCurrency,
+                        fxTable: widget.fxTable,
+                        directRateToBase: widget.baseCurrency != null &&
+                                tx.baseCurrency.toUpperCase() ==
+                                    widget.baseCurrency!.toUpperCase() &&
+                                tx.fxRateToBase > Decimal.zero
+                            ? tx.fxRateToBase
+                            : null,
+                        showPlusSign: !isInternalMove,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        primaryStyle: AppTypography.bodyMd(
+                          color: amountColor,
+                          fontWeight: FontWeight.w500,
+                          tabular: true,
+                        ),
+                      ),
+                      if (feeMinor > 0)
+                        Text(
+                          'Fee: ${MoneyFormatter.formatMinorUnits(feeMinor, tx.txCurrency)}',
+                          style: AppTypography.labelSm(
+                            color: colors.onSurfaceMuted,
+                            tabular: true,
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),

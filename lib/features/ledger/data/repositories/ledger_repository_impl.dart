@@ -157,6 +157,7 @@ class LedgerRepositoryImpl implements LedgerRepository {
     DateTime? from,
     DateTime? to,
     String? accountId,
+    String? categoryId,
     Set<TransactionType>? types,
     int? limit,
   }) {
@@ -165,6 +166,7 @@ class LedgerRepositoryImpl implements LedgerRepository {
           from: from,
           to: to,
           accountId: accountId,
+          categoryId: categoryId,
           txTypes: types?.map((t) => t.dbValue).toSet(),
           limit: limit,
         )
@@ -216,10 +218,21 @@ class LedgerRepositoryImpl implements LedgerRepository {
                   toCurrency: normalizedBase,
                 )
                 .amountMinor;
+        int? convertedCap;
+        if (row.budgetCap != null) {
+          final capConv = fxTable.convertMinor(
+            amountMinor: row.budgetCap!,
+            fromCurrency: row.budgetCapCurrency,
+            toCurrency: normalizedBase,
+          );
+          if (!capConv.missingRate) {
+            convertedCap = capConv.amountMinor;
+          }
+        }
         final prev = expenseMap[row.rootId];
         expenseMap[row.rootId] = (
           name: row.rootName,
-          cap: row.budgetCap,
+          cap: convertedCap,
           spent: (prev?.spent ?? 0) + conv,
         );
       }
@@ -624,35 +637,40 @@ class LedgerRepositoryImpl implements LedgerRepository {
     }
   }
 
-  LedgerTransaction _mapBundle(PersistedTransactionBundle bundle) {
-    final tx = bundle.transaction;
-    return LedgerTransaction(
-      id: tx.id,
-      txType: TransactionType.fromDb(tx.txType),
-      occurredAt: tx.occurredAt,
-      description: tx.description,
-      note: tx.note,
-      baseCurrency: tx.baseCurrency,
-      txCurrency: tx.txCurrency,
-      fxRateToBase: tx.fxRateToBase,
-      externalRef: tx.externalRef,
-      createdAt: tx.createdAt,
-      entries: bundle.entries
-          .map(
-            (e) => LedgerEntry(
-              id: e.id,
-              transactionId: e.transactionId,
-              accountId: e.accountId,
-              categoryId: e.categoryId,
-              entryRole: LedgerEntryRole.fromDb(e.entryRole),
-              amountMinor: e.amountMinor,
-              currency: e.currency,
-              fxRateToBase: e.fxRateToBase,
-              memo: e.memo,
-              createdAt: e.createdAt,
-            ),
-          )
-          .toList(growable: false),
-    );
-  }
+  LedgerTransaction _mapBundle(PersistedTransactionBundle bundle) =>
+      mapPersistedTransactionBundle(bundle);
+}
+
+LedgerTransaction mapPersistedTransactionBundle(
+  PersistedTransactionBundle bundle,
+) {
+  final tx = bundle.transaction;
+  return LedgerTransaction(
+    id: tx.id,
+    txType: TransactionType.fromDb(tx.txType),
+    occurredAt: tx.occurredAt,
+    description: tx.description,
+    note: tx.note,
+    baseCurrency: tx.baseCurrency,
+    txCurrency: tx.txCurrency,
+    fxRateToBase: tx.fxRateToBase,
+    externalRef: tx.externalRef,
+    createdAt: tx.createdAt,
+    entries: bundle.entries
+        .map(
+          (e) => LedgerEntry(
+            id: e.id,
+            transactionId: e.transactionId,
+            accountId: e.accountId,
+            categoryId: e.categoryId,
+            entryRole: LedgerEntryRole.fromDb(e.entryRole),
+            amountMinor: e.amountMinor,
+            currency: e.currency,
+            fxRateToBase: e.fxRateToBase,
+            memo: e.memo,
+            createdAt: e.createdAt,
+          ),
+        )
+        .toList(growable: false),
+  );
 }

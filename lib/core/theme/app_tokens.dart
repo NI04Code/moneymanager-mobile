@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// Spacing scale following Minimalist Ledger's strict 4px / 8px rhythm.
@@ -9,6 +11,29 @@ abstract final class AppSpacing {
   static const double xl = 24;
   static const double section = 24;
   static const double pageMargin = 16;
+
+  /// Bottom system-bar inset for scrollable pushed routes without a bottom nav bar.
+  static double screenBottomInset(BuildContext context) =>
+      MediaQuery.paddingOf(context).bottom;
+
+  /// Bottom system-bar inset when no software keyboard is covering the nav bar.
+  static double sheetNavInset(BuildContext context) {
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) return 0;
+    return math.max(
+      MediaQuery.paddingOf(context).bottom,
+      MediaQuery.viewPaddingOf(context).bottom,
+    );
+  }
+
+  /// Effective bottom inset for modal sheets (clears keyboard or Android nav bar
+  /// without double-counting both).
+  static double sheetBottomInset(BuildContext context) => math.max(
+        MediaQuery.viewInsetsOf(context).bottom,
+        math.max(
+          MediaQuery.paddingOf(context).bottom,
+          MediaQuery.viewPaddingOf(context).bottom,
+        ),
+      );
 }
 
 /// Border radius tokens matching the Stitch Minimalist Ledger specification.

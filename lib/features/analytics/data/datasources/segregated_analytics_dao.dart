@@ -58,6 +58,7 @@ class SegregatedAnalyticsDao extends DatabaseAccessor<AppDatabase>
             String entryRole,
             String currency,
             int amountMinor,
+            bool touchesOtherWorkspace,
           })>> fetchEntriesByAccountType(String accountType) async {
     final rows = await customSelect(
       '''
@@ -66,7 +67,14 @@ class SegregatedAnalyticsDao extends DatabaseAccessor<AppDatabase>
         tx.tx_type AS tx_type,
         le.entry_role AS entry_role,
         le.currency AS currency,
-        le.amount_minor AS amount_minor
+        le.amount_minor AS amount_minor,
+        EXISTS (
+          SELECT 1
+          FROM ledger_entries other_le
+          INNER JOIN accounts other_acc ON other_acc.id = other_le.account_id
+          WHERE other_le.transaction_id = tx.id
+            AND other_acc.account_type <> a.account_type
+        ) AS touches_other_workspace
       FROM ledger_entries le
       INNER JOIN transactions tx ON tx.id = le.transaction_id
       INNER JOIN accounts a ON a.id = le.account_id
@@ -84,6 +92,7 @@ class SegregatedAnalyticsDao extends DatabaseAccessor<AppDatabase>
             entryRole: r.read<String>('entry_role'),
             currency: r.read<String>('currency'),
             amountMinor: r.read<int>('amount_minor'),
+            touchesOtherWorkspace: r.read<int>('touches_other_workspace') != 0,
           ),
         )
         .toList(growable: false);
@@ -95,6 +104,7 @@ class SegregatedAnalyticsDao extends DatabaseAccessor<AppDatabase>
             String rootId,
             String rootName,
             int? budgetCap,
+            String budgetCapCurrency,
             String currency,
             int spentMinor,
           })>> fetchRootExpenseSpendInDaily({
@@ -103,12 +113,12 @@ class SegregatedAnalyticsDao extends DatabaseAccessor<AppDatabase>
   }) async {
     final rows = await customSelect(
       '''
-      WITH RECURSIVE tree(root_id, root_name, budget_cap, descendant_id) AS (
-        SELECT id, name, monthly_budget_cap, id
+      WITH RECURSIVE tree(root_id, root_name, budget_cap, budget_cap_currency, descendant_id) AS (
+        SELECT id, name, monthly_budget_cap, budget_cap_currency, id
         FROM categories
         WHERE parent_id IS NULL AND is_archived = 0 AND category_type = 'expense'
         UNION ALL
-        SELECT t.root_id, t.root_name, t.budget_cap, c.id
+        SELECT t.root_id, t.root_name, t.budget_cap, t.budget_cap_currency, c.id
         FROM categories c
         INNER JOIN tree t ON c.parent_id = t.descendant_id
       ),
@@ -127,6 +137,7 @@ class SegregatedAnalyticsDao extends DatabaseAccessor<AppDatabase>
         t.root_id AS root_id,
         t.root_name AS root_name,
         t.budget_cap AS budget_cap,
+        t.budget_cap_currency AS budget_cap_currency,
         do.currency AS currency,
         COALESCE(SUM(do.abs_minor), 0) AS spent_minor
       FROM tree t
@@ -145,6 +156,7 @@ class SegregatedAnalyticsDao extends DatabaseAccessor<AppDatabase>
             rootId: r.read<String>('root_id'),
             rootName: r.read<String>('root_name'),
             budgetCap: r.read<int?>('budget_cap'),
+            budgetCapCurrency: r.read<String?>('budget_cap_currency') ?? 'IDR',
             currency: r.read<String?>('currency') ?? 'IDR',
             spentMinor: r.read<int>('spent_minor'),
           ),

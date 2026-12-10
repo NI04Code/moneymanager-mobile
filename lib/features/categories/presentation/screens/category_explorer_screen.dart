@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
-import 'package:moneymanager_mobile/core/theme/widgets/converted_money_text.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_segmented_control.dart';
@@ -12,15 +11,22 @@ import 'package:moneymanager_mobile/core/theme/widgets/money_text.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
+import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
-import 'package:moneymanager_mobile/features/categories/domain/entities/category_ledger_item.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
+import 'package:moneymanager_mobile/features/categories/domain/utils/category_tree_builder.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/widgets/category_crud_dialogs.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/widgets/category_rollup_header_card.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/widgets/create_category_dialog.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/widgets/holding_summary_tile.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/cash_flow_summary.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/screens/transaction_detail_screen.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/screens/transactions_history_screen.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_transaction_tile.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/net_worth_summary_card.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/transaction_actions.dart';
 import 'package:moneymanager_mobile/features/market_sync/presentation/screens/batch_price_update_screen.dart';
 import 'package:moneymanager_mobile/features/settings/presentation/screens/settings_screen.dart';
 
@@ -46,11 +52,20 @@ class CategoryExplorerScreen extends ConsumerWidget {
     final rollupAsync = ref.watch(categoryRollupFamily(currentId));
     final childrenAsync = ref.watch(childCategoryRollupsFamily(currentId));
     final holdingsAsync = ref.watch(holdingsInSubtreeFamily(currentId));
-    final folderLedgerAsync = ref.watch(categoryFolderLedgerFamily(currentId));
+    final monthlyTxAsync =
+        ref.watch(categoryMonthlyTransactionsFamily(currentId));
     final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
     final fxTable = ref.watch(fxRateTableProvider);
+    final accounts =
+        ref.watch(accountsWithBalancesProvider).valueOrNull ??
+            const <AccountWithBalance>[];
     final allCategories =
         ref.watch(allCategoriesProvider).valueOrNull ?? const <Category>[];
+
+    final accountNames = {
+      for (final a in accounts) a.account.id: a.account.name,
+    };
+    final categoryNames = buildCategoryPathLabels(allCategories);
 
     final currentCategory = rollupAsync.valueOrNull?.category;
     final isInvestment =
@@ -112,11 +127,11 @@ class CategoryExplorerScreen extends ConsumerWidget {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
                   AppSpacing.pageMargin,
                   AppSpacing.lg,
                   AppSpacing.pageMargin,
-                  AppSpacing.xl,
+                  AppSpacing.xl + AppSpacing.screenBottomInset(context),
                 ),
                 children: [
                   rollupAsync.when(
@@ -209,21 +224,37 @@ class CategoryExplorerScreen extends ConsumerWidget {
                     ),
                   ],
                   const SizedBox(height: AppSpacing.section),
-                  folderLedgerAsync.when(
+                  monthlyTxAsync.when(
                     loading: () => const SizedBox.shrink(),
                     error: (e, _) => Text('Error: $e'),
                     data: (entries) => Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const _ExplorerSectionHeader(
-                          title: 'Aggregated Folder Ledger',
-                          countLabel: 'Incl. descendants',
+                        _ExplorerSectionHeader(
+                          title: 'Transactions',
+                          countLabel: 'This month',
+                          actionLabel: 'History',
+                          actionIcon: Icons.arrow_forward,
+                          onActionTap: () =>
+                              _openCategoryHistory(context, ref, currentId),
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        _AggregatedFolderLedgerCard(
+                        _CategoryMonthlyTransactionsCard(
                           entries: entries,
                           baseCurrency: baseCurrency,
                           fxTable: fxTable,
+                          accountNames: accountNames,
+                          categoryNames: categoryNames,
+                          onTap: (tx) => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  TransactionDetailScreen(transaction: tx),
+                            ),
+                          ),
+                          onEdit: (tx) =>
+                              showEditTransactionDialog(context, ref, tx),
+                          onDelete: (tx) =>
+                              confirmDeleteTransaction(context, ref, tx),
                         ),
                       ],
                     ),
@@ -266,6 +297,22 @@ class CategoryExplorerScreen extends ConsumerWidget {
       ),
     );
   }
+
+  void _openCategoryHistory(
+    BuildContext context,
+    WidgetRef ref,
+    String currentId,
+  ) {
+    ref.read(historyCategoryFilterProvider.notifier).state = currentId;
+    ref.read(historyCategoryFiltersProvider.notifier).state = const {};
+    ref.read(historyTypeFilterProvider.notifier).state = HistoryTypeFilter.all;
+    ref.read(historyTimeframeProvider.notifier).state = HistoryTimeframe.all;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const TransactionsHistoryScreen(),
+      ),
+    );
+  }
 }
 
 class _RootExplorerView extends ConsumerWidget {
@@ -277,12 +324,29 @@ class _RootExplorerView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = ref.watch(categoryExplorerScopeProvider);
     final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+    final isPrivate = ref.watch(privacyModeProvider);
     final rootsAsync = ref.watch(rootCategoryRollupsProvider);
-    final cashFlow = ref.watch(monthlyCashFlowProvider).valueOrNull ??
-        CashFlowSummary(
+    final nowUtc = DateTime.now().toUtc();
+    final currentMonthStart = DateTime.utc(nowUtc.year, nowUtc.month, 1);
+    final prevMonth = DateTime.utc(nowUtc.year, nowUtc.month - 1, 1);
+    final prevShort = DateFormat('MMM').format(prevMonth);
+    final dailyPeriod = ref
+            .watch(
+              dailyCashFlowPeriodFamily(
+                (
+                  monthStart: currentMonthStart,
+                  accountId: null,
+                ),
+              ),
+            )
+            .valueOrNull ??
+        DailyCashFlowSummary(
           baseCurrency: baseCurrency,
-          totalInflowMinor: 0,
-          totalOutflowMinor: 0,
+          monthStart: currentMonthStart,
+          carriedOverMinor: 0,
+          monthlyInflowMinor: 0,
+          monthlyOutflowMinor: 0,
+          availableDailyCashMinor: 0,
         );
 
     final isInvestments = scope == CategoryExplorerScope.investments;
@@ -293,7 +357,7 @@ class _RootExplorerView extends ConsumerWidget {
         child: Column(
           children: [
             _ExplorerStickyHeader(
-              title: isInvestments ? 'Investments' : 'Expenses',
+              title: isInvestments ? 'Investments' : 'Daily Expenses',
               baseCurrency: baseCurrency,
               onSelectCurrency: (next) =>
                   setBaseCurrencyAndSync(ref, next),
@@ -313,7 +377,7 @@ class _RootExplorerView extends ConsumerWidget {
                 options: const [
                   LedgerSegmentOption(
                     value: CategoryExplorerScope.expenses,
-                    label: 'Expenses',
+                    label: 'Daily Expenses',
                   ),
                   LedgerSegmentOption(
                     value: CategoryExplorerScope.investments,
@@ -359,10 +423,18 @@ class _RootExplorerView extends ConsumerWidget {
                     ),
                     children: [
                       if (!isInvestments)
-                        _RootExpenseSummaryCard(
+                        DailyCashHeroCard(
                           baseCurrency: baseCurrency,
-                          rollups: filtered,
-                          cashFlow: cashFlow,
+                          availableDailyCashMinor:
+                              dailyPeriod.availableDailyCashMinor,
+                          carriedOverMinor: dailyPeriod.carriedOverMinor,
+                          prevMonthShortName: prevShort,
+                          monthlyInflowMinor: dailyPeriod.monthlyInflowMinor,
+                          monthlyOutflowMinor: dailyPeriod.monthlyOutflowMinor,
+                          isPrivate: isPrivate,
+                          onTogglePrivacy: () => ref
+                              .read(privacyModeProvider.notifier)
+                              .state = !isPrivate,
                         )
                       else
                         _RootInvestmentSummaryCard(
@@ -398,137 +470,6 @@ class _RootExplorerView extends ConsumerWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _RootExpenseSummaryCard extends StatelessWidget {
-  const _RootExpenseSummaryCard({
-    required this.baseCurrency,
-    required this.rollups,
-    required this.cashFlow,
-  });
-
-  final String baseCurrency;
-  final List<CategoryRollup> rollups;
-  final CashFlowSummary cashFlow;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    var totalBudget = 0;
-    var totalSpentMtd = 0;
-    for (final r in rollups) {
-      if (r.category.categoryType == CategoryType.expense) {
-        totalBudget += r.effectiveMonthlyBudgetCapMinor ?? 0;
-        totalSpentMtd += r.spentThisMonthMinor;
-      }
-    }
-    final remaining = totalBudget > 0 ? totalBudget - totalSpentMtd : 0;
-    final usedPct = totalBudget > 0
-        ? ((totalSpentMtd * 100) / totalBudget).clamp(0, 999).toStringAsFixed(1)
-        : null;
-
-    return LedgerCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                totalBudget > 0 ? 'TOTAL MONTHLY BUDGET' : 'MONTHLY CASHFLOW',
-                style: AppTypography.labelSm(color: colors.onSurfaceMuted),
-              ),
-              if (usedPct != null)
-                LedgerBadge(
-                  label: '$usedPct% used',
-                  variant: remaining < 0
-                      ? LedgerBadgeVariant.loss
-                      : LedgerBadgeVariant.neutral,
-                  tabular: true,
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          MoneyText(
-            MoneyFormatter.formatMinorUnits(
-              totalBudget > 0 ? totalBudget : cashFlow.netCashFlowMinor,
-              baseCurrency,
-            ),
-            style: AppTypography.displayLgMobile(color: colors.onSurface),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Container(
-            padding: const EdgeInsets.only(top: AppSpacing.md),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: colors.outline, width: 1)),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _PairStat(
-                        label: 'Income Allocated',
-                        value: MoneyFormatter.formatMinorUnits(
-                          cashFlow.totalInflowMinor,
-                          baseCurrency,
-                          showPlusSign: true,
-                        ),
-                        valueColor: colors.gain,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: _PairStat(
-                        label: 'Spent MTD',
-                        value: MoneyFormatter.formatMinorUnits(
-                          -cashFlow.totalOutflowMinor,
-                          baseCurrency,
-                        ),
-                        valueColor: colors.loss,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _PairStat(
-                        label: 'Remaining Budget',
-                        value: totalBudget > 0
-                            ? MoneyFormatter.formatMinorUnits(
-                                remaining,
-                                baseCurrency,
-                              )
-                            : 'No Caps Set',
-                        valueColor:
-                            remaining < 0 ? colors.loss : colors.onSurface,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: _PairStat(
-                        label: 'Net Cashflow',
-                        value: MoneyFormatter.formatMinorUnits(
-                          cashFlow.netCashFlowMinor,
-                          baseCurrency,
-                          showPlusSign: true,
-                        ),
-                        valueColor: cashFlow.netCashFlowMinor >= 0
-                            ? colors.gain
-                            : colors.loss,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -747,18 +688,13 @@ class _ExplorerStickyHeader extends StatelessWidget {
                 InkWell(
                   onTap: () => Navigator.of(context).pop(),
                   borderRadius: BorderRadius.circular(AppRadius.regular),
-                  child: Container(
+                  child: SizedBox(
                     width: 40,
                     height: 40,
-                    decoration: BoxDecoration(
-                      color: colors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(AppRadius.regular),
-                      border: Border.all(color: colors.outline, width: 1),
-                    ),
                     child: Icon(
                       Icons.arrow_back,
-                      size: 18,
-                      color: colors.onSurfaceMuted,
+                      size: 20,
+                      color: colors.onSurface,
                     ),
                   ),
                 ),
@@ -973,11 +909,17 @@ class _ExplorerSectionHeader extends StatelessWidget {
     required this.title,
     required this.countLabel,
     this.onAddTap,
+    this.actionLabel,
+    this.actionIcon,
+    this.onActionTap,
   });
 
   final String title;
   final String countLabel;
   final VoidCallback? onAddTap;
+  final String? actionLabel;
+  final IconData? actionIcon;
+  final VoidCallback? onActionTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1031,6 +973,20 @@ class _ExplorerSectionHeader extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          )
+        else if (onActionTap != null && actionLabel != null)
+          TextButton(
+            onPressed: onActionTap,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(actionLabel!),
+                if (actionIcon != null) ...[
+                  const SizedBox(width: 4),
+                  Icon(actionIcon, size: 16),
+                ],
+              ],
             ),
           ),
       ],
@@ -1126,19 +1082,36 @@ class _CategoryFolderRow extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 if (isExpense && cap != null)
-                  MoneyText(
-                    '${MoneyFormatter.formatMinorUnits(rollup.spentThisMonthMinor, rollup.baseCurrency, showSymbol: false)} / '
-                    '${MoneyFormatter.formatMinorUnits(cap, rollup.baseCurrency, showSymbol: false)}',
-                    style: AppTypography.bodyMd(
-                      color: isOver ? colors.loss : colors.onSurface,
-                      fontWeight: FontWeight.w500,
-                      tabular: true,
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      MoneyText(
+                        '${MoneyFormatter.formatMinorUnits(rollup.spentThisMonthMinor, rollup.baseCurrency, showSymbol: false)} / '
+                        '${MoneyFormatter.formatMinorUnits(cap, rollup.baseCurrency, showSymbol: false)}',
+                        style: AppTypography.bodyMd(
+                          color: isOver ? colors.loss : colors.onSurface,
+                          fontWeight: FontWeight.w500,
+                          tabular: true,
+                        ),
+                      ),
+                      if (rollup.category.monthlyBudgetCapMinor != null &&
+                          rollup.category.budgetCapCurrency.toUpperCase() !=
+                              rollup.baseCurrency.toUpperCase())
+                        MoneyText(
+                          'Cap: ${MoneyFormatter.formatMinorUnits(rollup.category.monthlyBudgetCapMinor!, rollup.category.budgetCapCurrency)}',
+                          style: AppTypography.labelSm(
+                            color: colors.onSurfaceMuted,
+                            tabular: true,
+                          ),
+                        ),
+                    ],
                   )
                 else
                   MoneyText(
                     MoneyFormatter.formatMinorUnits(
-                      rollup.totalValueMinor,
+                      isExpense
+                          ? rollup.spentThisMonthMinor
+                          : rollup.totalValueMinor,
                       rollup.baseCurrency,
                     ),
                     style: AppTypography.bodyMd(
@@ -1188,16 +1161,26 @@ class _CategoryFolderRow extends StatelessWidget {
   }
 }
 
-class _AggregatedFolderLedgerCard extends StatelessWidget {
-  const _AggregatedFolderLedgerCard({
+class _CategoryMonthlyTransactionsCard extends StatelessWidget {
+  const _CategoryMonthlyTransactionsCard({
     required this.entries,
     required this.baseCurrency,
     required this.fxTable,
+    required this.accountNames,
+    required this.categoryNames,
+    required this.onTap,
+    required this.onEdit,
+    required this.onDelete,
   });
 
-  final List<CategoryLedgerItem> entries;
+  final List<LedgerTransaction> entries;
   final String baseCurrency;
   final FxRateTable fxTable;
+  final Map<String, String> accountNames;
+  final Map<String, String> categoryNames;
+  final ValueChanged<LedgerTransaction> onTap;
+  final ValueChanged<LedgerTransaction> onEdit;
+  final ValueChanged<LedgerTransaction> onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -1205,7 +1188,7 @@ class _AggregatedFolderLedgerCard extends StatelessWidget {
     if (entries.isEmpty) {
       return LedgerCard(
         child: Text(
-          'No ledger records in this folder or its subcategories yet.',
+          'No records in this folder or its subcategories this month.',
           style: AppTypography.bodySm(color: colors.onSurfaceMuted),
         ),
       );
@@ -1217,70 +1200,16 @@ class _AggregatedFolderLedgerCard extends StatelessWidget {
         children: [
           for (var i = 0; i < entries.length; i++) ...[
             if (i > 0) Divider(height: 1, thickness: 1, color: colors.outline),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.md,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                entries[i].description.isNotEmpty
-                                    ? entries[i].description
-                                    : entries[i].txType.dbValue,
-                                style: AppTypography.bodyMd(
-                                  color: colors.onSurface,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (entries[i].isDescendant) ...[
-                              const SizedBox(width: AppSpacing.xs),
-                              LedgerBadge(
-                                label: '[${entries[i].categoryName}]',
-                                variant: LedgerBadgeVariant.neutral,
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${entries[i].accountName} · ${DateFormat('MMM d, y').format(entries[i].occurredAt.toLocal())}',
-                          style: AppTypography.bodySm(
-                            color: colors.onSurfaceMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  ConvertedMoneyText(
-                    amountMinor: entries[i].entry.amountMinor,
-                    nativeCurrency: entries[i].entry.currency,
-                    baseCurrency: baseCurrency,
-                    fxTable: fxTable,
-                    showPlusSign: true,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    primaryStyle: AppTypography.bodyMd(
-                      color: entries[i].entry.amountMinor >= 0
-                          ? colors.gain
-                          : colors.loss,
-                      fontWeight: FontWeight.w500,
-                      tabular: true,
-                    ),
-                  ),
-                ],
-              ),
+            LedgerTransactionTile(
+              transaction: entries[i],
+              baseCurrency: baseCurrency,
+              fxTable: fxTable,
+              accountNames: accountNames,
+              categoryNames: categoryNames,
+              showDate: true,
+              onTap: () => onTap(entries[i]),
+              onEdit: () => onEdit(entries[i]),
+              onDelete: () => onDelete(entries[i]),
             ),
           ],
         ],

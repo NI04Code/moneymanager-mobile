@@ -12,6 +12,7 @@ import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_commands.dart';
+import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_form_fields.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
 
@@ -23,13 +24,17 @@ class TransferReallocationFormSection extends ConsumerStatefulWidget {
     super.key,
     required this.accounts,
     this.preferredFromType,
+    this.initialTransaction,
     required this.onSubmitted,
+    this.onUpdated,
     required this.onError,
   });
 
   final List<Account> accounts;
   final AccountType? preferredFromType;
+  final LedgerTransaction? initialTransaction;
   final VoidCallback onSubmitted;
+  final ValueChanged<LedgerTransaction>? onUpdated;
   final ValueChanged<String> onError;
 
   @override
@@ -46,26 +51,68 @@ class _TransferReallocationFormSectionState
   final _toAmountCtrl = TextEditingController();
   final _feeCtrl = TextEditingController(text: '0');
   final _descCtrl = TextEditingController();
+  DateTime _selectedDate = DateTime.now();
   bool _busy = false;
   bool _useFrankfurterRate = false;
   bool _fetchingFx = false;
   String? _fxStatusNote;
 
+  String? _initialCategoryId;
+  String? _initialToCategoryId;
+
   @override
   void initState() {
     super.initState();
-    final preferred = widget.preferredFromType == null
-        ? widget.accounts
-        : widget.accounts
-            .where((a) => a.accountType == widget.preferredFromType)
-            .toList(growable: false);
-    _fromAccountId = preferred.isNotEmpty
-        ? preferred.first.id
-        : (widget.accounts.isNotEmpty ? widget.accounts.first.id : null);
-    _toAccountId = widget.accounts
-        .cast<Account?>()
-        .firstWhere((a) => a?.id != _fromAccountId, orElse: () => null)
-        ?.id;
+    final initial = widget.initialTransaction;
+    if (initial != null && initial.entries.isNotEmpty) {
+      final outEntry = initial.entries.firstWhere(
+        (e) => e.entryRole == LedgerEntryRole.transferOut,
+        orElse: () => initial.entries.first,
+      );
+      final inEntry = initial.entries.firstWhere(
+        (e) => e.entryRole == LedgerEntryRole.transferIn,
+        orElse: () => initial.entries.last,
+      );
+      _fromAccountId = outEntry.accountId;
+      _toAccountId = inEntry.accountId;
+      _initialCategoryId = outEntry.categoryId;
+      _initialToCategoryId = inEntry.categoryId;
+
+      final fromDec = DecimalMath.minorUnitsToDecimal(
+        outEntry.amountMinor.abs(),
+        outEntry.currency,
+      );
+      final toDec = DecimalMath.minorUnitsToDecimal(
+        inEntry.amountMinor.abs(),
+        inEntry.currency,
+      );
+      _fromAmountCtrl.text = fromDec.toString();
+      _toAmountCtrl.text = toDec.toString();
+      if (outEntry.currency.toUpperCase() != inEntry.currency.toUpperCase() &&
+          fromDec > Decimal.zero) {
+        final ratio = DecimalMath.rationalToDecimal(toDec / fromDec, scale: 10);
+        _fxRateCtrl.text = _formatRate(ratio);
+      }
+      _feeCtrl.text = DecimalMath.minorUnitsToDecimal(
+        initial.feeMinor,
+        outEntry.currency,
+      ).toString();
+      _descCtrl.text = initial.description;
+      _selectedDate = initial.occurredAt.toLocal();
+    } else {
+      final preferred = widget.preferredFromType == null
+          ? widget.accounts
+          : widget.accounts
+              .where((a) => a.accountType == widget.preferredFromType)
+              .toList(growable: false);
+      _fromAccountId = preferred.isNotEmpty
+          ? preferred.first.id
+          : (widget.accounts.isNotEmpty ? widget.accounts.first.id : null);
+      _toAccountId = widget.accounts
+          .cast<Account?>()
+          .firstWhere((a) => a?.id != _fromAccountId, orElse: () => null)
+          ?.id;
+    }
     _fromAmountCtrl.addListener(_recalculateToAmount);
     _fxRateCtrl.addListener(_recalculateToAmount);
   }
@@ -211,9 +258,10 @@ class _TransferReallocationFormSectionState
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        DecimalInputField(
+        HeroMoneyInputField(
           controller: _fromAmountCtrl,
-          label: _isCrossCurrency
+          currencyCode: fromAcc?.currency ?? 'IDR',
+          hintText: _isCrossCurrency
               ? 'Debit Amount (${fromAcc?.currency ?? ''})'
               : 'Transfer Amount',
         ),
@@ -296,6 +344,7 @@ class _TransferReallocationFormSectionState
               Expanded(
                 child: DecimalInputField(
                   controller: _toAmountCtrl,
+                  currencyPrefix: toAcc?.currency,
                   label: 'Credited Amount',
                 ),
               ),
@@ -303,7 +352,27 @@ class _TransferReallocationFormSectionState
           ),
         ],
         const SizedBox(height: AppSpacing.sm),
-        DecimalInputField(controller: _feeCtrl, label: 'Transfer Fee'),
+        DecimalInputField(
+          controller: _feeCtrl,
+          currencyPrefix: fromAcc?.currency,
+          label: 'Transfer Fee',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        RecordDatePickerField(
+          selectedDate: _selectedDate,
+          onDateSelected: (d) => setState(() {
+            _selectedDate = widget.initialTransaction == null
+                ? d
+                : DateTime(
+                    d.year,
+                    d.month,
+                    d.day,
+                    _selectedDate.hour,
+                    _selectedDate.minute,
+                    _selectedDate.second,
+                  );
+          }),
+        ),
         const SizedBox(height: AppSpacing.sm),
         TextField(
           controller: _descCtrl,
@@ -314,7 +383,11 @@ class _TransferReallocationFormSectionState
         const SizedBox(height: AppSpacing.lg),
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: const Text('Record Neutral Transfer'),
+          child: Text(
+            widget.initialTransaction != null
+                ? 'Save Changes'
+                : 'Record Neutral Transfer',
+          ),
         ),
       ],
     );
@@ -449,26 +522,56 @@ class _TransferReallocationFormSectionState
 
     final fromMinor =
         DecimalMath.decimalToMinorUnits(fromDec, fromAcc.currency);
+    final toMinor = DecimalMath.decimalToMinorUnits(toDec, toAcc.currency);
     final feeMinor = DecimalMath.decimalToMinorUnits(feeDec, fromAcc.currency);
+    final initial = widget.initialTransaction;
+    final occurredAt = initial == null
+        ? normalizePickedDateToUtc(_selectedDate)
+        : _selectedDate.toUtc();
 
     setState(() => _busy = true);
     try {
-      final res = await ref.read(recordAccountTransferUseCaseProvider).execute(
-            RecordAccountTransferCommand(
-              fromAccountId: _fromAccountId!,
-              toAccountId: _toAccountId!,
-              fromAmountMinor: fromMinor,
-              toAmountMinor:
-                  DecimalMath.decimalToMinorUnits(toDec, toAcc.currency),
-              feeMinor: feeMinor,
-              occurredAt: DateTime.now().toUtc(),
-              description: _descCtrl.text.trim(),
-            ),
-          );
-      res.fold(
-        onSuccess: (_) => widget.onSubmitted(),
-        onFailure: (f) => widget.onError(f.message),
-      );
+      if (initial != null) {
+        final res = await ref.read(updateTransactionUseCaseProvider).execute(
+              UpdateAccountTransferCommand(
+                transactionId: initial.id,
+                fromAccountId: _fromAccountId!,
+                toAccountId: _toAccountId!,
+                categoryId: _initialCategoryId,
+                toCategoryId: _initialToCategoryId,
+                fromAmountMinor: fromMinor,
+                toAmountMinor: toMinor,
+                feeMinor: feeMinor,
+                occurredAt: occurredAt,
+                description: _descCtrl.text.trim(),
+                note: initial.note,
+              ),
+            );
+        res.fold(
+          onSuccess: (updated) {
+            widget.onUpdated?.call(updated);
+            widget.onSubmitted();
+          },
+          onFailure: (f) => widget.onError(f.message),
+        );
+      } else {
+        final res =
+            await ref.read(recordAccountTransferUseCaseProvider).execute(
+                  RecordAccountTransferCommand(
+                    fromAccountId: _fromAccountId!,
+                    toAccountId: _toAccountId!,
+                    fromAmountMinor: fromMinor,
+                    toAmountMinor: toMinor,
+                    feeMinor: feeMinor,
+                    occurredAt: occurredAt,
+                    description: _descCtrl.text.trim(),
+                  ),
+                );
+        res.fold(
+          onSuccess: (_) => widget.onSubmitted(),
+          onFailure: (f) => widget.onError(f.message),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

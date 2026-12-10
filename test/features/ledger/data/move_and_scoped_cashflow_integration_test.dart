@@ -113,7 +113,8 @@ void main() {
     expect(dailyCashFlow.totalOutflowMinor, 0);
     expect(dailyCashFlow.netCashFlowMinor, 10000000);
 
-    // Verify DailyCashFlowSummary reflects real available daily cash after transfer (6M)
+    // Verify DailyCashFlowSummary counts Daily -> Investment transfer (4M) as Outflow,
+    // leaving 6M Available Daily Cash.
     final dailyPeriod = await ledgerRepo
         .watchDailyCashFlowSummary(
           monthStart: monthStart,
@@ -121,7 +122,7 @@ void main() {
         )
         .first;
     expect(dailyPeriod.monthlyInflowMinor, 10000000);
-    expect(dailyPeriod.monthlyOutflowMinor, 0);
+    expect(dailyPeriod.monthlyOutflowMinor, 4000000);
     expect(dailyPeriod.availableDailyCashMinor, 6000000);
 
     // Verify per-account cash balances & Stockbit RDN buying power
@@ -144,5 +145,48 @@ void main() {
           .uninvestedCashMinor,
       4000000,
     );
+
+    // 3. Moving 1,500,000 back from Investment -> Daily counts as Daily Inflow.
+    final returnRes = await ledgerRepo.recordAccountTransfer(
+      RecordAccountTransferCommand(
+        fromAccountId: stockbit.id,
+        toAccountId: bca.id,
+        categoryId: idxStock.id,
+        toCategoryId: dailyExp.id,
+        fromAmountMinor: 1500000,
+        toAmountMinor: 1500000,
+        occurredAt: now,
+        description: 'Withdraw from RDN',
+      ),
+    );
+    expect(returnRes.isSuccess, isTrue);
+
+    // 4. Same-workspace Daily -> Daily transfer stays neutral (no Inflow/Outflow).
+    final gopay = (await accountRepo.createAccount(
+      name: 'GoPay',
+      accountType: AccountType.daily,
+      currency: 'IDR',
+    ))
+        .valueOrNull!;
+    await ledgerRepo.recordAccountTransfer(
+      RecordAccountTransferCommand(
+        fromAccountId: bca.id,
+        toAccountId: gopay.id,
+        fromAmountMinor: 500000,
+        toAmountMinor: 500000,
+        occurredAt: now,
+        description: 'Top up GoPay',
+      ),
+    );
+
+    final updatedDaily = await ledgerRepo
+        .watchDailyCashFlowSummary(
+          monthStart: monthStart,
+          baseCurrency: 'IDR',
+        )
+        .first;
+    expect(updatedDaily.monthlyInflowMinor, 11500000);
+    expect(updatedDaily.monthlyOutflowMinor, 4000000);
+    expect(updatedDaily.availableDailyCashMinor, 7500000);
   });
 }

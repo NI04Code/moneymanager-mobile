@@ -225,7 +225,14 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
           tx.tx_type AS tx_type,
           le.entry_role AS entry_role,
           le.currency AS currency,
-          le.amount_minor AS amount_minor
+          le.amount_minor AS amount_minor,
+          EXISTS (
+            SELECT 1
+            FROM ledger_entries other_le
+            INNER JOIN accounts other_acc ON other_acc.id = other_le.account_id
+            WHERE other_le.transaction_id = tx.id
+              AND other_acc.account_type = 'investment'
+          ) AS touches_investment
         FROM ledger_entries le
         INNER JOIN transactions tx ON tx.id = le.transaction_id
         INNER JOIN accounts a ON a.id = le.account_id
@@ -263,6 +270,7 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
         final role = r.read<String>('entry_role');
         final currency = r.read<String>('currency');
         final rawMinor = r.read<int>('amount_minor');
+        final touchesInvestment = r.read<int>('touches_investment') != 0;
 
         final convAbs = fxTable
             .convertMinor(
@@ -277,9 +285,15 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
         if (occurredAt < startMillis) {
           carriedOver += signedConv;
         } else {
-          if (txType == 'deposit' && role == 'inflow') {
+          if ((txType == 'deposit' && role == 'inflow') ||
+              (txType == 'account_transfer' &&
+                  touchesInvestment &&
+                  role == 'transfer_in')) {
             monthlyInflow += convAbs;
-          } else if (txType == 'withdrawal' && role == 'outflow') {
+          } else if ((txType == 'withdrawal' && role == 'outflow') ||
+              (txType == 'account_transfer' &&
+                  touchesInvestment &&
+                  (role == 'transfer_out' || role == 'outflow'))) {
             monthlyOutflow += convAbs;
           }
         }
@@ -304,16 +318,30 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     DateTime? from,
     DateTime? to,
     String? accountId,
+    String? categoryId,
     Set<String>? txTypes,
     int? limit,
   }) {
     return customSelect(
       'SELECT 1',
-      readsFrom: {transactions, ledgerEntries},
+      readsFrom: {transactions, ledgerEntries, categories},
     ).watch().asyncMap((_) async {
       final conditions = <String>[];
       final vars = <Variable<Object>>[];
+      final ctePrefix = categoryId != null
+          ? '''
+            WITH RECURSIVE category_tree(id) AS (
+              SELECT id FROM categories WHERE id = ?
+              UNION ALL
+              SELECT c.id FROM categories c
+              INNER JOIN category_tree ct ON c.parent_id = ct.id
+            )
+            '''
+          : '';
 
+      if (categoryId != null) {
+        vars.add(Variable.withString(categoryId));
+      }
       if (from != null) {
         conditions.add('t.occurred_at >= ?');
         vars.add(Variable.withInt(from.toUtc().millisecondsSinceEpoch));
@@ -327,6 +355,11 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
           'EXISTS (SELECT 1 FROM ledger_entries le WHERE le.transaction_id = t.id AND le.account_id = ?)',
         );
         vars.add(Variable.withString(accountId));
+      }
+      if (categoryId != null) {
+        conditions.add(
+          'EXISTS (SELECT 1 FROM ledger_entries le WHERE le.transaction_id = t.id AND le.category_id IN (SELECT id FROM category_tree))',
+        );
       }
       if (txTypes != null && txTypes.isNotEmpty) {
         final placeholders = List.filled(txTypes.length, '?').join(', ');
@@ -345,6 +378,7 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
 
       final rows = await customSelect(
         '''
+        $ctePrefix
         SELECT t.*
         FROM transactions t
         $whereClause
@@ -424,18 +458,28 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
         .get();
   }
 
-  Future<List<({String rootId, String rootName, String rootType, int? budgetCap, String currency, int spentMinor})>>
+  Future<
+      List<
+          ({
+            String rootId,
+            String rootName,
+            String rootType,
+            int? budgetCap,
+            String budgetCapCurrency,
+            String currency,
+            int spentMinor,
+          })>>
       fetchRootExpenseSpend({DateTime? from, required DateTime to}) async {
     final fromMillis = from?.toUtc().millisecondsSinceEpoch ?? 0;
     final toMillis = to.toUtc().millisecondsSinceEpoch;
     final rows = await customSelect(
       '''
-      WITH RECURSIVE tree(root_id, root_name, root_type, budget_cap, descendant_id) AS (
-        SELECT id, name, category_type, monthly_budget_cap, id
+      WITH RECURSIVE tree(root_id, root_name, root_type, budget_cap, budget_cap_currency, descendant_id) AS (
+        SELECT id, name, category_type, monthly_budget_cap, budget_cap_currency, id
         FROM categories
         WHERE parent_id IS NULL AND is_archived = 0 AND category_type = 'expense'
         UNION ALL
-        SELECT t.root_id, t.root_name, t.root_type, t.budget_cap, c.id
+        SELECT t.root_id, t.root_name, t.root_type, t.budget_cap, t.budget_cap_currency, c.id
         FROM categories c
         INNER JOIN tree t ON c.parent_id = t.descendant_id
       ),
@@ -452,6 +496,7 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
         t.root_name AS root_name,
         t.root_type AS root_type,
         t.budget_cap AS budget_cap,
+        t.budget_cap_currency AS budget_cap_currency,
         po.currency AS currency,
         COALESCE(SUM(po.abs_minor), 0) AS spent_minor
       FROM tree t
@@ -471,6 +516,7 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
             rootName: r.read<String>('root_name'),
             rootType: r.read<String>('root_type'),
             budgetCap: r.read<int?>('budget_cap'),
+            budgetCapCurrency: r.read<String?>('budget_cap_currency') ?? 'IDR',
             currency: r.read<String?>('currency') ?? 'IDR',
             spentMinor: r.read<int>('spent_minor'),
           ),
@@ -646,74 +692,192 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     IdGenerator ids,
   ) {
     return transaction(() async {
-      if (command.fromCategoryId == command.toCategoryId) {
-        throw const LedgerFailureException(
-          ValidationFailure('Source and destination categories must differ.'),
-        );
-      }
-      if (command.amountMinor <= 0) {
-        throw const LedgerFailureException(
-          ValidationFailure('Reallocation amount must be > 0.'),
-        );
-      }
-
-      final account = await _requireAccount(command.accountId);
-      await _requireCategory(command.fromCategoryId);
-      await _requireCategory(command.toCategoryId);
-
-      final now = DateTime.now().toUtc();
-      final baseCurrency = await _getBaseCurrency();
-      final fxRateToBase = await _resolveRateOrOne(
-        fromCurrency: account.currency,
-        toCurrency: baseCurrency,
-      );
-
       final txId = ids.nextId();
-      await into(transactions).insert(
-        TransactionsCompanion.insert(
-          id: txId,
-          txType: 'category_reallocation',
-          occurredAt: command.occurredAt.toUtc(),
-          description: Value(command.description),
-          note: Value(command.note),
-          baseCurrency: baseCurrency,
-          txCurrency: account.currency,
-          fxRateToBase: fxRateToBase,
-          createdAt: now,
-        ),
+      await _executeCategoryReallocation(
+        txId: txId,
+        isUpdate: false,
+        command: command,
+        ids: ids,
       );
-
-      await into(ledgerEntries).insert(
-        LedgerEntriesCompanion.insert(
-          id: ids.nextId(),
-          transactionId: txId,
-          accountId: account.id,
-          categoryId: Value(command.fromCategoryId),
-          entryRole: 'reallocation_out',
-          amountMinor: -command.amountMinor,
-          currency: account.currency,
-          fxRateToBase: fxRateToBase,
-          createdAt: now,
-        ),
-      );
-
-      await into(ledgerEntries).insert(
-        LedgerEntriesCompanion.insert(
-          id: ids.nextId(),
-          transactionId: txId,
-          accountId: account.id,
-          categoryId: Value(command.toCategoryId),
-          entryRole: 'reallocation_in',
-          amountMinor: command.amountMinor,
-          currency: account.currency,
-          fxRateToBase: fxRateToBase,
-          createdAt: now,
-        ),
-      );
-
       return _loadBundle(txId);
     });
   }
+
+  Future<void> _executeCategoryReallocation({
+    required String txId,
+    required bool isUpdate,
+    required RecordCategoryReallocationCommand command,
+    required IdGenerator ids,
+  }) async {
+    if (command.fromCategoryId == command.toCategoryId) {
+      throw const LedgerFailureException(
+        ValidationFailure('Source and destination categories must differ.'),
+      );
+    }
+    if (command.amountMinor <= 0) {
+      throw const LedgerFailureException(
+        ValidationFailure('Reallocation amount must be > 0.'),
+      );
+    }
+
+    final account = await _requireAccount(command.accountId);
+    await _requireCategory(command.fromCategoryId);
+    await _requireCategory(command.toCategoryId);
+
+    final now = DateTime.now().toUtc();
+    final baseCurrency = await _getBaseCurrency();
+    final fxRateToBase = await _resolveRateOrOne(
+      fromCurrency: account.currency,
+      toCurrency: baseCurrency,
+    );
+
+    await _upsertTransactionRow(
+      txId: txId,
+      isUpdate: isUpdate,
+      txType: 'category_reallocation',
+      occurredAt: command.occurredAt,
+      description: command.description,
+      note: command.note,
+      baseCurrency: baseCurrency,
+      txCurrency: account.currency,
+      fxRateToBase: fxRateToBase,
+      now: now,
+    );
+
+    await into(ledgerEntries).insert(
+      LedgerEntriesCompanion.insert(
+        id: ids.nextId(),
+        transactionId: txId,
+        accountId: account.id,
+        categoryId: Value(command.fromCategoryId),
+        entryRole: 'reallocation_out',
+        amountMinor: -command.amountMinor,
+        currency: account.currency,
+        fxRateToBase: fxRateToBase,
+        createdAt: now,
+      ),
+    );
+
+    await into(ledgerEntries).insert(
+      LedgerEntriesCompanion.insert(
+        id: ids.nextId(),
+        transactionId: txId,
+        accountId: account.id,
+        categoryId: Value(command.toCategoryId),
+        entryRole: 'reallocation_in',
+        amountMinor: command.amountMinor,
+        currency: account.currency,
+        fxRateToBase: fxRateToBase,
+        createdAt: now,
+      ),
+    );
+  }
+
+  /// Executes any single [LedgerDao] step inside an already-open SQLite
+  /// transaction (e.g., atomic recurring workflow batches).
+  Future<PersistedTransactionBundle> executeDepositInOpenTx(
+    RecordDepositCommand command,
+    IdGenerator ids,
+  ) async {
+    final txId = ids.nextId();
+    await _executeDeposit(
+      txId: txId,
+      isUpdate: false,
+      accountId: command.accountId,
+      amountMinor: command.amountMinor,
+      splits: command.splits,
+      occurredAt: command.occurredAt,
+      description: command.description,
+      note: command.note,
+      externalRef: command.externalRef,
+      ids: ids,
+    );
+    return _loadBundle(txId);
+  }
+
+  Future<PersistedTransactionBundle> executeWithdrawalInOpenTx(
+    RecordWithdrawalCommand command,
+    IdGenerator ids,
+  ) async {
+    final txId = ids.nextId();
+    await _executeWithdrawal(
+      txId: txId,
+      isUpdate: false,
+      accountId: command.accountId,
+      lines: command.lines,
+      occurredAt: command.occurredAt,
+      description: command.description,
+      note: command.note,
+      externalRef: command.externalRef,
+      ids: ids,
+    );
+    return _loadBundle(txId);
+  }
+
+  Future<PersistedTransactionBundle> executeAccountTransferInOpenTx(
+    RecordAccountTransferCommand command,
+    IdGenerator ids,
+  ) async {
+    final txId = ids.nextId();
+    await _executeAccountTransfer(
+      txId: txId,
+      isUpdate: false,
+      fromAccountId: command.fromAccountId,
+      toAccountId: command.toAccountId,
+      categoryId: command.categoryId,
+      toCategoryId: command.toCategoryId,
+      fromAmountMinor: command.fromAmountMinor,
+      toAmountMinor: command.toAmountMinor,
+      feeMinor: command.feeMinor,
+      occurredAt: command.occurredAt,
+      description: command.description,
+      note: command.note,
+      ids: ids,
+    );
+    return _loadBundle(txId);
+  }
+
+  Future<PersistedTransactionBundle> executeCategoryReallocationInOpenTx(
+    RecordCategoryReallocationCommand command,
+    IdGenerator ids,
+  ) async {
+    final txId = ids.nextId();
+    await _executeCategoryReallocation(
+      txId: txId,
+      isUpdate: false,
+      command: command,
+      ids: ids,
+    );
+    return _loadBundle(txId);
+  }
+
+  Future<PersistedTransactionBundle> executeAssetBuyInOpenTx(
+    RecordAssetBuyCommand command,
+    IdGenerator ids,
+  ) async {
+    final txId = ids.nextId();
+    await _executeAssetBuy(
+      txId: txId,
+      isUpdate: false,
+      accountId: command.accountId,
+      categoryId: command.categoryId,
+      assetId: command.assetId,
+      units: command.units,
+      unitPrice: command.unitPrice,
+      feeMinor: command.feeMinor,
+      occurredAt: command.occurredAt,
+      description: command.description,
+      note: command.note,
+      ids: ids,
+    );
+    return _loadBundle(txId);
+  }
+
+  Future<Decimal> resolveFxRateOrOne({
+    required String fromCurrency,
+    required String toCurrency,
+  }) =>
+      _resolveRateOrOne(fromCurrency: fromCurrency, toCurrency: toCurrency);
 
   Future<PersistedTransactionBundle> insertAssetBuy(
     RecordAssetBuyCommand command,

@@ -1,7 +1,9 @@
 import 'package:decimal/decimal.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneymanager_mobile/core/database/app_database.dart';
 import 'package:moneymanager_mobile/core/database/database_connection.dart';
+import 'package:moneymanager_mobile/core/error/failures.dart';
 import 'package:moneymanager_mobile/core/utils/id_generator.dart';
 import 'package:moneymanager_mobile/features/accounts/data/repositories/account_repository_impl.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
@@ -330,5 +332,224 @@ void main() {
     final savRollup = roots.firstWhere((r) => r.category.id == catSav.id);
     expect(expRollup.uninvestedCashMinor, 4500000);
     expect(savRollup.uninvestedCashMinor, 2500000);
+  });
+
+  test(
+      'monthly budget cap converts via FX when baseCurrency changes instead of reinterpreting minor units',
+      () async {
+    final fxRes = await db.into(db.fxRates).insertOnConflictUpdate(
+          FxRatesCompanion.insert(
+            baseCurrency: 'USD',
+            quoteCurrency: 'IDR',
+            rate: Decimal.fromInt(16000),
+            source: 'frankfurter',
+            fetchedAt: DateTime.utc(2026, 12, 8),
+          ),
+        );
+    expect(fxRes, greaterThanOrEqualTo(0));
+
+    final cat = (await categoryRepo.createCategory(
+      name: 'Dining',
+      rootCategoryType: CategoryType.expense,
+      monthlyBudgetCapMinor: 1000000,
+      budgetCapCurrency: 'IDR',
+    ))
+        .valueOrNull!;
+
+    final travel = (await categoryRepo.createCategory(
+      name: 'Travel',
+      rootCategoryType: CategoryType.expense,
+      monthlyBudgetCapMinor: 5000, // $50.00 USD
+      budgetCapCurrency: 'USD',
+    ))
+        .valueOrNull!;
+
+    final idrRollup = await categoryRepo
+        .watchCategoryRollup(cat.id, baseCurrency: 'IDR')
+        .first;
+    expect(idrRollup.effectiveMonthlyBudgetCapMinor, 1000000);
+
+    // 1,000,000 IDR @ 16,000 IDR/USD = 62.50 USD (6250 cents, NOT 10000.00).
+    final usdRollup = await categoryRepo
+        .watchCategoryRollup(cat.id, baseCurrency: 'USD')
+        .first;
+    expect(usdRollup.effectiveMonthlyBudgetCapMinor, 6250);
+
+    // $50.00 USD @ 16,000 IDR/USD = 800,000 IDR.
+    final travelIdr = await categoryRepo
+        .watchCategoryRollup(travel.id, baseCurrency: 'IDR')
+        .first;
+    expect(travelIdr.effectiveMonthlyBudgetCapMinor, 800000);
+  });
+
+  test(
+      'root-only budget cap rules reject child caps, clear caps on demotion, and ignore legacy child caps',
+      () async {
+    final parent = (await categoryRepo.createCategory(
+      name: 'Living',
+      rootCategoryType: CategoryType.expense,
+    ))
+        .valueOrNull!;
+
+    // Reject creating a child category with a monthly budget cap.
+    final childCapRes = await categoryRepo.createCategory(
+      parentId: parent.id,
+      name: 'Rent',
+      monthlyBudgetCapMinor: 1600000,
+      budgetCapCurrency: 'IDR',
+    );
+    expect(childCapRes.isFailure, isTrue);
+    expect(childCapRes.failureOrNull, isA<ValidationFailure>());
+
+    // Create uncapped child cleanly.
+    final rent = (await categoryRepo.createCategory(
+      parentId: parent.id,
+      name: 'Rent',
+    ))
+        .valueOrNull!;
+    expect(rent.monthlyBudgetCapMinor, isNull);
+
+    // Reject setting a cap on an existing child category.
+    final updateChildCapRes = await categoryRepo.updateCategory(
+      id: rent.id,
+      monthlyBudgetCapMinor: 500000,
+      budgetCapCurrency: 'IDR',
+    );
+    expect(updateChildCapRes.isFailure, isTrue);
+    expect(updateChildCapRes.failureOrNull, isA<ValidationFailure>());
+
+    // Create a capped root category, then demote it under Living -> cap clears.
+    final dining = (await categoryRepo.createCategory(
+      name: 'Dining',
+      rootCategoryType: CategoryType.expense,
+      monthlyBudgetCapMinor: 1000000,
+      budgetCapCurrency: 'IDR',
+    ))
+        .valueOrNull!;
+    expect(dining.monthlyBudgetCapMinor, 1000000);
+
+    final demoted = (await categoryRepo.updateCategory(
+      id: dining.id,
+      parentId: parent.id,
+      updateParent: true,
+    ))
+        .valueOrNull!;
+    expect(demoted.parentId, parent.id);
+    expect(demoted.monthlyBudgetCapMinor, isNull);
+
+    // Also test moveCategory demotion clears cap.
+    final transport = (await categoryRepo.createCategory(
+      name: 'Transport',
+      rootCategoryType: CategoryType.expense,
+      monthlyBudgetCapMinor: 400000,
+      budgetCapCurrency: 'IDR',
+    ))
+        .valueOrNull!;
+    final moveRes = await categoryRepo.moveCategory(
+      categoryId: transport.id,
+      newParentId: parent.id,
+    );
+    expect(moveRes.isSuccess, isTrue);
+    final movedRow = (await categoryRepo.getById(transport.id)).valueOrNull!;
+    expect(movedRow.parentId, parent.id);
+    expect(movedRow.monthlyBudgetCapMinor, isNull);
+
+    // SQLite CHECK constraint also blocks raw child cap writes directly.
+    await expectLater(
+      db.categoryDao.updateCategoryById(
+        rent.id,
+        const CategoriesCompanion(monthlyBudgetCapMinor: Value(750000)),
+      ),
+      throwsException,
+    );
+    final parentRollup = await categoryRepo
+        .watchCategoryRollup(parent.id, baseCurrency: 'IDR')
+        .first;
+    final rentRollup = await categoryRepo
+        .watchCategoryRollup(rent.id, baseCurrency: 'IDR')
+        .first;
+    expect(parentRollup.effectiveMonthlyBudgetCapMinor, isNull);
+    expect(rentRollup.effectiveMonthlyBudgetCapMinor, isNull);
+  });
+
+  test(
+      'root expense rollups reactively sum direct and child category outflows scoped to requested monthStart',
+      () async {
+    final now = DateTime.now().toUtc();
+    final curMonth = DateTime.utc(now.year, now.month, 1);
+    final prevMonth = DateTime.utc(now.year, now.month - 1, 1);
+
+    final bca = (await accountRepo.createAccount(
+      name: 'BCA Daily',
+      accountType: AccountType.daily,
+      currency: 'IDR',
+    ))
+        .valueOrNull!;
+    final food = (await categoryRepo.createCategory(
+      name: 'Food',
+      rootCategoryType: CategoryType.expense,
+    ))
+        .valueOrNull!;
+    final grab = (await categoryRepo.createCategory(
+      parentId: food.id,
+      name: 'Grab',
+    ))
+        .valueOrNull!;
+    final gojek = (await categoryRepo.createCategory(
+      parentId: food.id,
+      name: 'Gojek',
+    ))
+        .valueOrNull!;
+
+    // Spend directly on root category Food AND on child categories Grab & Gojek in curMonth.
+    await ledgerRepo.recordWithdrawal(
+      RecordWithdrawalCommand(
+        accountId: bca.id,
+        lines: [CategorySplitAllocation(categoryId: food.id, amountMinor: 50000)],
+        occurredAt: curMonth.add(const Duration(days: 1)),
+        description: 'Direct Food',
+      ),
+    );
+    await ledgerRepo.recordWithdrawal(
+      RecordWithdrawalCommand(
+        accountId: bca.id,
+        lines: [CategorySplitAllocation(categoryId: grab.id, amountMinor: 30000)],
+        occurredAt: curMonth.add(const Duration(days: 2)),
+        description: 'GrabFood',
+      ),
+    );
+    await ledgerRepo.recordWithdrawal(
+      RecordWithdrawalCommand(
+        accountId: bca.id,
+        lines: [CategorySplitAllocation(categoryId: gojek.id, amountMinor: 20000)],
+        occurredAt: curMonth.add(const Duration(days: 3)),
+        description: 'GoFood',
+      ),
+    );
+    // Record also in prevMonth.
+    await ledgerRepo.recordWithdrawal(
+      RecordWithdrawalCommand(
+        accountId: bca.id,
+        lines: [CategorySplitAllocation(categoryId: grab.id, amountMinor: 75000)],
+        occurredAt: prevMonth.add(const Duration(days: 4)),
+        description: 'Last month GrabFood',
+      ),
+    );
+
+    final curRollups = await categoryRepo
+        .watchRootCategoryRollups(baseCurrency: 'IDR', monthStart: curMonth)
+        .first;
+    expect(
+      curRollups.firstWhere((r) => r.category.id == food.id).spentThisMonthMinor,
+      100000,
+    );
+
+    final prevRollups = await categoryRepo
+        .watchRootCategoryRollups(baseCurrency: 'IDR', monthStart: prevMonth)
+        .first;
+    expect(
+      prevRollups.firstWhere((r) => r.category.id == food.id).spentThisMonthMinor,
+      75000,
+    );
   });
 }

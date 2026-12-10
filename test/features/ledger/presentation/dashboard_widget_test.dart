@@ -11,10 +11,12 @@ import 'package:moneymanager_mobile/features/accounts/domain/entities/account_wi
 import 'package:moneymanager_mobile/features/analytics/domain/entities/segregated_analytics.dart';
 import 'package:moneymanager_mobile/features/analytics/domain/repositories/daily_analytics_repository.dart';
 import 'package:moneymanager_mobile/features/analytics/domain/repositories/investment_analytics_repository.dart';
+import 'package:moneymanager_mobile/features/analytics/presentation/widgets/analytics_panels.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_ledger_item.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
 import 'package:moneymanager_mobile/features/categories/domain/repositories/category_repository.dart';
+import 'package:moneymanager_mobile/features/categories/presentation/screens/category_explorer_screen.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 import 'package:moneymanager_mobile/features/investments/domain/repositories/investment_repository.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/analytics_summary.dart';
@@ -23,14 +25,27 @@ import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_comma
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/split_template.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/repositories/ledger_repository.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/screens/fast_transaction_sheet.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/home_shell.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/screens/transaction_detail_screen.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/screens/transactions_history_screen.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/category_picker_field.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/investment_trade_form_section.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_form_fields.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_transaction_tile.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/root_category_breakdown_list.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/simple_cash_form_section.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/transfer_reallocation_form_section.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/sync_status.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/repositories/market_cache_repository.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/usecases/price_sync_service.dart';
+import 'package:moneymanager_mobile/features/recurring/domain/entities/recurring_workflow.dart';
+import 'package:moneymanager_mobile/features/recurring/domain/repositories/recurring_repository.dart';
+import 'package:moneymanager_mobile/features/recurring/presentation/screens/recurring_builder_screen.dart';
+import 'package:moneymanager_mobile/features/recurring/presentation/screens/recurring_workflows_screen.dart';
+import 'package:moneymanager_mobile/features/recurring/presentation/widgets/pending_due_confirmation_sheet.dart';
 import 'package:moneymanager_mobile/features/settings/presentation/screens/settings_screen.dart';
 
 class _MockSyncService extends Mock implements PriceSyncService {}
@@ -50,6 +65,8 @@ class _MockInvestmentAnalyticsRepository extends Mock
 class _MockMarketCacheRepository extends Mock
     implements MarketCacheRepository {}
 
+class _MockRecurringRepository extends Mock implements RecurringRepository {}
+
 void main() {
   setUpAll(() {
     registerFallbackValue(AssetClass.stock);
@@ -63,6 +80,25 @@ void main() {
         assetId: 'asset',
         units: Decimal.one,
         unitPrice: Decimal.one,
+        occurredAt: DateTime.utc(2026),
+      ),
+    );
+    registerFallbackValue(
+      RecordWithdrawalCommand(
+        accountId: 'a',
+        lines: const [
+          CategorySplitAllocation(categoryId: 'c', amountMinor: 100),
+        ],
+        occurredAt: DateTime.utc(2026),
+      ),
+    );
+    registerFallbackValue(
+      UpdateWithdrawalCommand(
+        transactionId: 'tx',
+        accountId: 'a',
+        lines: const [
+          CategorySplitAllocation(categoryId: 'c', amountMinor: 100),
+        ],
         occurredAt: DateTime.utc(2026),
       ),
     );
@@ -246,6 +282,7 @@ void main() {
       () => mockCategoryRepo.watchRootCategoryRollups(
         baseCurrency: any(named: 'baseCurrency'),
         accountId: any(named: 'accountId'),
+        monthStart: any(named: 'monthStart'),
         includeArchived: any(named: 'includeArchived'),
       ),
     ).thenAnswer((_) => Stream.value([expenseRollup, invRollup]));
@@ -265,6 +302,7 @@ void main() {
         from: any(named: 'from'),
         to: any(named: 'to'),
         accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
         types: any(named: 'types'),
         limit: any(named: 'limit'),
       ),
@@ -386,6 +424,8 @@ void main() {
               .overrideWithValue(mockInvAnalytics),
           marketCacheRepositoryProvider.overrideWithValue(mockMarketCache),
           priceSyncServiceProvider.overrideWithValue(mockSync),
+          recurringWorkflowsProvider
+              .overrideWith((_) => Stream.value(const <RecurringWorkflow>[])),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -446,8 +486,8 @@ void main() {
     expect(find.text('Stockbit RDN'), findsWidgets);
     expect(find.text('Portfolio Buckets'), findsOneWidget);
 
-    // Switch back to Daily before opening Settings & Bottom Nav tabs.
-    await tester.tap(find.text('Daily').first);
+    // Switch back to Daily Expenses before opening Settings & Bottom Nav tabs.
+    await tester.tap(find.text('Daily Expenses').first);
     await tester.pumpAndSettle();
 
     // 5) Settings gear opens SettingsScreen with Currency, Theme & Export tools.
@@ -470,9 +510,13 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
 
-    // 6) Categories tab works cleanly (Add Category inside body, not top-right).
+    // 6) Categories tab works cleanly (Add Category inside body, not top-right)
+    // and shows Daily Expenses + Available Daily Cash instead of Total Monthly Budget.
     await tester.tap(find.text('Categories').last);
     await tester.pumpAndSettle();
+    expect(find.text('Daily Expenses'), findsWidgets);
+    expect(find.text('Available Daily Cash'), findsOneWidget);
+    expect(find.text('TOTAL MONTHLY BUDGET'), findsNothing);
     expect(find.text('Expense Categories'), findsOneWidget);
     expect(find.text('Add Category'), findsOneWidget);
     expect(find.text('Food & Dining'), findsWidgets);
@@ -480,7 +524,6 @@ void main() {
     // 7) Accounts tab renders pure segregated Accounts (no Backup/FX here).
     await tester.tap(find.text('Accounts').last);
     await tester.pumpAndSettle();
-    expect(find.text('Segregated Containers'), findsOneWidget);
     expect(find.text('Daily Accounts'), findsWidgets);
     expect(find.text('Investment Accounts'), findsWidgets);
     expect(find.textContaining('Buying Power:'), findsOneWidget);
@@ -504,7 +547,6 @@ void main() {
     await tester.tap(find.text('Analytics').last);
     await tester.pumpAndSettle();
     expect(find.text('Monthly Inflow vs. Outflow'), findsOneWidget);
-    expect(find.text('Transfers strictly excluded'), findsOneWidget);
 
     await tester.tap(find.text('Investment Analytics'));
     await tester.pumpAndSettle();
@@ -916,6 +958,7 @@ void main() {
       () => mockCategoryRepo.watchRootCategoryRollups(
         baseCurrency: any(named: 'baseCurrency'),
         accountId: any(named: 'accountId'),
+        monthStart: any(named: 'monthStart'),
         includeArchived: any(named: 'includeArchived'),
       ),
     ).thenAnswer((_) => Stream.value(const <CategoryRollup>[]));
@@ -924,6 +967,7 @@ void main() {
         from: any(named: 'from'),
         to: any(named: 'to'),
         accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
         types: any(named: 'types'),
         limit: any(named: 'limit'),
       ),
@@ -945,6 +989,8 @@ void main() {
           allFxRatesProvider.overrideWith((_) => Stream.value([usdToIdrRate])),
           allCategoriesProvider
               .overrideWith((_) => Stream.value(const <Category>[])),
+          recurringWorkflowsProvider
+              .overrideWith((_) => Stream.value(const <RecurringWorkflow>[])),
           accountsWithBalancesProvider.overrideWith(
             (_) => Stream.value([
               idrDailyAccount,
@@ -992,5 +1038,2003 @@ void main() {
     await tester.pumpAndSettle();
     verify(() => mockMarketCache.setBaseCurrency('USD')).called(1);
     verify(() => mockSync.syncIfStale(force: true)).called(1);
+  });
+
+  testWidgets(
+      'SimpleCashFormSection hierarchical CategoryPickerField disambiguates duplicate subcategory names under different parents',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final now = DateTime.utc(2026, 12, 8);
+
+    final dailyAccount = Account(
+      id: 'acc-bca',
+      name: 'Bank BCA',
+      accountType: AccountType.daily,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final food = Category(
+      id: 'cat-food',
+      name: 'Food',
+      categoryType: CategoryType.expense,
+      depth: 0,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final transport = Category(
+      id: 'cat-transport',
+      name: 'Transport',
+      categoryType: CategoryType.expense,
+      depth: 0,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final foodGrab = Category(
+      id: 'cat-food-grab',
+      parentId: 'cat-food',
+      name: 'Grab',
+      categoryType: CategoryType.expense,
+      depth: 1,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final foodGojek = Category(
+      id: 'cat-food-gojek',
+      parentId: 'cat-food',
+      name: 'Gojek',
+      categoryType: CategoryType.expense,
+      depth: 1,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final transportGrab = Category(
+      id: 'cat-transport-grab',
+      parentId: 'cat-transport',
+      name: 'Grab',
+      categoryType: CategoryType.expense,
+      depth: 1,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final transportGojek = Category(
+      id: 'cat-transport-gojek',
+      parentId: 'cat-transport',
+      name: 'Gojek',
+      categoryType: CategoryType.expense,
+      depth: 1,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    RecordWithdrawalCommand? submittedCmd;
+    when(() => mockLedgerRepo.recordWithdrawal(any())).thenAnswer((inv) async {
+      submittedCmd = inv.positionalArguments.first as RecordWithdrawalCommand;
+      return Success(
+        LedgerTransaction(
+          id: 'tx-1',
+          txType: TransactionType.withdrawal,
+          occurredAt: now,
+          description: '',
+          baseCurrency: 'IDR',
+          txCurrency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+          entries: const [],
+        ),
+      );
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: SimpleCashFormSection(
+                isAdjustment: false,
+                accounts: [dailyAccount],
+                // Deliberately pass DB depth-first order (roots first, then mixed children).
+                categories: [
+                  food,
+                  transport,
+                  foodGojek,
+                  transportGojek,
+                  foodGrab,
+                  transportGrab,
+                ],
+                quickCategories: [foodGrab, transportGrab],
+                onSubmitted: () {},
+                onError: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Quick pills distinguish duplicate names via full parent path.
+    expect(find.text('Food › Grab'), findsOneWidget);
+    expect(find.text('Transport › Grab'), findsOneWidget);
+
+    // Open custom hierarchical CategoryPickerSheet.
+    await tester.tap(find.text('Food'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Select Category'), findsOneWidget);
+    expect(find.text('Grab'), findsNWidgets(2));
+    expect(find.text('Gojek'), findsNWidgets(2));
+
+    // Filter down specifically to Transport -> Grab.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search (e.g. food grab or transport)'),
+      'transport grab',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Grab'), findsOneWidget);
+    await tester.tap(find.text('Grab'));
+    await tester.pumpAndSettle();
+
+    // Selector displays full parent breadcrumb + Grab (plus quick pill).
+    expect(
+      find.textContaining('Transport › Grab', findRichText: true),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Amount'),
+      '45000',
+    );
+    await tester.tap(find.text('Record Outflow'));
+    await tester.pumpAndSettle();
+
+    expect(submittedCmd, isNotNull);
+    expect(submittedCmd!.lines.single.categoryId, 'cat-transport-grab');
+    expect(submittedCmd!.lines.single.amountMinor, 45000);
+  });
+
+  testWidgets(
+      'SimpleCashFormSection manual Date picker submits chosen past date',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final now = DateTime.utc(2026, 12, 8);
+    final localToday = DateTime.now();
+    final targetDay = localToday.day == 1 ? 2 : 1;
+
+    final dailyAccount = Account(
+      id: 'acc-bca',
+      name: 'Bank BCA',
+      accountType: AccountType.daily,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final food = Category(
+      id: 'cat-food',
+      name: 'Food',
+      categoryType: CategoryType.expense,
+      depth: 0,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    RecordWithdrawalCommand? submittedCmd;
+    when(() => mockLedgerRepo.recordWithdrawal(any())).thenAnswer((inv) async {
+      submittedCmd = inv.positionalArguments.first as RecordWithdrawalCommand;
+      return Success(
+        LedgerTransaction(
+          id: 'tx-backdated',
+          txType: TransactionType.withdrawal,
+          occurredAt: submittedCmd!.occurredAt,
+          description: '',
+          baseCurrency: 'IDR',
+          txCurrency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+          entries: const [],
+        ),
+      );
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: SimpleCashFormSection(
+                isAdjustment: false,
+                accounts: [dailyAccount],
+                categories: [food],
+                onSubmitted: () {},
+                onError: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Defaults to Today and opens manual date picker on tap.
+    expect(find.textContaining('Today'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.edit_calendar_outlined));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('$targetDay'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Today'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Amount'),
+      '25000',
+    );
+    await tester.tap(find.text('Record Outflow'));
+    await tester.pumpAndSettle();
+
+    expect(submittedCmd, isNotNull);
+    expect(submittedCmd!.occurredAt.toLocal().day, targetDay);
+    expect(submittedCmd!.occurredAt.toLocal().month, localToday.month);
+    expect(submittedCmd!.occurredAt.toLocal().year, localToday.year);
+  });
+
+  test('computeHistoryPeriodWindow and stepHistoryAnchor bound each timeframe',
+      () {
+    final anchor = DateTime(2026, 10, 15); // Thursday
+
+    final daily = computeHistoryPeriodWindow(HistoryTimeframe.daily, anchor);
+    expect(daily.startLocal, DateTime(2026, 10, 15));
+    expect(daily.endInclusiveLocal, DateTime(2026, 10, 15));
+    expect(daily.toUtc, DateTime(2026, 10, 16).toUtc());
+    expect(
+      stepHistoryAnchor(anchor, HistoryTimeframe.daily, -1),
+      DateTime(2026, 10, 14),
+    );
+    expect(
+      stepHistoryAnchor(anchor, HistoryTimeframe.daily, 1),
+      DateTime(2026, 10, 16),
+    );
+
+    final weekly = computeHistoryPeriodWindow(HistoryTimeframe.weekly, anchor);
+    expect(weekly.startLocal, DateTime(2026, 10, 12)); // Monday
+    expect(weekly.endInclusiveLocal, DateTime(2026, 10, 18)); // Sunday
+    expect(weekly.toUtc, DateTime(2026, 10, 19).toUtc());
+
+    final monthly =
+        computeHistoryPeriodWindow(HistoryTimeframe.monthly, anchor);
+    expect(monthly.startLocal, DateTime(2026, 10, 1));
+    expect(monthly.endInclusiveLocal, DateTime(2026, 10, 31));
+    expect(monthly.toUtc, DateTime(2026, 11, 1).toUtc());
+    expect(
+      stepHistoryAnchor(DateTime(2026, 1, 31), HistoryTimeframe.monthly, 1),
+      DateTime(2026, 2, 28),
+    );
+
+    final yearly = computeHistoryPeriodWindow(HistoryTimeframe.yearly, anchor);
+    expect(yearly.startLocal, DateTime(2026, 1, 1));
+    expect(yearly.endInclusiveLocal, DateTime(2026, 12, 31));
+    expect(yearly.toUtc, DateTime(2027, 1, 1).toUtc());
+
+    final all = computeHistoryPeriodWindow(HistoryTimeframe.all, anchor);
+    expect(all.fromUtc, isNull);
+    expect(all.toUtc, isNull);
+
+    final custom = computeHistoryPeriodWindow(
+      HistoryTimeframe.custom,
+      anchor,
+      customRange: (
+        start: DateTime(2026, 10, 3),
+        end: DateTime(2026, 10, 10),
+      ),
+    );
+    expect(custom.startLocal, DateTime(2026, 10, 3));
+    expect(custom.endInclusiveLocal, DateTime(2026, 10, 10));
+    expect(custom.fromUtc, DateTime(2026, 10, 3).toUtc());
+    expect(custom.toUtc, DateTime(2026, 10, 11).toUtc());
+  });
+
+  testWidgets(
+      'TransactionsHistoryScreen supports swipe right (-1) and swipe left (+1) across Daily/Weekly/Monthly/Yearly and disables swipe on All',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) => Stream.value(const <LedgerTransaction>[]));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          allFxRatesProvider.overrideWith((_) => Stream.value(const <FxRate>[])),
+          allCategoriesProvider
+              .overrideWith((_) => Stream.value(const <Category>[])),
+          recurringWorkflowsProvider
+              .overrideWith((_) => Stream.value(const <RecurringWorkflow>[])),
+          accountsWithBalancesProvider.overrideWith(
+            (_) => Stream.value(const <AccountWithBalance>[]),
+          ),
+          historyAnchorDateProvider.overrideWith((_) => DateTime(2026, 10, 15)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const TransactionsHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Monthly (default): OCTOBER 2026; swipe right -> SEPTEMBER 2026; swipe left -> OCTOBER 2026.
+    expect(find.text('OCTOBER 2026'), findsOneWidget);
+    await tester.fling(find.byType(ListView), const Offset(260, 0), 900);
+    await tester.pumpAndSettle();
+    expect(find.text('SEPTEMBER 2026'), findsOneWidget);
+
+    await tester.fling(find.byType(ListView), const Offset(-260, 0), 900);
+    await tester.pumpAndSettle();
+    expect(find.text('OCTOBER 2026'), findsOneWidget);
+
+    // Daily: shows full date, swipe right -> -1 day, swipe left -> +1 day.
+    await tester.tap(find.text('Daily'));
+    await tester.pumpAndSettle();
+    expect(find.text('THU, OCT 15, 2026'), findsOneWidget);
+    await tester.fling(find.byType(ListView), const Offset(260, 0), 900);
+    await tester.pumpAndSettle();
+    expect(find.text('WED, OCT 14, 2026'), findsOneWidget);
+    await tester.fling(find.byType(ListView), const Offset(-260, 0), 900);
+    await tester.pumpAndSettle();
+    expect(find.text('THU, OCT 15, 2026'), findsOneWidget);
+
+    // Weekly: shows date range for the week, swipe right -> previous week.
+    await tester.tap(find.text('Weekly'));
+    await tester.pumpAndSettle();
+    expect(find.text('OCT 12 – 18, 2026'), findsOneWidget);
+    await tester.fling(find.byType(ListView), const Offset(260, 0), 900);
+    await tester.pumpAndSettle();
+    expect(find.text('OCT 5 – 11, 2026'), findsOneWidget);
+
+    // Yearly: shows year, swipe right -> 2025, swipe left -> 2026.
+    await tester.tap(find.text('Yearly'));
+    await tester.pumpAndSettle();
+    expect(find.text('2026'), findsOneWidget);
+    await tester.fling(find.byType(ListView), const Offset(260, 0), 900);
+    await tester.pumpAndSettle();
+    expect(find.text('2025'), findsOneWidget);
+    await tester.fling(find.byType(ListView), const Offset(-260, 0), 900);
+    await tester.pumpAndSettle();
+    expect(find.text('2026'), findsOneWidget);
+
+    // All: no chevrons, swipe disabled.
+    await tester.tap(find.text('All').last);
+    await tester.pumpAndSettle();
+    expect(find.text('ALL TIME'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_left), findsNothing);
+    await tester.fling(find.byType(ListView), const Offset(260, 0), 900);
+    await tester.pumpAndSettle();
+    expect(find.text('ALL TIME'), findsOneWidget);
+  });
+
+  testWidgets(
+      'TransactionsHistoryScreen allows picking a custom date range and filters transactions to that range',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    DateTime? lastFrom;
+    DateTime? lastTo;
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((inv) {
+      lastFrom = inv.namedArguments[#from] as DateTime?;
+      lastTo = inv.namedArguments[#to] as DateTime?;
+      return Stream.value(const <LedgerTransaction>[]);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          allFxRatesProvider.overrideWith((_) => Stream.value(const <FxRate>[])),
+          allCategoriesProvider
+              .overrideWith((_) => Stream.value(const <Category>[])),
+          recurringWorkflowsProvider
+              .overrideWith((_) => Stream.value(const <RecurringWorkflow>[])),
+          accountsWithBalancesProvider.overrideWith(
+            (_) => Stream.value(const <AccountWithBalance>[]),
+          ),
+          historyAnchorDateProvider.overrideWith((_) => DateTime(2026, 10, 15)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const TransactionsHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Select Date Range'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DateRangePickerDialog), findsOneWidget);
+    await tester.tap(find.text('3').first);
+    await tester.tap(find.text('10').first);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('OCT 3 – 10, 2026'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_left), findsNothing);
+    expect(lastFrom, DateTime(2026, 10, 3).toUtc());
+    expect(lastTo, DateTime(2026, 10, 11).toUtc());
+  });
+
+  testWidgets(
+      'RootCategoryBreakdownList shows positive total monthly spend for uncapped expense categories',
+      (tester) async {
+    final now = DateTime.utc(2026, 12, 9);
+    final uncappedFood = Category(
+      id: 'cat-food-uncapped',
+      name: 'Food & Dining',
+      categoryType: CategoryType.expense,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final rollup = CategoryRollup(
+      category: uncappedFood,
+      baseCurrency: 'IDR',
+      uninvestedCashMinor: -100000,
+      uninvestedCashByCurrency: const {'IDR': -100000},
+      totalInvestedMinor: 0,
+      currentPortfolioValueMinor: 0,
+      unrealizedPlMinor: 0,
+      unrealizedPlPercent: Decimal.zero,
+      realizedPlMinor: 0,
+      totalDividendsMinor: 0,
+      spentThisMonthMinor: 100000,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: RootCategoryBreakdownList(
+              rollups: [rollup],
+              onSelectCategory: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('IDR 100.000'), findsOneWidget);
+    expect(find.text('-IDR 100.000'), findsNothing);
+    expect(find.text('Incl. subcategories'), findsOneWidget);
+  });
+
+  testWidgets(
+      'DailyAnalyticsPanel Expense Breakdown vs Caps shows percentages for both capped and uncapped categories',
+      (tester) async {
+    final summary = DailyAnalyticsSummary(
+      baseCurrency: 'IDR',
+      totalInflowMinor: 5000000,
+      totalOutflowMinor: 2000000,
+      liquidDailyCashMinor: 3000000,
+      monthlySeries: const [],
+      expenseBreakdown: [
+        AllocationBreakdownItem(
+          id: 'food',
+          name: 'Food',
+          amountMinor: 1500000,
+          sharePercent: Decimal.parse('75.5'),
+          budgetCapMinor: 1000000, // 150% of cap (over cap)
+        ),
+        AllocationBreakdownItem(
+          id: 'transport',
+          name: 'Transport',
+          amountMinor: 500000,
+          sharePercent: Decimal.parse('24.5'),
+        ),
+      ],
+      cashTrendSeries: const [],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DailyAnalyticsPanel(summary: summary),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Expense Breakdown vs. Caps'), findsOneWidget);
+    expect(find.text('75.5% of spend'), findsOneWidget);
+    expect(find.text('150% of cap'), findsOneWidget);
+    expect(find.text('24.5% of spend'), findsOneWidget);
+  });
+
+  testWidgets(
+      'CategoryExplorerScreen scopes records to current month, supports swipe edit/delete, and navigates to filtered Record History',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final now = DateTime.now();
+    final curMonthDate = DateTime.utc(now.year, now.month, 5);
+    final food = Category(
+      id: 'cat-food',
+      name: 'Food',
+      categoryType: CategoryType.expense,
+      monthlyBudgetCapMinor: 1000000,
+      budgetCapCurrency: 'IDR',
+      createdAt: curMonthDate,
+      updatedAt: curMonthDate,
+    );
+    final foodRollup = CategoryRollup(
+      category: food,
+      baseCurrency: 'IDR',
+      uninvestedCashMinor: -35000,
+      uninvestedCashByCurrency: const {'IDR': -35000},
+      totalInvestedMinor: 0,
+      currentPortfolioValueMinor: 0,
+      unrealizedPlMinor: 0,
+      unrealizedPlPercent: Decimal.zero,
+      realizedPlMinor: 0,
+      totalDividendsMinor: 0,
+      spentThisMonthMinor: 35000,
+      effectiveMonthlyBudgetCapMinor: 1000000,
+    );
+    final bca = AccountWithBalance(
+      account: Account(
+        id: 'acc-bca',
+        name: 'BCA',
+        accountType: AccountType.daily,
+        currency: 'IDR',
+        createdAt: curMonthDate,
+        updatedAt: curMonthDate,
+      ),
+      cashBalanceMinor: 500000,
+    );
+    final curMonthTx = LedgerTransaction(
+      id: 'tx-lunch',
+      txType: TransactionType.withdrawal,
+      occurredAt: curMonthDate,
+      description: 'Nasi Goreng',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: curMonthDate,
+      entries: [
+        LedgerEntry(
+          id: 'le-lunch',
+          transactionId: 'tx-lunch',
+          accountId: 'acc-bca',
+          categoryId: 'cat-food',
+          entryRole: LedgerEntryRole.outflow,
+          amountMinor: -35000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: curMonthDate,
+        ),
+      ],
+    );
+
+    final recordedCalls =
+        <({DateTime? from, DateTime? to, String? categoryId})>[];
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((inv) {
+      recordedCalls.add(
+        (
+          from: inv.namedArguments[#from] as DateTime?,
+          to: inv.namedArguments[#to] as DateTime?,
+          categoryId: inv.namedArguments[#categoryId] as String?,
+        ),
+      );
+      return Stream.value([curMonthTx]);
+    });
+    when(() => mockLedgerRepo.deleteTransaction('tx-lunch'))
+        .thenAnswer((_) async => const Success(null));
+
+    final container = ProviderContainer(
+      overrides: [
+        ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+        baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+        allFxRatesProvider.overrideWith((_) => Stream.value(const [])),
+        accountsWithBalancesProvider.overrideWith((_) => Stream.value([bca])),
+        allCategoriesProvider.overrideWith((_) => Stream.value([food])),
+        categoryRollupFamily('cat-food')
+            .overrideWith((_) => Stream.value(foodRollup)),
+        childCategoryRollupsFamily('cat-food')
+            .overrideWith((_) => Stream.value(const [])),
+        holdingsInSubtreeFamily('cat-food')
+            .overrideWith((_) => Stream.value(const [])),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const CategoryExplorerScreen(categoryId: 'cat-food'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final expectedFrom = DateTime(now.year, now.month, 1).toUtc();
+    final expectedTo = DateTime(now.year, now.month + 1, 1).toUtc();
+    expect(
+      recordedCalls.any(
+        (c) =>
+            c.categoryId == 'cat-food' &&
+            c.from == expectedFrom &&
+            c.to == expectedTo,
+      ),
+      isTrue,
+    );
+    expect(find.text('This month'), findsOneWidget);
+    expect(find.text('Nasi Goreng'), findsOneWidget);
+
+    // Swipe left to reveal Edit & Delete buttons and delete transaction.
+    await tester.drag(find.text('Nasi Goreng'), const Offset(-140, 0));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Transaction?'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    verify(() => mockLedgerRepo.deleteTransaction('tx-lunch')).called(1);
+
+    // Tap History -> opens Record History filtered by Food across All time.
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Record History'), findsOneWidget);
+    expect(container.read(historyCategoryFilterProvider), 'cat-food');
+    expect(container.read(historyTimeframeProvider), HistoryTimeframe.all);
+
+    final categoryTextFinder = find.descendant(
+      of: find.byType(TransactionsHistoryScreen),
+      matching: find.text('Food'),
+    ).first;
+    final allTypesFinder = find.text('All Types');
+    expect(categoryTextFinder, findsOneWidget);
+    expect(
+      tester.getTopLeft(categoryTextFinder).dy,
+      greaterThan(tester.getBottomLeft(allTypesFinder).dy),
+    );
+
+    // Back button is a borderless arrow icon (no Container box).
+    final backIconFinder = find.byIcon(Icons.arrow_back).first;
+    expect(
+      find.ancestor(of: backIconFinder, matching: find.byType(Container)),
+      findsOneWidget, // Only the sticky header Container itself, no inner button box.
+    );
+
+    // Tapping close icon clears category filter to 'All categories'.
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
+    expect(container.read(historyCategoryFilterProvider), isNull);
+    expect(find.text('All categories'), findsOneWidget);
+
+    // Multi-select category picker in Record History filters records to only
+    // selected categories and formats slash paths (`Food / Grab / GrabFood`).
+    final grab = Category(
+      id: 'cat-grab',
+      name: 'Grab',
+      parentId: 'cat-food',
+      categoryType: CategoryType.expense,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final grabFood = Category(
+      id: 'cat-grabfood',
+      name: 'GrabFood',
+      parentId: 'cat-grab',
+      categoryType: CategoryType.expense,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final transport = Category(
+      id: 'cat-transport',
+      name: 'Transport',
+      categoryType: CategoryType.expense,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final utilities = Category(
+      id: 'cat-utilities',
+      name: 'Utilities',
+      categoryType: CategoryType.expense,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final grabFoodTx = LedgerTransaction(
+      id: 'tx-gf',
+      txType: TransactionType.withdrawal,
+      occurredAt: curMonthDate,
+      description: 'Ayam Geprek',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: curMonthDate,
+      entries: [
+        LedgerEntry(
+          id: 'le-gf',
+          transactionId: 'tx-gf',
+          accountId: 'acc-bca',
+          categoryId: 'cat-grabfood',
+          entryRole: LedgerEntryRole.outflow,
+          amountMinor: -40000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: curMonthDate,
+        ),
+      ],
+    );
+    final transportTx = LedgerTransaction(
+      id: 'tx-tr',
+      txType: TransactionType.withdrawal,
+      occurredAt: curMonthDate,
+      description: 'MRT Ticket',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: curMonthDate,
+      entries: [
+        LedgerEntry(
+          id: 'le-tr',
+          transactionId: 'tx-tr',
+          accountId: 'acc-bca',
+          categoryId: 'cat-transport',
+          entryRole: LedgerEntryRole.outflow,
+          amountMinor: -14000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: curMonthDate,
+        ),
+      ],
+    );
+    final utilTx = LedgerTransaction(
+      id: 'tx-ut',
+      txType: TransactionType.withdrawal,
+      occurredAt: curMonthDate,
+      description: 'Water Bill',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: curMonthDate,
+      entries: [
+        LedgerEntry(
+          id: 'le-ut',
+          transactionId: 'tx-ut',
+          accountId: 'acc-bca',
+          categoryId: 'cat-utilities',
+          entryRole: LedgerEntryRole.outflow,
+          amountMinor: -90000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: curMonthDate,
+        ),
+      ],
+    );
+
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) => Stream.value([grabFoodTx, transportTx, utilTx]));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          allFxRatesProvider.overrideWith((_) => Stream.value(const [])),
+          accountsWithBalancesProvider
+              .overrideWith((_) => Stream.value([bca])),
+          allCategoriesProvider.overrideWith(
+            (_) => Stream.value([food, grab, grabFood, transport, utilities]),
+          ),
+          historyTimeframeProvider.overrideWith((_) => HistoryTimeframe.all),
+          historyTypeFilterProvider.overrideWith((_) => HistoryTypeFilter.all),
+          historyCategoryFilterProvider.overrideWith((_) => null),
+          historyCategoryFiltersProvider.overrideWith((_) => const {}),
+        ],
+        child: MaterialApp(
+          key: const ValueKey('nested-history-filter'),
+          theme: AppTheme.light(),
+          home: const TransactionsHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Open multi-select picker from 'All categories'.
+    await tester.tap(find.text('All categories'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select Categories'), findsOneWidget);
+
+    await tester.tap(find.text('GrabFood'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transport'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply (2)'));
+    await tester.pumpAndSettle();
+
+    final nestedFinder = find.text('Food / Grab / GrabFood, Transport');
+    expect(nestedFinder, findsOneWidget);
+    expect(
+      tester.getTopLeft(nestedFinder).dy,
+      greaterThan(tester.getBottomLeft(find.text('All Types')).dy),
+    );
+
+    // Records list shows only selected categories and hides Utilities.
+    expect(find.text('Ayam Geprek'), findsOneWidget);
+    expect(find.text('MRT Ticket'), findsOneWidget);
+    expect(find.text('Water Bill'), findsNothing);
+  });
+
+  testWidgets(
+      'Tapping record in TransactionsHistoryScreen opens TransactionDetailScreen with trade Fee/Tax details and Delete pops back',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.now();
+    final txDate = DateTime.utc(now.year, now.month, 6, 9, 30);
+
+    final bca = AccountWithBalance(
+      account: Account(
+        id: 'acc-bca',
+        name: 'Bank BCA',
+        accountType: AccountType.daily,
+        currency: 'IDR',
+        createdAt: txDate,
+        updatedAt: txDate,
+      ),
+      cashBalanceMinor: 5000000,
+    );
+    final rdn = AccountWithBalance(
+      account: Account(
+        id: 'acc-rdn',
+        name: 'Stockbit RDN',
+        accountType: AccountType.investment,
+        currency: 'IDR',
+        createdAt: txDate,
+        updatedAt: txDate,
+      ),
+      cashBalanceMinor: 2000000,
+    );
+    final coffeeCat = Category(
+      id: 'cat-coffee',
+      name: 'Coffee',
+      categoryType: CategoryType.expense,
+      createdAt: txDate,
+      updatedAt: txDate,
+    );
+    final stocksCat = Category(
+      id: 'cat-stocks',
+      name: 'IDX Stocks',
+      categoryType: CategoryType.investment,
+      createdAt: txDate,
+      updatedAt: txDate,
+    );
+    final bbca = Asset(
+      id: 'asset-bbca',
+      ticker: 'BBCA',
+      name: 'Bank Central Asia',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.manual,
+      lastPrice: Decimal.fromInt(10000),
+      createdAt: txDate,
+      updatedAt: txDate,
+    );
+
+    final coffeeTx = LedgerTransaction(
+      id: 'tx-coffee-1',
+      txType: TransactionType.withdrawal,
+      occurredAt: txDate,
+      description: 'Morning Coffee',
+      note: 'Oat milk latte before sync',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: txDate,
+      entries: [
+        LedgerEntry(
+          id: 'le-coffee',
+          transactionId: 'tx-coffee-1',
+          accountId: 'acc-bca',
+          categoryId: 'cat-coffee',
+          entryRole: LedgerEntryRole.outflow,
+          amountMinor: -48000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: txDate,
+        ),
+      ],
+    );
+    final buyTx = LedgerTransaction(
+      id: 'tx-buy-1',
+      txType: TransactionType.assetBuy,
+      occurredAt: txDate,
+      description: 'Buy BBCA',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: txDate,
+      entries: [
+        LedgerEntry(
+          id: 'le-buy-cash',
+          transactionId: 'tx-buy-1',
+          accountId: 'acc-rdn',
+          categoryId: 'cat-stocks',
+          entryRole: LedgerEntryRole.assetBuyCash,
+          amountMinor: -1000000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: txDate,
+        ),
+        LedgerEntry(
+          id: 'le-buy-fee',
+          transactionId: 'tx-buy-1',
+          accountId: 'acc-rdn',
+          categoryId: 'cat-stocks',
+          entryRole: LedgerEntryRole.assetBuyFee,
+          amountMinor: -15000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: txDate,
+        ),
+      ],
+    );
+
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) => Stream.value([coffeeTx, buyTx]));
+    when(() => mockLedgerRepo.getTradeDetailByTransactionId('tx-buy-1'))
+        .thenAnswer(
+      (_) async => Success((
+        accountId: 'acc-rdn',
+        categoryId: 'cat-stocks',
+        assetId: 'asset-bbca',
+        units: Decimal.fromInt(100),
+        unitPrice: Decimal.fromInt(10000),
+        grossAmountMinor: 1000000,
+        feeMinor: 15000,
+      )),
+    );
+    when(() => mockLedgerRepo.deleteTransaction('tx-buy-1'))
+        .thenAnswer((_) async => const Success(null));
+    when(() => mockInvRepo.watchAllAssets())
+        .thenAnswer((_) => Stream.value([bbca]));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          allFxRatesProvider.overrideWith((_) => Stream.value(const [])),
+          accountsWithBalancesProvider
+              .overrideWith((_) => Stream.value([bca, rdn])),
+          allCategoriesProvider
+              .overrideWith((_) => Stream.value([coffeeCat, stocksCat])),
+          historyTimeframeProvider.overrideWith((_) => HistoryTimeframe.all),
+          historyTypeFilterProvider.overrideWith((_) => HistoryTypeFilter.all),
+          historyCategoryFilterProvider.overrideWith((_) => null),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const TransactionsHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tap Morning Coffee -> opens Entry Detail screen.
+    await tester.tap(find.text('Morning Coffee'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TransactionDetailScreen), findsOneWidget);
+    expect(find.text('Entry Detail'), findsOneWidget);
+    expect(find.text('Daily Ledger'), findsOneWidget);
+    expect(find.text('Oat milk latte before sync'), findsOneWidget);
+    expect(find.text('From Account (Credit)'), findsOneWidget);
+    expect(find.text('To Category (Debit)'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Record History'), findsOneWidget);
+
+    // Tap Buy BBCA -> opens Investment Entry Detail with Fee / Tax breakdown.
+    await tester.tap(find.text('Buy BBCA'));
+    await tester.pumpAndSettle();
+    expect(find.text('Investment Ledger'), findsOneWidget);
+    expect(find.text('BBCA · Bank Central Asia'), findsOneWidget);
+    expect(find.text('Fee / Tax'), findsOneWidget);
+    expect(find.text('IDR 15.000'), findsOneWidget);
+    expect(find.text('Units & Price'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Delete Entry'), 200);
+    await tester.tap(find.text('Delete Entry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Transaction?'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    verify(() => mockLedgerRepo.deleteTransaction('tx-buy-1')).called(1);
+    expect(find.text('Record History'), findsOneWidget);
+  });
+
+  testWidgets(
+      'TransactionDetailScreen hides category allocation on direct inflow, compacts deep category paths, and redirects on category tap',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final now = DateTime.now();
+    final txDate = DateTime.utc(now.year, now.month, 8, 10, 0);
+
+    final bca = AccountWithBalance(
+      account: Account(
+        id: 'acc-bca',
+        name: 'Bank BCA',
+        accountType: AccountType.daily,
+        currency: 'IDR',
+        createdAt: txDate,
+        updatedAt: txDate,
+      ),
+      cashBalanceMinor: 5000000,
+    );
+
+    final living = Category(
+      id: 'cat-living',
+      name: 'Living',
+      categoryType: CategoryType.expense,
+      createdAt: txDate,
+      updatedAt: txDate,
+    );
+    final utilities = Category(
+      id: 'cat-util',
+      parentId: 'cat-living',
+      name: 'Utilities',
+      categoryType: CategoryType.expense,
+      depth: 1,
+      createdAt: txDate,
+      updatedAt: txDate,
+    );
+    final internet = Category(
+      id: 'cat-net',
+      parentId: 'cat-util',
+      name: 'Internet',
+      categoryType: CategoryType.expense,
+      depth: 2,
+      createdAt: txDate,
+      updatedAt: txDate,
+    );
+    final fiber = Category(
+      id: 'cat-fiber',
+      parentId: 'cat-net',
+      name: 'Home Fiber',
+      categoryType: CategoryType.expense,
+      depth: 3,
+      createdAt: txDate,
+      updatedAt: txDate,
+    );
+    final fiberRollup = CategoryRollup(
+      category: fiber,
+      baseCurrency: 'IDR',
+      uninvestedCashMinor: -350000,
+      uninvestedCashByCurrency: const {'IDR': -350000},
+      totalInvestedMinor: 0,
+      currentPortfolioValueMinor: 0,
+      unrealizedPlMinor: 0,
+      unrealizedPlPercent: Decimal.zero,
+      realizedPlMinor: 0,
+      totalDividendsMinor: 0,
+      spentThisMonthMinor: 350000,
+    );
+
+    final depositTx = LedgerTransaction(
+      id: 'tx-inflow',
+      txType: TransactionType.deposit,
+      occurredAt: txDate,
+      description: 'Monthly Salary',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: txDate,
+      entries: [
+        LedgerEntry(
+          id: 'le-inflow',
+          transactionId: 'tx-inflow',
+          accountId: 'acc-bca',
+          categoryId: null,
+          entryRole: LedgerEntryRole.inflow,
+          amountMinor: 10000000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: txDate,
+        ),
+      ],
+    );
+
+    final fiberTx = LedgerTransaction(
+      id: 'tx-fiber',
+      txType: TransactionType.withdrawal,
+      occurredAt: txDate,
+      description: 'Biznet Bill',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: txDate,
+      entries: [
+        LedgerEntry(
+          id: 'le-fiber',
+          transactionId: 'tx-fiber',
+          accountId: 'acc-bca',
+          categoryId: 'cat-fiber',
+          entryRole: LedgerEntryRole.outflow,
+          amountMinor: -350000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: txDate,
+        ),
+      ],
+    );
+
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) => Stream.value(const <LedgerTransaction>[]));
+
+    final overrides = [
+      ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+      baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+      allFxRatesProvider.overrideWith((_) => Stream.value(const [])),
+      accountsWithBalancesProvider.overrideWith((_) => Stream.value([bca])),
+      allCategoriesProvider.overrideWith(
+        (_) => Stream.value([living, utilities, internet, fiber]),
+      ),
+      categoryRollupFamily('cat-fiber')
+          .overrideWith((_) => Stream.value(fiberRollup)),
+      childCategoryRollupsFamily('cat-fiber')
+          .overrideWith((_) => Stream.value(const [])),
+      holdingsInSubtreeFamily('cat-fiber')
+          .overrideWith((_) => Stream.value(const [])),
+      historyTimeframeProvider.overrideWith((_) => HistoryTimeframe.all),
+      historyTypeFilterProvider.overrideWith((_) => HistoryTypeFilter.all),
+      historyCategoryFilterProvider.overrideWith((_) => null),
+    ];
+
+    // 1. Direct Inflow does not display Category Allocation / Uncategorized.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: overrides,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: TransactionDetailScreen(transaction: depositTx),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Source'), findsOneWidget);
+    expect(find.text('Direct Inflow'), findsOneWidget);
+    expect(find.text('Destination Account'), findsOneWidget);
+    expect(find.text('Category Allocation'), findsNothing);
+    expect(find.text('Uncategorized'), findsNothing);
+
+    // 2. Deeply nested Outflow compacts to root/.../parent/category & redirects on tap.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: overrides,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: TransactionDetailScreen(transaction: fiberTx),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Living/.../Internet/Home Fiber'), findsOneWidget);
+    await tester.tap(find.text('Living/.../Internet/Home Fiber'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CategoryExplorerScreen), findsOneWidget);
+    expect(find.text('Home Fiber'), findsWidgets);
+  });
+
+  testWidgets(
+      'Move with transfer fee shows amount + fee in list & detail, hides ref/Posted, and full Edit updates category & fee',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.now();
+    final txDate = DateTime.utc(now.year, now.month, 8, 12, 0);
+
+    final bca = AccountWithBalance(
+      account: Account(
+        id: 'acc-bca',
+        name: 'Bank BCA',
+        accountType: AccountType.daily,
+        currency: 'IDR',
+        createdAt: txDate,
+        updatedAt: txDate,
+      ),
+      cashBalanceMinor: 5000000,
+    );
+    final jago = AccountWithBalance(
+      account: Account(
+        id: 'acc-jago',
+        name: 'Bank Jago',
+        accountType: AccountType.daily,
+        currency: 'IDR',
+        createdAt: txDate,
+        updatedAt: txDate,
+      ),
+      cashBalanceMinor: 1000000,
+    );
+    final food = Category(
+      id: 'cat-food',
+      name: 'Food',
+      categoryType: CategoryType.expense,
+      createdAt: txDate,
+      updatedAt: txDate,
+    );
+    final transport = Category(
+      id: 'cat-transport',
+      name: 'Transport',
+      categoryType: CategoryType.expense,
+      createdAt: txDate,
+      updatedAt: txDate,
+    );
+
+    final transferWithFee = LedgerTransaction(
+      id: '9e2c1baaa-1234',
+      txType: TransactionType.accountTransfer,
+      occurredAt: txDate,
+      description: 'Top up Jago',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: txDate,
+      entries: [
+        LedgerEntry(
+          id: 'le-trf-out',
+          transactionId: '9e2c1baaa-1234',
+          accountId: 'acc-bca',
+          entryRole: LedgerEntryRole.transferOut,
+          amountMinor: -100000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: txDate,
+        ),
+        LedgerEntry(
+          id: 'le-trf-in',
+          transactionId: '9e2c1baaa-1234',
+          accountId: 'acc-jago',
+          entryRole: LedgerEntryRole.transferIn,
+          amountMinor: 100000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: txDate,
+        ),
+        LedgerEntry(
+          id: 'le-trf-fee',
+          transactionId: '9e2c1baaa-1234',
+          accountId: 'acc-bca',
+          entryRole: LedgerEntryRole.outflow,
+          amountMinor: -6500,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          memo: 'Transfer fee',
+          createdAt: txDate,
+        ),
+      ],
+    );
+
+    final outflowTx = LedgerTransaction(
+      id: 'tx-out-1',
+      txType: TransactionType.withdrawal,
+      occurredAt: txDate,
+      description: 'Nasi Padang',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: txDate,
+      entries: [
+        LedgerEntry(
+          id: 'le-out-1',
+          transactionId: 'tx-out-1',
+          accountId: 'acc-bca',
+          categoryId: 'cat-food',
+          entryRole: LedgerEntryRole.outflow,
+          amountMinor: -45000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: txDate,
+        ),
+      ],
+    );
+
+    UpdateTransactionCommand? capturedUpdate;
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) => Stream.value([transferWithFee, outflowTx]));
+    when(() => mockLedgerRepo.getAccountCashBalanceMinor(any()))
+        .thenAnswer((_) async => const Success(5000000));
+    when(() => mockLedgerRepo.updateTransaction(any())).thenAnswer((inv) async {
+      capturedUpdate = inv.positionalArguments.first as UpdateTransactionCommand;
+      return Success(outflowTx);
+    });
+    when(() => mockInvRepo.watchAllAssets())
+        .thenAnswer((_) => Stream.value(const []));
+
+    // 1) LedgerTransactionTile shows transfer amount + fee (106.500) & Fee label.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          allFxRatesProvider.overrideWith((_) => Stream.value(const [])),
+          accountsWithBalancesProvider
+              .overrideWith((_) => Stream.value([bca, jago])),
+          allCategoriesProvider
+              .overrideWith((_) => Stream.value([food, transport])),
+          frequentExpenseCategoriesProvider
+              .overrideWith((_) => Stream.value([food])),
+          historyTimeframeProvider.overrideWith((_) => HistoryTimeframe.all),
+          historyTypeFilterProvider.overrideWith((_) => HistoryTypeFilter.all),
+          historyCategoryFilterProvider.overrideWith((_) => null),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const TransactionsHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('IDR 106.500'), findsOneWidget);
+    expect(find.text('Fee: IDR 6.500'), findsOneWidget);
+
+    // 2) Tapping Transfer shows Transfer Fee & Total Debited and NO ref hex or Posted.
+    await tester.tap(find.text('Top up Jago'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('#9E2C1BAA'), findsNothing);
+    expect(find.text('Posted'), findsNothing);
+    expect(find.text('Transfer Fee'), findsOneWidget);
+    expect(find.text('-IDR 6.500'), findsOneWidget);
+    expect(find.text('Total Debited'), findsOneWidget);
+    expect(find.text('-IDR 106.500'), findsOneWidget);
+
+    // Tapping Edit on Move opens FastTransactionSheet with HeroMoneyInputField + all fields.
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FastTransactionSheet), findsOneWidget);
+    expect(find.byType(HeroMoneyInputField), findsOneWidget);
+    expect(find.text('Edit Record'), findsOneWidget);
+    expect(find.text('Type: Move'), findsOneWidget);
+    expect(find.text('Save Changes'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+
+    // Back to History & open Outflow Detail -> full Edit lets user change category & account!
+    await tester.tap(find.byIcon(Icons.arrow_back).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nasi Padang'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Type: Outflow'), findsOneWidget);
+    expect(find.byType(HeroMoneyInputField), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Amount'),
+      '52000',
+    );
+    await tester.tap(find.byType(CategoryPickerField));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transport').last);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Save Changes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Changes'));
+    await tester.pumpAndSettle();
+
+    expect(capturedUpdate, isA<UpdateWithdrawalCommand>());
+    final upd = capturedUpdate! as UpdateWithdrawalCommand;
+    expect(upd.transactionId, 'tx-out-1');
+    expect(upd.lines.single.categoryId, 'cat-transport');
+    expect(upd.lines.single.amountMinor, 52000);
+  });
+
+  testWidgets(
+      'FastTransactionSheet and pushed screens adapt bottom inset for Android nav bar and keyboard',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.utc(2026, 4, 10, 12);
+
+    final wallet = AccountWithBalance(
+      account: Account(
+        id: 'acc-wallet',
+        name: 'Wallet',
+        accountType: AccountType.daily,
+        currency: 'IDR',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      cashBalanceMinor: 500000,
+    );
+    final food = Category(
+      id: 'cat-food',
+      name: 'Food',
+      categoryType: CategoryType.expense,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final tx = LedgerTransaction(
+      id: 'tx-nav-1',
+      txType: TransactionType.withdrawal,
+      occurredAt: now,
+      description: 'Lunch',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: now,
+      entries: [
+        LedgerEntry(
+          id: 'le-nav-1',
+          transactionId: 'tx-nav-1',
+          accountId: 'acc-wallet',
+          categoryId: 'cat-food',
+          entryRole: LedgerEntryRole.outflow,
+          amountMinor: -25000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+        ),
+      ],
+    );
+
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) => Stream.value(const []));
+    when(() => mockInvRepo.watchAllAssets())
+        .thenAnswer((_) => Stream.value(const []));
+
+    final overrides = [
+      ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+      investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+      baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+      allFxRatesProvider.overrideWith((_) => Stream.value(const [])),
+      accountsWithBalancesProvider.overrideWith((_) => Stream.value([wallet])),
+      allCategoriesProvider.overrideWith((_) => Stream.value([food])),
+      frequentExpenseCategoriesProvider
+          .overrideWith((_) => Stream.value([food])),
+      dashboardScopeProvider.overrideWith((_) => DashboardScope.expenses),
+    ];
+
+    const screenSize = Size(390, 844);
+    const navBarHeight = 48.0;
+    tester.view.physicalSize = screenSize;
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.viewPadding = const FakeViewPadding(
+      top: 24,
+      bottom: navBarHeight,
+    );
+    tester.view.padding = const FakeViewPadding(
+      top: 24,
+      bottom: navBarHeight,
+    );
+    addTearDown(tester.view.reset);
+
+    // 1) Record form modal clears Android 3-button nav bar (48dp bottom viewPadding).
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: overrides,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: FilledButton(
+                  onPressed: () => FastTransactionSheet.show(ctx),
+                  child: const Text('Open Sheet'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Open Sheet'));
+    await tester.pumpAndSettle();
+
+    // Verify FastTransactionSheet reserves 48 + AppSpacing.lg = 64px at bottom.
+    final sheetPadding = tester.widget<Padding>(
+      find
+          .descendant(
+            of: find.byType(FastTransactionSheet),
+            matching: find.byType(Padding),
+          )
+          .first,
+    );
+    expect(
+      (sheetPadding.padding as EdgeInsets).bottom,
+      navBarHeight + 16.0,
+    );
+
+    final submitFinder = find.widgetWithText(FilledButton, 'Record Outflow');
+    await tester.ensureVisible(submitFinder);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(submitFinder).dy,
+      lessThanOrEqualTo(screenSize.height - navBarHeight),
+    );
+
+    // When software keyboard opens (300px), bottom inset clears keyboard without
+    // double-counting the 48dp Android nav bar.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 0);
+    await tester.pumpAndSettle();
+    final sheetPaddingKb = tester.widget<Padding>(
+      find
+          .descendant(
+            of: find.byType(FastTransactionSheet),
+            matching: find.byType(Padding),
+          )
+          .first,
+    );
+    expect(
+      (sheetPaddingKb.padding as EdgeInsets).bottom,
+      300.0 + 16.0,
+    );
+
+    // Reset keyboard & close sheet cleanly before testing pushed route.
+    tester.view.viewInsets = FakeViewPadding.zero;
+    tester.view.padding = const FakeViewPadding(
+      top: 24,
+      bottom: navBarHeight,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+
+    // 2) TransactionDetailScreen Delete Entry button clears 48dp Android nav bar.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: overrides,
+        child: MaterialApp(
+          key: const ValueKey('detail-app'),
+          theme: AppTheme.light(),
+          home: TransactionDetailScreen(transaction: tx),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final deleteFinder = find.text('Delete Entry');
+    await tester.scrollUntilVisible(
+      deleteFinder,
+      200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(deleteFinder).dy,
+      lessThanOrEqualTo(screenSize.height - navBarHeight),
+    );
+  });
+
+  testWidgets(
+      'Recurring Workflows: Overview due banner confirms & updates % step amounts, and Builder creates weekly/monthly rule',
+      (tester) async {
+    final mockSync = _MockSyncService();
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockCategoryRepo = _MockCategoryRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final mockDailyAnalytics = _MockDailyAnalyticsRepository();
+    final mockInvAnalytics = _MockInvestmentAnalyticsRepository();
+    final mockMarketCache = _MockMarketCacheRepository();
+    final mockRecurringRepo = _MockRecurringRepository();
+
+    final now = DateTime.now();
+    final dueUtc = DateTime.utc(now.year, now.month, now.day);
+    final monthStart = DateTime.utc(now.year, now.month, 1);
+
+    final bca = AccountWithBalance(
+      account: Account(
+        id: 'acc-bca',
+        name: 'Bank BCA',
+        accountType: AccountType.daily,
+        currency: 'IDR',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      cashBalanceMinor: 5000000,
+    );
+    final jago = AccountWithBalance(
+      account: Account(
+        id: 'acc-jago',
+        name: 'Bank Jago',
+        accountType: AccountType.daily,
+        currency: 'IDR',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      cashBalanceMinor: 1000000,
+    );
+    final food = Category(
+      id: 'cat-food',
+      name: 'Food',
+      categoryType: CategoryType.expense,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final dueRule = RecurringWorkflow(
+      id: 'wf-payday',
+      title: 'Payday Split Batch',
+      isActive: true,
+      frequency: RecurrenceFrequency.monthly,
+      intervalCount: 1,
+      weekdays: const [],
+      dayOfMonth: now.day,
+      startDate: dueUtc,
+      executionBehavior: ExecutionBehavior.askConfirmation,
+      nextRunAt: dueUtc,
+      createdAt: dueUtc,
+      updatedAt: dueUtc,
+      steps: const [
+        RecurringWorkflowStep(
+          id: 'step-1',
+          workflowId: 'wf-payday',
+          sortOrder: 0,
+          stepType: WorkflowStepType.deposit,
+          amountMode: StepAmountMode.fixed,
+          amountMinor: 10000000,
+          accountId: 'acc-bca',
+        ),
+        RecurringWorkflowStep(
+          id: 'step-2',
+          workflowId: 'wf-payday',
+          sortOrder: 1,
+          stepType: WorkflowStepType.accountTransfer,
+          amountMode: StepAmountMode.fixed,
+          amountMinor: 2000000,
+          accountId: 'acc-bca',
+          toAccountId: 'acc-jago',
+        ),
+      ],
+    );
+
+    Map<String, WorkflowStepExecutionOverride>? capturedOverrides;
+    when(() => mockSync.latestSummary)
+        .thenReturn(const MarketSyncSummary(state: MarketSyncState.completed));
+    when(() => mockSync.statusStream).thenAnswer((_) => const Stream.empty());
+    when(() => mockSync.syncIfStale(force: any(named: 'force')))
+        .thenAnswer((_) async => const MarketSyncSummary(state: MarketSyncState.completed));
+    when(
+      () => mockLedgerRepo.watchDailyCashFlowSummary(
+        monthStart: any(named: 'monthStart'),
+        baseCurrency: any(named: 'baseCurrency'),
+        accountId: any(named: 'accountId'),
+      ),
+    ).thenAnswer(
+      (_) => Stream.value(
+        DailyCashFlowSummary(
+          baseCurrency: 'IDR',
+          monthStart: monthStart,
+          carriedOverMinor: 0,
+          monthlyInflowMinor: 0,
+          monthlyOutflowMinor: 0,
+          availableDailyCashMinor: 6000000,
+        ),
+      ),
+    );
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        accountId: any(named: 'accountId'),
+        categoryId: any(named: 'categoryId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) => Stream.value(const []));
+    when(() => mockRecurringRepo.watchWorkflows())
+        .thenAnswer((_) => Stream.value([dueRule]));
+    when(
+      () => mockRecurringRepo.executeWorkflowNow(
+        workflowId: 'wf-payday',
+        occurrenceDateUtc: dueUtc,
+        overrides: any(named: 'overrides'),
+        advanceSchedule: true,
+      ),
+    ).thenAnswer((inv) async {
+      capturedOverrides = inv.namedArguments[#overrides]
+          as Map<String, WorkflowStepExecutionOverride>?;
+      return const Success([]);
+    });
+
+    final overrides = [
+      priceSyncServiceProvider.overrideWithValue(mockSync),
+      ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+      categoryRepositoryProvider.overrideWithValue(mockCategoryRepo),
+      investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+      dailyAnalyticsRepositoryProvider.overrideWithValue(mockDailyAnalytics),
+      investmentAnalyticsRepositoryProvider.overrideWithValue(mockInvAnalytics),
+      marketCacheRepositoryProvider.overrideWithValue(mockMarketCache),
+      recurringRepositoryProvider.overrideWithValue(mockRecurringRepo),
+      baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+      allFxRatesProvider.overrideWith((_) => Stream.value(const [])),
+      accountsWithBalancesProvider
+          .overrideWith((_) => Stream.value([bca, jago])),
+      allCategoriesProvider.overrideWith((_) => Stream.value([food])),
+      allAssetsProvider.overrideWith((_) => Stream.value(const [])),
+      rootCategoryRollupsProvider.overrideWith((_) => Stream.value(const [])),
+      splitTemplatesProvider.overrideWith((_) => Stream.value(const [])),
+    ];
+
+    // 1) Overview displays 1 Due banner & tapping opens PendingDueConfirmationSheet.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: overrides,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const HomeShell(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 Due'), findsOneWidget);
+    expect(find.text('Payday Split Batch'), findsOneWidget);
+
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PendingDueConfirmationSheet), findsOneWidget);
+
+    // Changing Step 1 from 10,000,000 -> 15,000,000 leaves Step 2 independent at 2,000,000!
+    await tester.enterText(
+      find.byType(TextField).first,
+      '15000000',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2000000'), findsOneWidget);
+
+    await tester.tap(find.text('Approve & Post All Steps'));
+    await tester.pumpAndSettle();
+    expect(capturedOverrides?['step-1']?.amountMinor, 15000000);
+    expect(capturedOverrides?['step-2']?.amountMinor, 2000000);
+
+    // 2) Tapping Recurring header icon opens RecurringWorkflowsScreen -> Builder.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.event_repeat_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byType(RecurringWorkflowsScreen), findsOneWidget);
+    expect(find.text('Schedule Recurring Record'), findsOneWidget);
+
+    await tester.tap(find.text('Schedule Recurring Record'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RecurringBuilderScreen), findsOneWidget);
+    expect(find.text('Weekly'), findsOneWidget);
+    expect(find.text('Monthly'), findsOneWidget);
+    expect(find.text('Yearly'), findsOneWidget);
+    expect(find.text('1st of month'), findsNothing);
+    expect(find.text('25th of month'), findsNothing);
+    expect(find.text('Last day of month'), findsNothing);
+
+    final builderScroll = find
+        .descendant(
+          of: find.byType(RecurringBuilderScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Add Action Step'),
+      200,
+      scrollable: builderScroll,
+    );
+    await tester.tap(find.text('Add Action Step'));
+    await tester.pumpAndSettle();
+    expect(find.text('Category Reallocation'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.text('Deposit'),
+      150,
+      scrollable: builderScroll,
+    );
+    await tester.ensureVisible(find.text('Deposit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Deposit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Destination Account'), findsOneWidget);
+    expect(find.text('Source Note (e.g. Salary / Bonus)'), findsOneWidget);
+    expect(find.text('Category Bucket (Optional)'), findsNothing);
+    expect(find.text('% of Step 1 Deposit'), findsNothing);
+  });
+
+  testWidgets(
+      'Dashboard & Recurring screen render clock tamper warning banner when active',
+      (tester) async {
+    final mockSync = _MockSyncService();
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockCategoryRepo = _MockCategoryRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final mockDailyAnalytics = _MockDailyAnalyticsRepository();
+    final mockInvAnalytics = _MockInvestmentAnalyticsRepository();
+    final mockMarketCache = _MockMarketCacheRepository();
+    final mockRecurringRepo = _MockRecurringRepository();
+
+    final now = DateTime.now();
+    final monthStart = DateTime.utc(now.year, now.month, 1);
+
+    when(() => mockSync.latestSummary)
+        .thenReturn(const MarketSyncSummary(state: MarketSyncState.completed));
+    when(() => mockSync.statusStream).thenAnswer((_) => const Stream.empty());
+    when(() => mockSync.syncIfStale(force: any(named: 'force'))).thenAnswer(
+      (_) async => const MarketSyncSummary(state: MarketSyncState.completed),
+    );
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        categoryId: any(named: 'categoryId'),
+        accountId: any(named: 'accountId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) => Stream.value(const []));
+    when(
+      () => mockLedgerRepo.watchDailyCashFlowSummary(
+        monthStart: any(named: 'monthStart'),
+        baseCurrency: any(named: 'baseCurrency'),
+        accountId: any(named: 'accountId'),
+      ),
+    ).thenAnswer(
+      (_) => Stream.value(
+        DailyCashFlowSummary(
+          baseCurrency: 'IDR',
+          monthStart: monthStart,
+          carriedOverMinor: 0,
+          monthlyInflowMinor: 0,
+          monthlyOutflowMinor: 0,
+          availableDailyCashMinor: 0,
+        ),
+      ),
+    );
+    when(() => mockRecurringRepo.watchWorkflows())
+        .thenAnswer((_) => Stream.value(const []));
+
+    const tamperMsg =
+        'Manual device date/time jump detected while offline. Restore automatic date & time or reconnect briefly.';
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          priceSyncServiceProvider.overrideWithValue(mockSync),
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          categoryRepositoryProvider.overrideWithValue(mockCategoryRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+          dailyAnalyticsRepositoryProvider.overrideWithValue(mockDailyAnalytics),
+          investmentAnalyticsRepositoryProvider
+              .overrideWithValue(mockInvAnalytics),
+          marketCacheRepositoryProvider.overrideWithValue(mockMarketCache),
+          recurringRepositoryProvider.overrideWithValue(mockRecurringRepo),
+          clockTamperWarningProvider.overrideWith((_) => tamperMsg),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          allFxRatesProvider.overrideWith((_) => Stream.value(const [])),
+          accountsWithBalancesProvider.overrideWith((_) => Stream.value(const [])),
+          allCategoriesProvider.overrideWith((_) => Stream.value(const [])),
+          allAssetsProvider.overrideWith((_) => Stream.value(const [])),
+          rootCategoryRollupsProvider.overrideWith((_) => Stream.value(const [])),
+          splitTemplatesProvider.overrideWith((_) => Stream.value(const [])),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const HomeShell(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Clock Alert'), findsOneWidget);
+    expect(find.text('Recurring auto-post paused'), findsOneWidget);
+    expect(find.text(tamperMsg), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.event_repeat_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RecurringWorkflowsScreen), findsOneWidget);
+    expect(find.text('Clock Alert'), findsOneWidget);
+    expect(find.text('Recurring auto-post paused'), findsOneWidget);
   });
 }

@@ -192,12 +192,29 @@ void main() {
     expect(folderLedger.length, 2);
     expect(folderLedger.every((e) => e.isDescendant && e.categoryName == 'Coffee'), isTrue);
 
-    // Segregated analytics isolation
+    // watchTransactions(categoryId: food.id) matches subtree both full & month-scoped.
+    final allFoodTxs =
+        await ledgerRepo.watchTransactions(categoryId: food.id).first;
+    expect(allFoodTxs.length, 2);
+    final nextMonth = DateTime.utc(currentMonth.year, currentMonth.month + 1, 1);
+    final curMonthFoodTxs = await ledgerRepo
+        .watchTransactions(
+          categoryId: food.id,
+          from: currentMonth,
+          to: nextMonth,
+        )
+        .first;
+    expect(curMonthFoodTxs.length, 1);
+    expect(curMonthFoodTxs.single.description, 'Large daily expense');
+
+    // Segregated analytics isolation:
+    // 10M deposit inflow; 3M (prevExp) + 6M (curExp) + 2M (BCA -> RDN cross-workspace) = 11M outflow;
+    // expenseBreakdown strictly reflects spending categories (6M).
     final dailyAna = await dailyAnalyticsRepo
         .watchDailyAnalytics(monthsBack: 6, baseCurrency: 'IDR')
         .first;
     expect(dailyAna.totalInflowMinor, 10000000);
-    expect(dailyAna.totalOutflowMinor, 9000000);
+    expect(dailyAna.totalOutflowMinor, 11000000);
     expect(dailyAna.liquidDailyCashMinor, -1000000);
     expect(dailyAna.expenseBreakdown.single.amountMinor, 6000000);
 

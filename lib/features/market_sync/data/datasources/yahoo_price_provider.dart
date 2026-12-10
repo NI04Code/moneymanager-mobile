@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:moneymanager_mobile/core/error/failures.dart';
 import 'package:moneymanager_mobile/core/error/result.dart';
 import 'package:moneymanager_mobile/core/network/rate_limit_backoff.dart';
+import 'package:moneymanager_mobile/core/network/server_time_interceptor.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/models/decimal_json_parser.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/repositories/price_provider.dart';
@@ -13,6 +14,7 @@ class YahooPriceProvider implements PriceProvider {
     Dio? dio,
     RateLimitBackoffExecutor? backoff,
     DateTime Function()? nowProvider,
+    void Function(DateTime serverUtc)? onServerTime,
   })  : _dio = dio ??
             Dio(
               BaseOptions(
@@ -26,7 +28,11 @@ class YahooPriceProvider implements PriceProvider {
               ),
             ),
         _backoff = backoff ?? RateLimitBackoffExecutor(),
-        _now = nowProvider ?? (() => DateTime.now().toUtc());
+        _now = nowProvider ?? (() => DateTime.now().toUtc()) {
+    if (onServerTime != null) {
+      _dio.interceptors.add(ServerTimeInterceptor(onServerTime));
+    }
+  }
 
   final Dio _dio;
   final RateLimitBackoffExecutor _backoff;
