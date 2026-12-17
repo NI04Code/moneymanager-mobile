@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:moneymanager_mobile/core/database/app_database.dart';
+import 'package:moneymanager_mobile/core/database/reactive_watch.dart';
 import 'package:moneymanager_mobile/core/database/tables/accounts_table.dart';
 import 'package:moneymanager_mobile/core/database/tables/asset_positions_table.dart';
 import 'package:moneymanager_mobile/core/database/tables/assets_table.dart';
@@ -17,13 +18,15 @@ class RawHoldingQueryRow {
     required this.accountName,
     required this.categoryName,
     required this.uninvestedCashMinor,
-  });
+    int? principalInvestedMinor,
+  }) : principalInvestedMinor = principalInvestedMinor;
 
   final AssetPositionRow position;
   final AssetRow asset;
   final String accountName;
   final String categoryName;
   final int uninvestedCashMinor;
+  final int? principalInvestedMinor;
 }
 
 @DriftAccessor(
@@ -86,17 +89,16 @@ class InvestmentDao extends DatabaseAccessor<AppDatabase>
   }
 
   Stream<void> watchHoldingsChanges() {
-    return customSelect(
-      'SELECT 1',
-      readsFrom: {
-        assetLotsOrPositions,
-        assets,
-        accounts,
-        categories,
-        ledgerEntries,
-        fxRates,
-      },
-    ).watch().map((_) {});
+    return watchTablesTrigger(this, {
+      assetLotsOrPositions,
+      assets,
+      accounts,
+      categories,
+      ledgerEntries,
+      attachedDatabase.transactions,
+      assetTradeRecords,
+      fxRates,
+    });
   }
 
   Future<List<RawHoldingQueryRow>> fetchHoldingsInCategorySubtree({

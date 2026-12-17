@@ -51,6 +51,13 @@ class MarketCacheDao extends DatabaseAccessor<AppDatabase>
     return setSetting('base_currency', currency.trim().toUpperCase());
   }
 
+  Future<String> getSetting(String key, {String defaultValue = ''}) async {
+    final setting = await (select(appSettings)
+          ..where((t) => t.key.equals(key)))
+        .getSingleOrNull();
+    return setting?.value ?? defaultValue;
+  }
+
   Stream<String> watchSetting(String key, {String defaultValue = ''}) {
     return (select(appSettings)..where((t) => t.key.equals(key)))
         .watchSingleOrNull()

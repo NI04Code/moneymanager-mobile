@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:moneymanager_mobile/core/database/app_database.dart';
+import 'package:moneymanager_mobile/core/database/reactive_watch.dart';
 import 'package:moneymanager_mobile/core/database/tables/tables.dart';
 import 'package:moneymanager_mobile/core/error/failures.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
@@ -35,15 +36,17 @@ class RecurringDao extends DatabaseAccessor<AppDatabase>
   RecurringDao(super.db);
 
   Stream<List<PersistedWorkflowBundle>> watchWorkflows() {
-    return customSelect(
-      'SELECT 1',
-      readsFrom: {recurringWorkflows, recurringWorkflowSteps},
-    ).watch().asyncMap((_) async {
+    return watchTablesTrigger(this, {
+      recurringWorkflows,
+      recurringWorkflowSteps,
+      accounts,
+      attachedDatabase.categories,
+      assets,
+    }).asyncMap((_) async {
       final rows = await (select(recurringWorkflows)
             ..orderBy([
-              (t) => OrderingTerm.desc(t.isActive),
-              (t) => OrderingTerm.asc(t.nextRunAt),
-              (t) => OrderingTerm.desc(t.updatedAt),
+              (t) => OrderingTerm.desc(t.createdAt),
+              (t) => OrderingTerm.asc(t.id),
             ]))
           .get();
       if (rows.isEmpty) return const [];
@@ -237,17 +240,23 @@ class RecurringDao extends DatabaseAccessor<AppDatabase>
         );
       }
 
+      final nowLocal = DateTime.now();
       final baseDate = occurrenceDateUtc ??
           domain.nextRunAt ??
-          RecurrenceSchedule.normalizeUtcDate(DateTime.now());
-      final occurredAtBase = DateTime(
-        baseDate.year,
-        baseDate.month,
-        baseDate.day,
-        12,
-        0,
-        0,
-      ).toUtc();
+          RecurrenceSchedule.normalizeUtcDate(nowLocal);
+      final isToday = baseDate.year == nowLocal.year &&
+          baseDate.month == nowLocal.month &&
+          baseDate.day == nowLocal.day;
+      final occurredAtBase = isToday
+          ? nowLocal.toUtc()
+          : DateTime(
+              baseDate.year,
+              baseDate.month,
+              baseDate.day,
+              nowLocal.hour,
+              nowLocal.minute,
+              nowLocal.second,
+            ).toUtc();
 
       final resolvedAmounts = RecurrenceSchedule.resolveStepAmountsMinor(
         domain.steps,

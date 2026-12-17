@@ -405,4 +405,117 @@ void main() {
     final txs = await ledgerRepo.watchRecentTransactions().first;
     expect(txs.single.entries.single.categoryId, isNull);
   });
+
+  test(
+      'buy fees are included in Invested (cost basis) while Market Value excludes fee (-5k P/L), and subsequent buys sync latest trade price',
+      () async {
+    final t1 = DateTime.now().toUtc();
+    final t2 = t1.add(const Duration(seconds: 2));
+
+    final rdn = (await accountRepo.createAccount(
+      name: 'Stockbit RDN',
+      accountType: AccountType.investment,
+      currency: 'IDR',
+    ))
+        .valueOrNull!;
+    final idxCat = (await categoryRepo.createCategory(
+      name: 'IDX Stocks',
+      rootCategoryType: CategoryType.investment,
+    ))
+        .valueOrNull!;
+
+    await ledgerRepo.recordDeposit(
+      RecordDepositCommand(
+        accountId: rdn.id,
+        amountMinor: 200000,
+        occurredAt: t1,
+      ),
+    );
+
+    // Asset A: Buy 20k gross + 5k fee (total cash paid = 25k) ->
+    // Invested = 25k, Market = 20k, Unrealized P/L = -5,000!
+    final taxedAsset = (await investmentRepo.createAsset(
+      ticker: 'AADI',
+      name: 'Adaro Minerals',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.yahoo,
+      initialPrice: Decimal.fromInt(2000),
+    ))
+        .valueOrNull!;
+
+    await ledgerRepo.recordAssetBuy(
+      RecordAssetBuyCommand(
+        accountId: rdn.id,
+        categoryId: idxCat.id,
+        assetId: taxedAsset.id,
+        units: Decimal.fromInt(10),
+        unitPrice: Decimal.fromInt(2000),
+        feeMinor: 5000,
+        occurredAt: t1,
+      ),
+    );
+
+    final rollupAfterTaxed = await categoryRepo
+        .watchCategoryRollup(idxCat.id, baseCurrency: 'IDR')
+        .first;
+    final holdingsAfterTaxed = await investmentRepo
+        .watchHoldingsInCategorySubtree(idxCat.id, baseCurrency: 'IDR')
+        .first;
+    final accAfterTaxed = (await accountRepo.watchAccountsWithBalances().first)
+        .firstWhere((a) => a.account.id == rdn.id);
+
+    expect(rollupAfterTaxed.totalInvestedMinor, 25000);
+    expect(rollupAfterTaxed.currentPortfolioValueMinor, 20000);
+    expect(rollupAfterTaxed.unrealizedPlMinor, -5000);
+    expect(holdingsAfterTaxed.single.investedPrincipalMinor, 25000);
+    expect(holdingsAfterTaxed.single.unrealizedPlMinor, -5000);
+    expect(accAfterTaxed.investedCostBasisMinor, 25000);
+
+    // Asset B: Buy 50k @ 5,000, then Buy 20k @ higher price (1 unit @ 20,000):
+    // lastPrice automatically updates to 20,000 instead of staying at 5,000!
+    final growthAsset = (await investmentRepo.createAsset(
+      ticker: 'GROW',
+      name: 'Growth Corp',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.yahoo,
+      initialPrice: Decimal.fromInt(5000),
+    ))
+        .valueOrNull!;
+
+    await ledgerRepo.recordAssetBuy(
+      RecordAssetBuyCommand(
+        accountId: rdn.id,
+        categoryId: idxCat.id,
+        assetId: growthAsset.id,
+        units: Decimal.fromInt(10),
+        unitPrice: Decimal.fromInt(5000),
+        occurredAt: t1,
+      ),
+    );
+    await ledgerRepo.recordAssetBuy(
+      RecordAssetBuyCommand(
+        accountId: rdn.id,
+        categoryId: idxCat.id,
+        assetId: growthAsset.id,
+        units: Decimal.fromInt(1),
+        unitPrice: Decimal.fromInt(20000),
+        occurredAt: t2,
+      ),
+    );
+
+    final updatedAsset =
+        (await investmentRepo.getAssetById(growthAsset.id)).valueOrNull!;
+    expect(updatedAsset.lastPrice, Decimal.fromInt(20000));
+
+    final holdingsAfterBoth = await investmentRepo
+        .watchHoldingsInCategorySubtree(idxCat.id, baseCurrency: 'IDR')
+        .first;
+    final growthHolding =
+        holdingsAfterBoth.firstWhere((h) => h.asset.id == growthAsset.id);
+    expect(growthHolding.investedPrincipalMinor, 70000);
+    expect(growthHolding.currentMarketValueMinor, 220000);
+    expect(growthHolding.unrealizedPlMinor, 150000);
+  });
 }

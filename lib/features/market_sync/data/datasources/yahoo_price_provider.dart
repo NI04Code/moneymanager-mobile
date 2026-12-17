@@ -4,11 +4,14 @@ import 'package:moneymanager_mobile/core/error/result.dart';
 import 'package:moneymanager_mobile/core/network/rate_limit_backoff.dart';
 import 'package:moneymanager_mobile/core/network/server_time_interceptor.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
+import 'package:moneymanager_mobile/features/market_sync/data/datasources/stock_quote_fetch_helper.dart';
+import 'package:moneymanager_mobile/features/market_sync/data/datasources/stock_symbol_normalizer.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/models/decimal_json_parser.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/repositories/price_provider.dart';
 
 /// Yahoo Finance unofficial chart endpoint client for IDX stocks (`.JK`),
-/// US equities/ETFs, and commodities.
+/// US equities/ETFs, and commodities. Automatically appends `.JK` to bare `IDR`
+/// stock/ETF tickers (e.g., `AADI` -> `AADI.JK`).
 class YahooPriceProvider implements PriceProvider {
   YahooPriceProvider({
     Dio? dio,
@@ -44,80 +47,48 @@ class YahooPriceProvider implements PriceProvider {
   @override
   Future<Result<Map<String, PriceQuote>, Failure>> fetchLatestPrices(
     List<Asset> assets,
-  ) async {
+  ) {
     final targets =
         assets.where((a) => a.priceSource == PriceSource.yahoo).toList();
-    if (targets.isEmpty) {
-      return const Success({});
-    }
-
-    final quotes = <String, PriceQuote>{};
-    NetworkFailure? terminalFailure;
-
-    for (final asset in targets) {
-      if (_backoff.isCoolingDown) {
-        terminalFailure = NetworkFailure(
-          'Yahoo Finance rate-limit cooldown active until ${_backoff.cooldownUntil}',
-          statusCode: 429,
-          isRateLimited: true,
-        );
-        break;
-      }
-
-      final symbol = (asset.externalId?.trim().isNotEmpty ?? false)
-          ? asset.externalId!.trim()
-          : asset.ticker.trim();
-
-      final result = await _backoff.run<Response<dynamic>>(
-        () => _dio.get<dynamic>(
-          '/v8/finance/chart/${Uri.encodeComponent(symbol)}',
-          queryParameters: const {'interval': '1d', 'range': '1d'},
-        ),
-      );
-
-      switch (result) {
-        case Err(:final failure):
-          if (failure.isRateLimited ||
-              failure.statusCode == null ||
-              (failure.statusCode ?? 0) >= 500) {
-            terminalFailure = failure;
-            // Stop early on rate limit or network outage; preserve partial quotes.
-            if (failure.isRateLimited) {
-              return quotes.isNotEmpty
-                  ? Success(quotes)
-                  : Err(failure);
-            }
-          }
-          // Single-symbol 404/400 is skipped without aborting other symbols.
-          continue;
-        case Success(:final value):
-          final parsed = _parseChartResponse(value.data, asset);
-          if (parsed != null) {
-            quotes[asset.id] = parsed;
-          }
-      }
-    }
-
-    if (quotes.isEmpty && terminalFailure != null) {
-      return Err(terminalFailure);
-    }
-    return Success(quotes);
+    return fetchQuotes(targets);
   }
 
-  PriceQuote? _parseChartResponse(dynamic data, Asset asset) {
-    if (data is! Map<String, dynamic>) return null;
+  /// Queries Yahoo chart quotes for all [targets].
+  Future<Result<Map<String, PriceQuote>, Failure>> fetchQuotes(
+    List<Asset> targets,
+  ) {
+    return runSequentialQuoteFetch(
+      targets: targets,
+      providerName: 'Yahoo Finance',
+      backoff: _backoff,
+      fetchAsset: (asset) {
+        final symbol = StockSymbolNormalizer.resolveYahooSymbol(asset);
+        return _dio.get<dynamic>(
+          '/v8/finance/chart/${Uri.encodeComponent(symbol)}',
+          queryParameters: const {'interval': '1d', 'range': '1d'},
+        );
+      },
+      parseResponse: _parseChartResponse,
+    );
+  }
+
+  ({PriceQuote? quote, NetworkFailure? failure}) _parseChartResponse(
+    dynamic data,
+    Asset asset,
+  ) {
+    if (data is! Map<String, dynamic>) return (quote: null, failure: null);
     final chart = data['chart'];
-    if (chart is! Map<String, dynamic>) return null;
+    if (chart is! Map<String, dynamic>) return (quote: null, failure: null);
     final results = chart['result'];
-    if (results is! List || results.isEmpty) return null;
+    if (results is! List || results.isEmpty) return (quote: null, failure: null);
     final first = results.first;
-    if (first is! Map<String, dynamic>) return null;
+    if (first is! Map<String, dynamic>) return (quote: null, failure: null);
     final meta = first['meta'];
-    if (meta is! Map<String, dynamic>) return null;
+    if (meta is! Map<String, dynamic>) return (quote: null, failure: null);
 
     final rawPrice = meta['regularMarketPrice'] ?? meta['chartPreviousClose'];
     final price = DecimalJsonParser.tryParse(rawPrice);
-    if (price == null) return null;
+    if (price == null) return (quote: null, failure: null);
 
     final rawCurrency = meta['currency'];
     final currency =
@@ -130,11 +101,14 @@ class YahooPriceProvider implements PriceProvider {
         ? DateTime.fromMillisecondsSinceEpoch(rawTime * 1000, isUtc: true)
         : _now();
 
-    return PriceQuote(
-      assetId: asset.id,
-      price: price,
-      currency: currency,
-      quotedAt: quotedAt,
+    return (
+      quote: PriceQuote(
+        assetId: asset.id,
+        price: price,
+        currency: currency,
+        quotedAt: quotedAt,
+      ),
+      failure: null,
     );
   }
 }

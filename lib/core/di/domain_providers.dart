@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/repositories/account_repository.dart';
@@ -28,6 +29,7 @@ import 'package:moneymanager_mobile/features/ledger/domain/usecases/record_withd
 import 'package:moneymanager_mobile/features/ledger/domain/usecases/transaction_crud_usecases.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/sync_status.dart';
+import 'package:moneymanager_mobile/features/market_sync/domain/repositories/market_api_key_store.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/repositories/market_cache_repository.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/usecases/batch_manual_price_update_usecase.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/usecases/price_sync_service.dart';
@@ -56,6 +58,10 @@ final investmentRepositoryProvider = Provider<InvestmentRepository>(
 );
 
 final marketCacheRepositoryProvider = Provider<MarketCacheRepository>(
+  (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+final marketApiKeyStoreProvider = Provider<MarketApiKeyStore>(
   (ref) => throw UnimplementedError('Override in ProviderScope'),
 );
 
@@ -181,6 +187,18 @@ final accountsWithBalancesProvider =
   return ref.watch(accountRepositoryProvider).watchAccountsWithBalances();
 });
 
+final archivedAccountsWithBalancesProvider =
+    StreamProvider<List<AccountWithBalance>>((ref) {
+  return ref
+      .watch(accountRepositoryProvider)
+      .watchAccountsWithBalances(includeArchived: true)
+      .map(
+        (items) => items
+            .where((e) => e.account.isArchived)
+            .toList(growable: false),
+      );
+});
+
 final allCategoriesProvider = StreamProvider<List<Category>>((ref) {
   return ref.watch(categoryRepositoryProvider).watchAllCategories();
 });
@@ -202,6 +220,29 @@ final accountCashBalanceFamily =
           );
   return res.valueOrNull ?? 0;
 });
+
+/// Reactively looks up the held unit count for an Option A
+/// `(accountId, categoryId, assetId)` tuple. Returns `Decimal.zero` when no
+/// open position exists, or `null` while loading / unavailable.
+final assetPositionUnitsFamily = FutureProvider.autoDispose.family<
+    Decimal?, ({String accountId, String categoryId, String assetId})>(
+  (ref, key) async {
+    ref.watch(accountsWithBalancesProvider);
+    try {
+      final res = await ref.watch(investmentRepositoryProvider).getPosition(
+            accountId: key.accountId,
+            categoryId: key.categoryId,
+            assetId: key.assetId,
+          );
+      if (res.isSuccess) {
+        return res.valueOrNull?.unitsHeld ?? Decimal.zero;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  },
+);
 
 final splitTemplatesProvider = StreamProvider<List<SplitTemplate>>((ref) {
   return ref.watch(ledgerRepositoryProvider).watchSplitTemplates();
@@ -251,11 +292,9 @@ final holdingsInSubtreeFamily =
 
 final monthlyCashFlowProvider = StreamProvider<CashFlowSummary>((ref) {
   final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
-  final now = DateTime.now().toUtc();
-  final monthStart = DateTime.utc(now.year, now.month, 1);
-  final nextMonthStart = now.month == 12
-      ? DateTime.utc(now.year + 1, 1, 1)
-      : DateTime.utc(now.year, now.month + 1, 1);
+  final now = DateTime.now();
+  final monthStart = DateTime(now.year, now.month, 1).toUtc();
+  final nextMonthStart = DateTime(now.year, now.month + 1, 1).toUtc();
   return ref.watch(ledgerRepositoryProvider).watchCashFlowSummary(
         from: monthStart,
         to: nextMonthStart,
@@ -299,22 +338,24 @@ final categoryMonthlyTransactionsFamily =
       );
 });
 
-final dailyAnalyticsFamily =
-    StreamProvider.family<DailyAnalyticsSummary, int?>((ref, monthsBack) {
+final dailyAnalyticsFamily = StreamProvider.family<DailyAnalyticsSummary,
+    ({int? monthsBack, int? daysBack})>((ref, args) {
   final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
   return ref.watch(dailyAnalyticsRepositoryProvider).watchDailyAnalytics(
-        monthsBack: monthsBack,
+        monthsBack: args.monthsBack,
+        daysBack: args.daysBack,
         baseCurrency: baseCurrency,
       );
 });
 
-final investmentAnalyticsFamily =
-    StreamProvider.family<InvestmentAnalyticsSummary, int?>((ref, monthsBack) {
+final investmentAnalyticsFamily = StreamProvider.family<
+    InvestmentAnalyticsSummary, ({int? monthsBack, int? daysBack})>((ref, args) {
   final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
   return ref
       .watch(investmentAnalyticsRepositoryProvider)
       .watchInvestmentAnalytics(
-        monthsBack: monthsBack,
+        monthsBack: args.monthsBack,
+        daysBack: args.daysBack,
         baseCurrency: baseCurrency,
       );
 });

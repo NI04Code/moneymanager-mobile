@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:moneymanager_mobile/core/database/app_database.dart';
+import 'package:moneymanager_mobile/core/database/reactive_watch.dart';
 import 'package:moneymanager_mobile/core/database/tables/accounts_table.dart';
 import 'package:moneymanager_mobile/core/database/tables/app_settings_table.dart';
 import 'package:moneymanager_mobile/core/database/tables/asset_positions_table.dart';
@@ -118,10 +119,13 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     final fromMillis = from.toUtc().millisecondsSinceEpoch;
     final toMillis = to.toUtc().millisecondsSinceEpoch;
 
-    return customSelect(
-      'SELECT 1',
-      readsFrom: {transactions, ledgerEntries, categories, fxRates},
-    ).watch().asyncMap((_) async {
+    return watchTablesTrigger(this, {
+      transactions,
+      ledgerEntries,
+      categories,
+      accounts,
+      fxRates,
+    }).asyncMap((_) async {
       final conditions = <String>[
         't.occurred_at >= ?',
         't.occurred_at < ?',
@@ -206,17 +210,19 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     String? accountId,
   }) {
     final normalizedBase = baseCurrency.trim().toUpperCase();
-    final startUtc = DateTime.utc(monthStart.year, monthStart.month, 1);
-    final nextMonthUtc = startUtc.month == 12
-        ? DateTime.utc(startUtc.year + 1, 1, 1)
-        : DateTime.utc(startUtc.year, startUtc.month + 1, 1);
+    final startUtc = DateTime(monthStart.year, monthStart.month, 1).toUtc();
+    final nextMonthUtc =
+        DateTime(monthStart.year, monthStart.month + 1, 1).toUtc();
     final startMillis = startUtc.millisecondsSinceEpoch;
     final nextMillis = nextMonthUtc.millisecondsSinceEpoch;
 
-    return customSelect(
-      'SELECT 1',
-      readsFrom: {transactions, ledgerEntries, accounts, fxRates},
-    ).watch().asyncMap((_) async {
+    return watchTablesTrigger(this, {
+      transactions,
+      ledgerEntries,
+      accounts,
+      categories,
+      fxRates,
+    }).asyncMap((_) async {
       final accountFilter = accountId != null ? 'AND a.id = ?' : '';
       final rows = await customSelect(
         '''
@@ -322,10 +328,13 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
     Set<String>? txTypes,
     int? limit,
   }) {
-    return customSelect(
-      'SELECT 1',
-      readsFrom: {transactions, ledgerEntries, categories},
-    ).watch().asyncMap((_) async {
+    return watchTablesTrigger(this, {
+      transactions,
+      ledgerEntries,
+      categories,
+      accounts,
+      assetTradeRecords,
+    }).asyncMap((_) async {
       final conditions = <String>[];
       final vars = <Variable<Object>>[];
       final ctePrefix = categoryId != null
@@ -436,17 +445,16 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
   }
 
   Stream<void> watchAnalyticsChanges() {
-    return customSelect(
-      'SELECT 1',
-      readsFrom: {
-        transactions,
-        ledgerEntries,
-        categories,
-        assetLotsOrPositions,
-        assets,
-        fxRates,
-      },
-    ).watch().map((_) {});
+    return watchTablesTrigger(this, {
+      transactions,
+      ledgerEntries,
+      categories,
+      accounts,
+      assetLotsOrPositions,
+      assets,
+      assetTradeRecords,
+      fxRates,
+    });
   }
 
   Future<List<FxRateRow>> fetchAllFxRates() => select(fxRates).get();
@@ -1020,6 +1028,12 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
             ..where((t) => t.transactionId.equals(txId)))
           .get();
       final affectedPositions = trades.map((t) => t.positionId).toSet();
+      final deletedPricesByAsset = <String, Set<Decimal>>{};
+      for (final tr in trades) {
+        if (tr.tradeType == 'buy' || tr.tradeType == 'sell') {
+          deletedPricesByAsset.putIfAbsent(tr.assetId, () => {}).add(tr.unitPrice);
+        }
+      }
 
       await (delete(assetTradeRecords)
             ..where((t) => t.transactionId.equals(txId)))
@@ -1031,6 +1045,9 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
       final now = DateTime.now().toUtc();
       for (final posId in affectedPositions) {
         await _recomputePositionFromTrades(posId, now);
+      }
+      for (final entry in deletedPricesByAsset.entries) {
+        await _restoreLatestTradePriceForAsset(entry.key, entry.value, now);
       }
     });
   }
@@ -1162,10 +1179,12 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
 
   Stream<List<({SplitTemplateRow template, List<SplitTemplateItemRow> items})>>
       watchSplitTemplates({bool activeOnly = true}) {
-    return customSelect(
-      'SELECT 1',
-      readsFrom: {splitTemplates, splitTemplateItems},
-    ).watch().asyncMap((_) async {
+    return watchTablesTrigger(this, {
+      splitTemplates,
+      splitTemplateItems,
+      categories,
+      accounts,
+    }).asyncMap((_) async {
       final query = select(splitTemplates)
         ..orderBy([(t) => OrderingTerm.asc(t.name)]);
       if (activeOnly) {
@@ -1813,7 +1832,7 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
       );
     }
 
-    await into(assetTradeRecords).insert(
+      await into(assetTradeRecords).insert(
       AssetTradeRecordsCompanion.insert(
         id: ids.nextId(),
         transactionId: txId,
@@ -1831,6 +1850,13 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
         realizedPlMinor: const Value(0),
         executedAt: occurredAt.toUtc(),
       ),
+    );
+
+    await _syncAssetLastPriceFromTrade(
+      asset: asset,
+      unitPrice: unitPrice,
+      executedAt: occurredAt.toUtc(),
+      now: now,
     );
 
     return positionId;
@@ -2016,6 +2042,15 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
         executedAt: occurredAt.toUtc(),
       ),
     );
+
+    if (unitPrice > Decimal.zero) {
+      await _syncAssetLastPriceFromTrade(
+        asset: asset,
+        unitPrice: unitPrice,
+        executedAt: occurredAt.toUtc(),
+        now: now,
+      );
+    }
 
     return position.id;
   }
@@ -2250,6 +2285,87 @@ class LedgerDao extends DatabaseAccessor<AppDatabase> with _$LedgerDaoMixin {
       );
     }
     return row;
+  }
+
+  Future<void> _restoreLatestTradePriceForAsset(
+    String assetId,
+    Set<Decimal> deletedUnitPrices,
+    DateTime now,
+  ) async {
+    final asset = await _getAssetOrNull(assetId);
+    if (asset == null ||
+        asset.isManualOverride ||
+        !deletedUnitPrices.contains(asset.lastPrice)) {
+      return;
+    }
+
+    final latestRows = await customSelect(
+      '''
+      SELECT unit_price
+      FROM asset_trade_records
+      WHERE asset_id = ? AND trade_type IN ('buy', 'sell')
+      ORDER BY executed_at DESC, rowid DESC
+      LIMIT 1
+      ''',
+      variables: [Variable.withString(assetId)],
+    ).get();
+    if (latestRows.isEmpty) return;
+
+    final latestUnitPrice = Decimal.parse(latestRows.first.read<String>('unit_price'));
+    if (latestUnitPrice <= Decimal.zero) return;
+
+    await (update(assets)..where((t) => t.id.equals(assetId))).write(
+      AssetsCompanion(
+        lastPrice: Value(latestUnitPrice),
+        lastPriceAt: Value(now),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  Future<AssetRow?> _getAssetOrNull(String assetId) {
+    return (select(assets)..where((t) => t.id.equals(assetId)))
+        .getSingleOrNull();
+  }
+
+  Future<void> _syncAssetLastPriceFromTrade({
+    required AssetRow asset,
+    required Decimal unitPrice,
+    required DateTime executedAt,
+    required DateTime now,
+  }) async {
+    if (unitPrice <= Decimal.zero || asset.isManualOverride) return;
+
+    final latestRows = await customSelect(
+      '''
+      SELECT executed_at
+      FROM asset_trade_records
+      WHERE asset_id = ? AND trade_type IN ('buy', 'sell')
+      ORDER BY executed_at DESC, rowid DESC
+      LIMIT 1
+      ''',
+      variables: [Variable.withString(asset.id)],
+    ).get();
+    if (latestRows.isNotEmpty) {
+      final latestMillis = latestRows.first.read<int>('executed_at');
+      if (executedAt.millisecondsSinceEpoch < latestMillis) {
+        return;
+      }
+    }
+
+    final lastPriceAt = asset.lastPriceAt;
+    final shouldUpdate = asset.lastPrice <= Decimal.zero ||
+        lastPriceAt == null ||
+        !lastPriceAt.isAfter(executedAt.add(const Duration(seconds: 5)));
+    if (!shouldUpdate) return;
+
+    await (update(assets)..where((t) => t.id.equals(asset.id))).write(
+      AssetsCompanion(
+        lastPrice: Value(unitPrice),
+        lastPriceAt: Value(now),
+        updatedAt: Value(now),
+      ),
+    );
   }
 
   Future<AssetPositionRow?> _getPosition({

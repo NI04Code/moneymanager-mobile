@@ -527,11 +527,11 @@ class CategoryRepositoryImpl implements CategoryRepository {
       rootsOnly: rootsOnly,
       includeArchived: includeArchived,
     );
-    final refDate = (monthStart ?? DateTime.now()).toUtc();
-    final effectiveMonthStart = DateTime.utc(refDate.year, refDate.month, 1);
-    final nextMonthStart = effectiveMonthStart.month == 12
-        ? DateTime.utc(effectiveMonthStart.year + 1, 1, 1)
-        : DateTime.utc(effectiveMonthStart.year, effectiveMonthStart.month + 1, 1);
+    final refDate = monthStart ?? DateTime.now();
+    final effectiveMonthStart =
+        DateTime(refDate.year, refDate.month, 1).toUtc();
+    final nextMonthStart =
+        DateTime(refDate.year, refDate.month + 1, 1).toUtc();
     final spentRows = await _dao.fetchRecursiveMonthlyOutflows(
       from: effectiveMonthStart,
       to: nextMonthStart,
@@ -618,6 +618,9 @@ class CategoryRepositoryImpl implements CategoryRepository {
 
       final positions =
           positionsByTarget[catRow.id] ?? const <RawCategoryPositionRow>[];
+      final hasOpenPositions = positions.any(
+        (p) => p.unitsHeld > Decimal.zero || p.totalCostBasisMinor > 0,
+      );
       for (final pos in positions) {
         final costConv = fxTable.convertMinor(
           amountMinor: pos.totalCostBasisMinor,
@@ -661,10 +664,51 @@ class CategoryRepositoryImpl implements CategoryRepository {
       }
 
       final unrealizedPlBase = totalMarketValueBase - totalInvestedBase;
-      final unrealizedPct = DecimalMath.computeReturnPercent(
+      var unrealizedPct = DecimalMath.computeReturnPercent(
         profitLossMinor: unrealizedPlBase,
         costBasisMinor: totalInvestedBase,
       );
+      if (totalInvestedBase == 0 && hasOpenPositions) {
+        // When display-currency FX is not cached yet, compute exact native P/L %
+        // if all open positions in the folder share a single currency.
+        final nativeCurrencies = {
+          for (final p in positions)
+            if (p.unitsHeld > Decimal.zero && p.totalCostBasisMinor > 0)
+              p.positionCurrency.trim().toUpperCase(),
+        };
+        if (nativeCurrencies.length == 1) {
+          var nativeCost = 0;
+          var nativeMarket = 0;
+          var nativeResolvable = true;
+          for (final pos in positions) {
+            if (pos.unitsHeld <= Decimal.zero &&
+                pos.totalCostBasisMinor <= 0) {
+              continue;
+            }
+            nativeCost += pos.totalCostBasisMinor;
+            if (pos.unitsHeld > Decimal.zero && pos.lastPrice > Decimal.zero) {
+              final rateToPos = fxTable.resolveRate(
+                fromCurrency: pos.assetCurrency,
+                toCurrency: pos.positionCurrency,
+              );
+              if (rateToPos == null) {
+                nativeResolvable = false;
+                break;
+              }
+              nativeMarket += DecimalMath.decimalToMinorUnits(
+                (pos.unitsHeld * pos.lastPrice) * rateToPos,
+                pos.positionCurrency,
+              );
+            }
+          }
+          if (nativeResolvable && nativeCost > 0) {
+            unrealizedPct = DecimalMath.computeReturnPercent(
+              profitLossMinor: nativeMarket - nativeCost,
+              costBasisMinor: nativeCost,
+            );
+          }
+        }
+      }
 
       final spentMap = spentByTarget[catRow.id] ?? const <String, int>{};
       var spentThisMonthBase = 0;
@@ -708,6 +752,7 @@ class CategoryRepositoryImpl implements CategoryRepository {
         spentThisMonthMinor: spentThisMonthBase,
         effectiveMonthlyBudgetCapMinor: effectiveCap,
         hasMissingFxRate: missingFx,
+        hasOpenPositions: hasOpenPositions,
       );
     }).toList(growable: false);
   }

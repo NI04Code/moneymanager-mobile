@@ -96,6 +96,61 @@ class InvestmentRepositoryImpl implements InvestmentRepository {
   }
 
   @override
+  Future<Result<Asset, Failure>> updateAsset({
+    required String assetId,
+    required String ticker,
+    required String name,
+  }) async {
+    final normalizedTicker = ticker.trim().toUpperCase();
+    final trimmedName = name.trim();
+    if (normalizedTicker.isEmpty || trimmedName.isEmpty) {
+      return const Err(
+        ValidationFailure('Asset code and name cannot be empty.'),
+      );
+    }
+    if (normalizedTicker.length > 32) {
+      return const Err(
+        ValidationFailure('Asset code must be 32 characters or fewer.'),
+      );
+    }
+    if (trimmedName.length > 120) {
+      return const Err(
+        ValidationFailure('Asset name must be 120 characters or fewer.'),
+      );
+    }
+
+    try {
+      final current = await _dao.getAssetById(assetId);
+      if (current == null) {
+        return Err(NotFoundFailure('Asset "$assetId" not found.'));
+      }
+
+      final duplicate = await _dao.getAssetByTicker(normalizedTicker);
+      if (duplicate != null && duplicate.id != assetId) {
+        return Err(
+          ValidationFailure(
+            'Asset with code "$normalizedTicker" already exists.',
+          ),
+        );
+      }
+
+      final now = DateTime.now().toUtc();
+      await _dao.updateAssetById(
+        assetId,
+        AssetsCompanion(
+          ticker: Value(normalizedTicker),
+          name: Value(trimmedName),
+          updatedAt: Value(now),
+        ),
+      );
+      final updated = await _dao.getAssetById(assetId);
+      return Success(_mapAsset(updated!));
+    } catch (e) {
+      return Err(DatabaseFailure('Failed to update asset: $e', cause: e));
+    }
+  }
+
+  @override
   Future<Result<Asset, Failure>> updateManualPrice({
     required String assetId,
     required Decimal price,

@@ -22,6 +22,12 @@ abstract interface class InvestmentRepository {
     bool isManualOverride = false,
   });
 
+  Future<Result<Asset, Failure>> updateAsset({
+    required String assetId,
+    required String ticker,
+    required String name,
+  });
+
   Future<Result<Asset, Failure>> updateManualPrice({
     required String assetId,
     required Decimal price,

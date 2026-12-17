@@ -187,7 +187,7 @@ void main() {
   test('supports monthly_budget_cap and schema v3 workspace/nullable category rules',
       () async {
     final now = DateTime.now().toUtc();
-    expect(db.schemaVersion, 7);
+    expect(db.schemaVersion, 8);
 
     await db.into(db.categories).insert(
           CategoriesCompanion.insert(
@@ -902,5 +902,176 @@ void main() {
       await migratedDb.select(migratedDb.recurringWorkflowSteps).get(),
       isEmpty,
     );
+  });
+
+  test(
+      'upgrading existing populated v7 SQLite database to v8 widens asset price_source check cleanly',
+      () async {
+    final nowMs = DateTime.utc(2026, 12, 10).millisecondsSinceEpoch;
+    final raw = sqlite3.openInMemory();
+    raw.execute('''
+      PRAGMA foreign_keys = OFF;
+      CREATE TABLE accounts (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        account_type TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE categories (
+        id TEXT NOT NULL PRIMARY KEY,
+        parent_id TEXT NULL,
+        name TEXT NOT NULL,
+        category_type TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 0,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        monthly_budget_cap INTEGER NULL,
+        budget_cap_currency TEXT NOT NULL DEFAULT 'IDR',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE assets (
+        id TEXT NOT NULL PRIMARY KEY,
+        ticker TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        asset_class TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        price_source TEXT NOT NULL CHECK (price_source IN ('yahoo', 'coingecko', 'manual')),
+        external_id TEXT NULL,
+        last_price TEXT NOT NULL DEFAULT '0',
+        last_price_at INTEGER NULL,
+        is_manual_override INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE transactions (
+        id TEXT NOT NULL PRIMARY KEY,
+        tx_type TEXT NOT NULL,
+        occurred_at INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        note TEXT NULL,
+        base_currency TEXT NOT NULL,
+        tx_currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        external_ref TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE ledger_entries (
+        id TEXT NOT NULL PRIMARY KEY,
+        transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        entry_role TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        memo TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE asset_lots_or_positions (
+        id TEXT NOT NULL PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE RESTRICT,
+        currency TEXT NOT NULL,
+        units_held TEXT NOT NULL DEFAULT '0',
+        total_cost_basis_minor INTEGER NOT NULL DEFAULT 0,
+        realized_pl_minor INTEGER NOT NULL DEFAULT 0,
+        total_dividends_minor INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE recurring_workflows (
+        id TEXT NOT NULL PRIMARY KEY,
+        title TEXT NOT NULL,
+        frequency TEXT NOT NULL,
+        interval_count INTEGER NOT NULL DEFAULT 1,
+        weekdays_csv TEXT NOT NULL DEFAULT '',
+        day_of_month INTEGER NULL,
+        month_of_year INTEGER NULL,
+        start_date INTEGER NOT NULL,
+        end_date INTEGER NULL,
+        execution_behavior TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        next_run_at INTEGER NULL,
+        last_run_at INTEGER NULL,
+        last_error TEXT NULL,
+        occurrences_completed INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE recurring_workflow_steps (
+        id TEXT NOT NULL PRIMARY KEY,
+        workflow_id TEXT NOT NULL REFERENCES recurring_workflows(id) ON DELETE CASCADE,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        step_type TEXT NOT NULL,
+        amount_mode TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL DEFAULT 0,
+        percent_basis_points INTEGER NOT NULL DEFAULT 0,
+        account_id TEXT NULL,
+        to_account_id TEXT NULL,
+        category_id TEXT NULL,
+        to_category_id TEXT NULL,
+        asset_id TEXT NULL,
+        units TEXT NULL,
+        unit_price TEXT NULL,
+        fee_minor INTEGER NOT NULL DEFAULT 0,
+        memo TEXT NULL
+      );
+      INSERT INTO accounts VALUES ('a-rdn', 'Stockbit RDN', 'investment', 'IDR', NULL, NULL, 0, 0, $nowMs, $nowMs);
+      INSERT INTO categories VALUES ('c-inv', NULL, 'IDX Stocks', 'investment', 0, NULL, NULL, 0, 0, NULL, 'IDR', $nowMs, $nowMs);
+      INSERT INTO assets VALUES ('asset-1', 'AADI', 'Adaro Minerals', 'stock', 'IDR', 'yahoo', NULL, '9125', $nowMs, 0, $nowMs, $nowMs);
+      INSERT INTO transactions VALUES ('tx-1', 'deposit', $nowMs, 'Fund', NULL, 'IDR', 'IDR', '1', NULL, $nowMs);
+      INSERT INTO ledger_entries VALUES ('le-1', 'tx-1', 'a-rdn', NULL, 'inflow', 5000000, 'IDR', '1', NULL, $nowMs);
+      INSERT INTO asset_lots_or_positions VALUES ('pos-1', 'a-rdn', 'c-inv', 'asset-1', 'IDR', '100', 912500, 0, 0, $nowMs);
+      PRAGMA user_version = 7;
+    ''');
+
+    final migratedDb = AppDatabase(NativeDatabase.opened(raw));
+    addTearDown(() async => migratedDb.close());
+
+    // Prior v7 asset, position, account, category, and ledger rows survive cleanly.
+    final assets = await migratedDb.select(migratedDb.assets).get();
+    expect(assets.length, 1);
+    expect(assets.single.ticker, 'AADI');
+    expect((await migratedDb.select(migratedDb.assetLotsOrPositions).get()).length, 1);
+
+    // New official provider sources ('finnhub', 'twelve_data', 'eodhd') pass CHECK constraint.
+    final ts = DateTime.utc(2026, 12, 14);
+    await migratedDb.into(migratedDb.assets).insert(
+          AssetsCompanion.insert(
+            id: 'asset-2',
+            ticker: 'NVDA',
+            name: 'NVIDIA Corp',
+            assetClass: 'stock',
+            currency: 'USD',
+            priceSource: 'finnhub',
+            createdAt: ts,
+            updatedAt: ts,
+          ),
+        );
+    await migratedDb.into(migratedDb.assets).insert(
+          AssetsCompanion.insert(
+            id: 'asset-3',
+            ticker: 'ADRO.JK',
+            name: 'Alamtri',
+            assetClass: 'stock',
+            currency: 'IDR',
+            priceSource: 'eodhd',
+            createdAt: ts,
+            updatedAt: ts,
+          ),
+        );
+
+    final fkViolations =
+        await migratedDb.customSelect('PRAGMA foreign_key_check;').get();
+    expect(fkViolations, isEmpty);
   });
 }

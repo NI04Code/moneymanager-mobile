@@ -5,6 +5,7 @@ import 'package:moneymanager_mobile/features/analytics/domain/entities/segregate
 abstract interface class DailyAnalyticsRepository {
   Stream<DailyAnalyticsSummary> watchDailyAnalytics({
     int? monthsBack = 6,
+    int? daysBack,
     required String baseCurrency,
   });
 }

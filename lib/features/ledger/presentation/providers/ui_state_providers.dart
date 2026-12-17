@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
+import 'package:moneymanager_mobile/core/workspace/app_workspace.dart';
+
+export 'package:moneymanager_mobile/core/workspace/app_workspace.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/analytics/domain/entities/segregated_analytics.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
@@ -18,22 +21,30 @@ final homeTabIndexProvider = StateProvider<int>((ref) => 0);
 /// Global privacy mask toggle (`visibility` / `visibility_off`) across screens.
 final privacyModeProvider = StateProvider<bool>((ref) => false);
 
-enum DashboardScope { expenses, investments }
+/// Global active workspace synchronized across Overview, Categories,
+/// Analytics, and `+ Record` creation flows.
+final activeWorkspaceProvider = StateProvider<AppWorkspace>(
+  (ref) => AppWorkspace.dailyExpenses,
+);
 
-/// Active workspace switcher on Overview (`Daily` | `Investments`).
-final dashboardScopeProvider =
-    StateProvider<DashboardScope>((ref) => DashboardScope.expenses);
+/// Updates the active global workspace and resets Overview account filter.
+void switchWorkspace(WidgetRef ref, AppWorkspace next) {
+  if (ref.read(activeWorkspaceProvider) != next) {
+    ref.read(activeWorkspaceProvider.notifier).state = next;
+    ref.read(dashboardAccountFilterProvider.notifier).state = null;
+  }
+}
 
-/// Selected calendar month (1st day UTC) on Daily Overview (capped at +1 month).
+/// Selected calendar month (1st day marker) on Daily Overview (capped at +1 month).
 final selectedDailyMonthProvider = StateProvider<DateTime>((ref) {
-  final now = DateTime.now().toUtc();
+  final now = DateTime.now();
   return DateTime.utc(now.year, now.month, 1);
 });
 
 /// Selected account filter on Overview (`null` = All Accounts in active workspace).
 final dashboardAccountFilterProvider = StateProvider<String?>((ref) => null);
 
-enum AccountsFilter { all, daily, investment }
+enum AccountsFilter { all, daily, investment, archived }
 
 final accountsFilterProvider =
     StateProvider<AccountsFilter>((ref) => AccountsFilter.all);
@@ -187,21 +198,10 @@ DateTime stepHistoryAnchor(
   }
 }
 
-enum AnalyticsTimeframe { sixMonths, oneYear, all }
-
-enum AnalyticsScope { cashflow, investments }
+enum AnalyticsTimeframe { oneWeek, oneMonth, sixMonths, oneYear, fiveYears, all }
 
 final analyticsTimeframeProvider =
     StateProvider<AnalyticsTimeframe>((ref) => AnalyticsTimeframe.sixMonths);
-
-final analyticsScopeProvider =
-    StateProvider<AnalyticsScope>((ref) => AnalyticsScope.cashflow);
-
-enum CategoryExplorerScope { expenses, investments }
-
-final categoryExplorerScopeProvider = StateProvider<CategoryExplorerScope>(
-  (ref) => CategoryExplorerScope.expenses,
-);
 
 final _overviewRootCategoryRollupsFamily = StreamProvider.family<
     List<CategoryRollup>, ({DateTime monthStart, String? accountId})>(
@@ -220,10 +220,10 @@ final overviewCategoryRollupsProvider =
     Provider<AsyncValue<List<CategoryRollup>>>((ref) {
   final accountId = ref.watch(dashboardAccountFilterProvider);
   final monthStart = ref.watch(selectedDailyMonthProvider);
-  final nowUtc = DateTime.now().toUtc();
+  final now = DateTime.now();
   if (accountId == null &&
-      monthStart.year == nowUtc.year &&
-      monthStart.month == nowUtc.month) {
+      monthStart.year == now.year &&
+      monthStart.month == now.month) {
     return ref.watch(rootCategoryRollupsProvider);
   }
   return ref.watch(
@@ -246,26 +246,29 @@ final overviewDailyPeriodProvider =
 final filteredOverviewTransactionsProvider =
     StreamProvider<List<LedgerTransaction>>((ref) {
   final accountId = ref.watch(dashboardAccountFilterProvider);
-  final scope = ref.watch(dashboardScopeProvider);
+  final workspace = ref.watch(activeWorkspaceProvider);
   final monthStart = ref.watch(selectedDailyMonthProvider);
-  final nextMonth = monthStart.month == 12
-      ? DateTime.utc(monthStart.year + 1, 1, 1)
-      : DateTime.utc(monthStart.year, monthStart.month + 1, 1);
+  final localMonthStart =
+      DateTime(monthStart.year, monthStart.month, 1).toUtc();
+  final localNextMonth =
+      DateTime(monthStart.year, monthStart.month + 1, 1).toUtc();
 
-  final accounts =
-      ref.watch(accountsWithBalancesProvider).valueOrNull ?? const [];
-  final workspaceAccountIds = accounts
-      .where(
-        (a) =>
-            a.account.accountType ==
-            (scope == DashboardScope.expenses
-                ? AccountType.daily
-                : AccountType.investment),
-      )
-      .map((a) => a.account.id)
-      .toSet();
+  final targetAccountType = workspace == AppWorkspace.dailyExpenses
+      ? AccountType.daily
+      : AccountType.investment;
+  final workspaceIdsKey = ref.watch(
+    accountsWithBalancesProvider.select(
+      (asyncAccounts) => (asyncAccounts.valueOrNull ?? const [])
+          .where((a) => a.account.accountType == targetAccountType)
+          .map((a) => a.account.id)
+          .join(','),
+    ),
+  );
+  final workspaceAccountIds = workspaceIdsKey.isEmpty
+      ? const <String>{}
+      : workspaceIdsKey.split(',').toSet();
 
-  final types = scope == DashboardScope.expenses
+  final types = workspace == AppWorkspace.dailyExpenses
       ? const {
           TransactionType.deposit,
           TransactionType.withdrawal,
@@ -284,11 +287,11 @@ final filteredOverviewTransactionsProvider =
   return ref
       .watch(ledgerRepositoryProvider)
       .watchTransactions(
-        from: scope == DashboardScope.expenses ? monthStart : null,
-        to: scope == DashboardScope.expenses ? nextMonth : null,
+        from: workspace == AppWorkspace.dailyExpenses ? localMonthStart : null,
+        to: workspace == AppWorkspace.dailyExpenses ? localNextMonth : null,
         accountId: accountId,
         types: types,
-        limit: 20,
+        limit: accountId == null ? 200 : 20,
       )
       .map(
         (list) => accountId != null
@@ -367,22 +370,26 @@ final filteredHistoryTransactionsProvider =
       );
 });
 
-int? _monthsBackFor(AnalyticsTimeframe tf) => switch (tf) {
-      AnalyticsTimeframe.sixMonths => 6,
-      AnalyticsTimeframe.oneYear => 12,
-      AnalyticsTimeframe.all => null,
+({int? monthsBack, int? daysBack}) _windowFor(AnalyticsTimeframe tf) =>
+    switch (tf) {
+      AnalyticsTimeframe.oneWeek => (monthsBack: null, daysBack: 7),
+      AnalyticsTimeframe.oneMonth => (monthsBack: null, daysBack: 30),
+      AnalyticsTimeframe.sixMonths => (monthsBack: 6, daysBack: null),
+      AnalyticsTimeframe.oneYear => (monthsBack: 12, daysBack: null),
+      AnalyticsTimeframe.fiveYears => (monthsBack: 60, daysBack: null),
+      AnalyticsTimeframe.all => (monthsBack: null, daysBack: null),
     };
 
 final segregatedDailyAnalyticsProvider =
     Provider<AsyncValue<DailyAnalyticsSummary>>((ref) {
-  final monthsBack = _monthsBackFor(ref.watch(analyticsTimeframeProvider));
-  return ref.watch(dailyAnalyticsFamily(monthsBack));
+  final window = _windowFor(ref.watch(analyticsTimeframeProvider));
+  return ref.watch(dailyAnalyticsFamily(window));
 });
 
 final segregatedInvestmentAnalyticsProvider =
     Provider<AsyncValue<InvestmentAnalyticsSummary>>((ref) {
-  final monthsBack = _monthsBackFor(ref.watch(analyticsTimeframeProvider));
-  return ref.watch(investmentAnalyticsFamily(monthsBack));
+  final window = _windowFor(ref.watch(analyticsTimeframeProvider));
+  return ref.watch(investmentAnalyticsFamily(window));
 });
 
 /// Pure-Dart FX rate lookup table derived from cached SQLite FX rates.

@@ -247,4 +247,77 @@ void main() {
 
     await service.dispose();
   });
+
+  test(
+      'auto-sync prioritizes never-synced and oldest stocks and caps stock wave size',
+      () async {
+    await db.into(db.assets).insert(
+          AssetsCompanion.insert(
+            id: 'a-newer',
+            ticker: 'MSFT',
+            name: 'Microsoft',
+            assetClass: 'stock',
+            currency: 'USD',
+            priceSource: 'yahoo',
+            lastPriceAt: Value(now.subtract(const Duration(minutes: 20))),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await db.into(db.assets).insert(
+          AssetsCompanion.insert(
+            id: 'a-oldest',
+            ticker: 'AAPL',
+            name: 'Apple',
+            assetClass: 'stock',
+            currency: 'USD',
+            priceSource: 'yahoo',
+            lastPriceAt: Value(now.subtract(const Duration(hours: 2))),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await db.into(db.assets).insert(
+          AssetsCompanion.insert(
+            id: 'a-never',
+            ticker: 'NVDA',
+            name: 'Nvidia',
+            assetClass: 'stock',
+            currency: 'USD',
+            priceSource: 'yahoo',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+
+    when(() => yahooProvider.fetchLatestPrices(any()))
+        .thenAnswer((_) async => const Success({}));
+
+    final service = PriceSyncService(
+      connectivityMonitor: connectivity,
+      cacheRepository: cacheRepo,
+      priceProviders: [yahooProvider],
+      fxProvider: fxProvider,
+      maxStocksPerAutoSync: 2,
+      nowProvider: () => now,
+    );
+
+    connectivity.setOnline(true);
+    await service.syncIfStale();
+    final autoCaptured = verify(
+      () => yahooProvider.fetchLatestPrices(captureAny()),
+    ).captured.single as List<Asset>;
+    expect(autoCaptured.map((a) => a.id).toList(), ['a-never', 'a-oldest']);
+
+    await service.syncIfStale(force: true);
+    final forceCaptured = verify(
+      () => yahooProvider.fetchLatestPrices(captureAny()),
+    ).captured.single as List<Asset>;
+    expect(
+      forceCaptured.map((a) => a.id).toList(),
+      ['a-never', 'a-oldest', 'a-newer'],
+    );
+
+    await service.dispose();
+  });
 }

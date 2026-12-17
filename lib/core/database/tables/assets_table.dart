@@ -20,7 +20,7 @@ class Assets extends Table {
   /// Quote currency of [lastPrice] (e.g., 'IDR', 'USD').
   TextColumn get currency => text().withLength(min: 3, max: 6)();
 
-  /// One of: 'yahoo', 'coingecko', 'manual'.
+  /// One of: 'yahoo', 'finnhub', 'twelve_data', 'eodhd', 'coingecko', 'manual'.
   TextColumn get priceSource => text()();
 
   /// Provider-specific identifier (e.g., CoinGecko id `'bitcoin'`, Yahoo symbol `'BBCA.JK'`).
@@ -49,7 +49,7 @@ class Assets extends Table {
   List<String> get customConstraints => [
         'UNIQUE (ticker)',
         "CHECK (asset_class IN ('stock', 'etf', 'crypto', 'mutual_fund', 'bond', 'commodity', 'other'))",
-        "CHECK (price_source IN ('yahoo', 'coingecko', 'manual'))",
+        "CHECK (price_source IN ('yahoo', 'finnhub', 'twelve_data', 'eodhd', 'coingecko', 'manual'))",
         'CHECK (length(trim(currency)) >= 3)',
       ];
 }

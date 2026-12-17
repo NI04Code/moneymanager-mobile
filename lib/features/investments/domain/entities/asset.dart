@@ -22,6 +22,9 @@ enum AssetClass {
 
 enum PriceSource {
   yahoo('yahoo'),
+  finnhub('finnhub'),
+  twelveData('twelve_data'),
+  eodhd('eodhd'),
   coingecko('coingecko'),
   manual('manual');
 

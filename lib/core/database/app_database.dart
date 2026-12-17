@@ -43,7 +43,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration {
@@ -75,7 +75,105 @@ class AppDatabase extends _$AppDatabase {
         if (from < 7) {
           await _migrateToRecurringV7(m);
         }
+        if (from < 8) {
+          await _migrateToStockProvidersV8(m);
+        }
       },
+    );
+  }
+
+  Future<void> _migrateToStockProvidersV8(Migrator m) async {
+    final assetMaster = await customSelect(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'assets';",
+    ).getSingleOrNull();
+    if (assetMaster == null) {
+      await m.createTable(assets);
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_assets_source_staleness '
+        'ON assets (price_source, is_manual_override, last_price_at);',
+      );
+      return;
+    }
+    final assetSql = (assetMaster.read<String?>('sql') ?? '').toLowerCase();
+    final cols = await customSelect("PRAGMA table_info('assets');").get();
+    final colNames = cols.map((r) => r.read<String>('name')).toSet();
+
+    final needsRebuild = !assetSql.contains("'finnhub'") ||
+        !assetSql.contains("'twelve_data'") ||
+        !assetSql.contains("'eodhd'") ||
+        !colNames.contains('external_id');
+    if (!needsRebuild) return;
+
+    final extIdExpr = colNames.contains('external_id') ? 'external_id' : 'NULL';
+    final lastPriceAtExpr =
+        colNames.contains('last_price_at') ? 'last_price_at' : 'NULL';
+    final manualExpr = colNames.contains('is_manual_override')
+        ? 'COALESCE(is_manual_override, 0)'
+        : '0';
+
+    await customStatement('DROP TABLE IF EXISTS assets_migrated;');
+    await customStatement('''
+      CREATE TABLE assets_migrated (
+        id TEXT NOT NULL PRIMARY KEY,
+        ticker TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+        asset_class TEXT NOT NULL CHECK (asset_class IN (
+          'stock', 'etf', 'crypto', 'mutual_fund', 'bond', 'commodity', 'other'
+        )),
+        currency TEXT NOT NULL CHECK (length(trim(currency)) >= 3 AND length(currency) BETWEEN 3 AND 6),
+        price_source TEXT NOT NULL CHECK (price_source IN (
+          'yahoo', 'finnhub', 'twelve_data', 'eodhd', 'coingecko', 'manual'
+        )),
+        external_id TEXT NULL,
+        last_price TEXT NOT NULL DEFAULT '0',
+        last_price_at INTEGER NULL,
+        is_manual_override INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    ''');
+    await customStatement('''
+      INSERT INTO assets_migrated (
+        id, ticker, name, asset_class, currency, price_source,
+        external_id, last_price, last_price_at, is_manual_override,
+        created_at, updated_at
+      )
+      SELECT
+        id,
+        UPPER(trim(ticker)),
+        CASE
+          WHEN length(trim(name)) = 0 THEN UPPER(trim(ticker))
+          ELSE substr(trim(name), 1, 120)
+        END,
+        CASE
+          WHEN lower(trim(asset_class)) IN (
+            'stock', 'etf', 'crypto', 'mutual_fund', 'bond', 'commodity', 'other'
+          ) THEN lower(trim(asset_class))
+          ELSE 'other'
+        END,
+        CASE
+          WHEN length(trim(currency)) < 3 THEN 'IDR'
+          ELSE upper(substr(trim(currency), 1, 6))
+        END,
+        CASE
+          WHEN lower(trim(price_source)) IN (
+            'yahoo', 'finnhub', 'twelve_data', 'eodhd', 'coingecko', 'manual'
+          ) THEN lower(trim(price_source))
+          ELSE 'yahoo'
+        END,
+        $extIdExpr,
+        COALESCE(NULLIF(trim(last_price), ''), '0'),
+        $lastPriceAtExpr,
+        $manualExpr,
+        created_at,
+        updated_at
+      FROM assets;
+    ''');
+    await customStatement('DROP TABLE assets;');
+    await customStatement('ALTER TABLE assets_migrated RENAME TO assets;');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_assets_source_staleness '
+      'ON assets (price_source, is_manual_override, last_price_at);',
     );
   }
 

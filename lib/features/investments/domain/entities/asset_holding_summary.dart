@@ -73,8 +73,11 @@ class AssetHoldingSummary {
     required this.unrealizedPlBaseMinor,
     required this.realizedPlBaseMinor,
     required this.totalDividendsBaseMinor,
+    int? principalInvestedMinor,
+    int? principalInvestedBaseMinor,
     this.hasMissingFxRate = false,
-  });
+  })  : _principalInvestedMinor = principalInvestedMinor,
+        _principalInvestedBaseMinor = principalInvestedBaseMinor;
 
   final AssetPosition position;
   final Asset asset;
@@ -101,5 +104,15 @@ class AssetHoldingSummary {
   final int unrealizedPlBaseMinor;
   final int realizedPlBaseMinor;
   final int totalDividendsBaseMinor;
+  final int? _principalInvestedMinor;
+  final int? _principalInvestedBaseMinor;
   final bool hasMissingFxRate;
+
+  /// Ex-fee principal money invested in account native currency.
+  int get investedPrincipalMinor =>
+      _principalInvestedMinor ?? position.totalCostBasisMinor;
+
+  /// Ex-fee principal money invested converted to [baseCurrency].
+  int get investedPrincipalBaseMinor =>
+      _principalInvestedBaseMinor ?? totalCostBasisBaseMinor;
 }

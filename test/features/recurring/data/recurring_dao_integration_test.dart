@@ -240,4 +240,97 @@ void main() {
     expect(confirmRule.nextRunAt, DateTime.utc(2026, 12, 1));
     expect(confirmRule.occurrencesCompleted, 0);
   });
+
+  test('watchWorkflows preserves creation date order after pausing an active workflow', () async {
+    final first = (await repo.saveWorkflow(
+      SaveRecurringWorkflowCommand(
+        title: 'First Created Rule',
+        frequency: RecurrenceFrequency.monthly,
+        dayOfMonth: 5,
+        startDate: DateTime.utc(2026, 12, 5),
+        executionBehavior: ExecutionBehavior.autoPostSilently,
+        steps: const [
+          SaveRecurringWorkflowStepInput(
+            stepType: WorkflowStepType.deposit,
+            amountMode: StepAmountMode.fixed,
+            amountMinor: 100000,
+            accountId: 'acc-bca',
+          ),
+        ],
+      ),
+    ))
+        .valueOrNull!;
+
+    // Ensure distinct created_at millisecond ordering between inserts.
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    final second = (await repo.saveWorkflow(
+      SaveRecurringWorkflowCommand(
+        title: 'Second Created Rule',
+        frequency: RecurrenceFrequency.monthly,
+        dayOfMonth: 1,
+        startDate: DateTime.utc(2026, 12, 1),
+        executionBehavior: ExecutionBehavior.autoPostSilently,
+        steps: const [
+          SaveRecurringWorkflowStepInput(
+            stepType: WorkflowStepType.deposit,
+            amountMode: StepAmountMode.fixed,
+            amountMinor: 200000,
+            accountId: 'acc-bca',
+          ),
+        ],
+      ),
+    ))
+        .valueOrNull!;
+
+    // Toggle the top item (newest created) off — order must remain [second, first].
+    await repo.setWorkflowActive(workflowId: second.id, isActive: false);
+
+    final listed = await repo.watchWorkflows().first;
+    expect(listed.map((w) => w.id).toList(), [second.id, first.id]);
+  });
+
+  test('executeWorkflowNow records actual execution time of day instead of noon', () async {
+    final wf = (await repo.saveWorkflow(
+      SaveRecurringWorkflowCommand(
+        title: 'Timed Bill',
+        frequency: RecurrenceFrequency.monthly,
+        dayOfMonth: 1,
+        startDate: DateTime.utc(2026, 12, 1),
+        executionBehavior: ExecutionBehavior.autoPostSilently,
+        steps: const [
+          SaveRecurringWorkflowStepInput(
+            stepType: WorkflowStepType.deposit,
+            amountMode: StepAmountMode.fixed,
+            amountMinor: 150000,
+            accountId: 'acc-bca',
+          ),
+        ],
+      ),
+    ))
+        .valueOrNull!;
+
+    final beforeRun = DateTime.now();
+    await repo.executeWorkflowNow(
+      workflowId: wf.id,
+      occurrenceDateUtc: DateTime.utc(
+        beforeRun.year,
+        beforeRun.month,
+        beforeRun.day,
+      ),
+    );
+    final afterRun = DateTime.now();
+
+    final txRows = await db.select(db.transactions).get();
+    expect(txRows.length, 1);
+    final occurred = txRows.single.occurredAt.toUtc();
+    expect(
+      occurred.millisecondsSinceEpoch,
+      greaterThanOrEqualTo(beforeRun.toUtc().millisecondsSinceEpoch),
+    );
+    expect(
+      occurred.millisecondsSinceEpoch,
+      lessThanOrEqualTo(afterRun.toUtc().millisecondsSinceEpoch),
+    );
+  });
 }

@@ -56,6 +56,19 @@ class MarketCacheRepositoryImpl implements MarketCacheRepository {
           candidates.add(asset);
         }
       }
+      // Prioritize never-synced, then oldest-synced quotes so large portfolios
+      // advance cleanly across sync cycles without starving tickers.
+      candidates.sort((a, b) {
+        final aAt = a.lastPriceAt;
+        final bAt = b.lastPriceAt;
+        if (aAt == null && bAt != null) return -1;
+        if (aAt != null && bAt == null) return 1;
+        if (aAt != null && bAt != null) {
+          final cmp = aAt.compareTo(bAt);
+          if (cmp != 0) return cmp;
+        }
+        return a.ticker.compareTo(b.ticker);
+      });
       return Success((syncCandidates: candidates, manualCount: manualCount));
     } catch (e) {
       return Err(
@@ -100,6 +113,18 @@ class MarketCacheRepositoryImpl implements MarketCacheRepository {
       return Err(
         DatabaseFailure('Failed to update base currency: $e', cause: e),
       );
+    }
+  }
+
+  @override
+  Future<Result<String, Failure>> getSetting(
+    String key, {
+    String defaultValue = '',
+  }) async {
+    try {
+      return Success(await _dao.getSetting(key, defaultValue: defaultValue));
+    } catch (e) {
+      return Err(DatabaseFailure('Failed to read setting "$key": $e', cause: e));
     }
   }
 

@@ -4,6 +4,7 @@ import 'package:decimal/decimal.dart';
 import 'package:moneymanager_mobile/core/error/failures.dart';
 import 'package:moneymanager_mobile/core/error/result.dart';
 import 'package:moneymanager_mobile/core/network/connectivity_monitor.dart';
+import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/sync_status.dart';
@@ -21,6 +22,7 @@ class PriceSyncService {
     required List<PriceProvider> priceProviders,
     required FxProvider fxProvider,
     this.staleAfter = const Duration(minutes: 15),
+    this.maxStocksPerAutoSync = 45,
     DateTime Function()? nowProvider,
   })  : _connectivity = connectivityMonitor,
         _cache = cacheRepository,
@@ -35,6 +37,10 @@ class PriceSyncService {
   final Map<PriceSource, PriceProvider> _providersBySource;
   final FxProvider _fxProvider;
   final Duration staleAfter;
+
+  /// Caps automatic per-cycle stock calls below common free-tier per-minute
+  /// limits (e.g. Finnhub 60/min) while rotating oldest-stale assets first.
+  final int maxStocksPerAutoSync;
   final DateTime Function() _now;
 
   final StreamController<MarketSyncSummary> _statusController =
@@ -106,8 +112,12 @@ class PriceSyncService {
           failures.add(failure);
         case Success(:final value):
           skippedManualCount = value.manualCount;
+          final candidates = _selectSyncWave(
+            value.syncCandidates,
+            force: force,
+          );
           final grouped = <PriceSource, List<Asset>>{};
-          for (final asset in value.syncCandidates) {
+          for (final asset in candidates) {
             grouped.putIfAbsent(asset.priceSource, () => []).add(asset);
           }
 
@@ -133,46 +143,68 @@ class PriceSyncService {
           }
       }
 
-      // 2. Sync FX rates when stale or forced.
+      // 2. Sync FX rates when stale, forced, or when any active currency pair
+      // is missing from the local cache.
       final lastFxRes = await _cache.getLastFxSyncAt();
       final lastFxAt = lastFxRes.valueOrNull;
-      final isFxStale =
-          force || lastFxAt == null || now.difference(lastFxAt) >= staleAfter;
+      final baseRes = await _cache.getBaseCurrency();
+      final activeRes = await _cache.getActiveCurrencies();
+      final baseCurrency = baseRes.valueOrNull ?? 'IDR';
+      final activeCurrencies = activeRes.valueOrNull ?? <String>{};
+      final quotesNeeded = activeCurrencies
+          .map((c) => c.toUpperCase())
+          .where((c) => c != baseCurrency.toUpperCase())
+          .toSet();
 
-      if (isFxStale) {
-        final baseRes = await _cache.getBaseCurrency();
-        final activeRes = await _cache.getActiveCurrencies();
-        final baseCurrency = baseRes.valueOrNull ?? 'IDR';
-        final activeCurrencies = activeRes.valueOrNull ?? <String>{};
-        final quotesNeeded = activeCurrencies
-            .map((c) => c.toUpperCase())
-            .where((c) => c != baseCurrency.toUpperCase())
-            .toSet();
+      var hasMissingPair = false;
+      if (quotesNeeded.isNotEmpty) {
+        final fxRatesList = await _cache.watchAllFxRates().first;
+        final cachedTable = FxRateTable(
+          fxRatesList
+              .map(
+                (r) => (
+                  base: r.baseCurrency,
+                  quote: r.quoteCurrency,
+                  rate: r.rate,
+                ),
+              )
+              .toList(growable: false),
+        );
+        hasMissingPair = quotesNeeded.any(
+          (q) =>
+              cachedTable.resolveRate(fromCurrency: baseCurrency, toCurrency: q) ==
+              null,
+        );
+      }
 
-        if (quotesNeeded.isNotEmpty) {
-          final fxRes = await _fxProvider.fetchRates(
-            baseCurrency: baseCurrency,
-            quoteCurrencies: quotesNeeded,
-          );
-          switch (fxRes) {
-            case Err(:final failure):
-              failures.add(failure);
-            case Success(:final value):
-              if (value.isNotEmpty) {
-                final saveFxRes = await _cache.saveFxRates(
-                  baseCurrency: baseCurrency,
-                  rates: value,
-                  source: FxRateSource.frankfurter,
-                  fetchedAt: now,
-                );
-                switch (saveFxRes) {
-                  case Err(:final failure):
-                    failures.add(failure);
-                  case Success():
-                    fxPairsUpdated = value.length;
-                }
+      final isFxStale = force ||
+          lastFxAt == null ||
+          now.difference(lastFxAt) >= staleAfter ||
+          hasMissingPair;
+
+      if (isFxStale && quotesNeeded.isNotEmpty) {
+        final fxRes = await _fxProvider.fetchRates(
+          baseCurrency: baseCurrency,
+          quoteCurrencies: quotesNeeded,
+        );
+        switch (fxRes) {
+          case Err(:final failure):
+            failures.add(failure);
+          case Success(:final value):
+            if (value.isNotEmpty) {
+              final saveFxRes = await _cache.saveFxRates(
+                baseCurrency: baseCurrency,
+                rates: value,
+                source: FxRateSource.frankfurter,
+                fetchedAt: now,
+              );
+              switch (saveFxRes) {
+                case Err(:final failure):
+                  failures.add(failure);
+                case Success():
+                  fxPairsUpdated = value.length;
               }
-          }
+            }
         }
       }
 
@@ -253,6 +285,29 @@ class PriceSyncService {
         );
         return Success(rate);
     }
+  }
+
+  List<Asset> _selectSyncWave(
+    List<Asset> candidates, {
+    required bool force,
+  }) {
+    if (force || maxStocksPerAutoSync <= 0) {
+      return candidates;
+    }
+
+    // Non-stock assets (e.g. crypto via CoinGecko) are batched in a single call,
+    // while sequential stock queries are capped per automatic wave.
+    final selected = <Asset>[];
+    var stockCount = 0;
+    for (final asset in candidates) {
+      if (asset.assetClass != AssetClass.stock) {
+        selected.add(asset);
+      } else if (stockCount < maxStocksPerAutoSync) {
+        selected.add(asset);
+        stockCount++;
+      }
+    }
+    return selected;
   }
 
   Future<void> dispose() async {

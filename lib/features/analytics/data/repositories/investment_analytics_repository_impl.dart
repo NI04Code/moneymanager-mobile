@@ -15,6 +15,7 @@ class InvestmentAnalyticsRepositoryImpl
   @override
   Stream<InvestmentAnalyticsSummary> watchInvestmentAnalytics({
     int? monthsBack = 6,
+    int? daysBack,
     required String baseCurrency,
   }) {
     final normalizedBase = baseCurrency.trim().toUpperCase();
@@ -34,6 +35,9 @@ class InvestmentAnalyticsRepositoryImpl
 
       final posRows = await _dao.fetchInvestmentPositionsForAnalytics();
       final bucketMarket = <String, ({String name, int value})>{};
+      final accountMarket = <String, ({String name, int value})>{};
+      final currencyMarket = <String, ({String name, int value})>{};
+      final assetClassMarket = <String, ({String name, int value})>{};
       final assetAgg = <String, _MutableAssetAgg>{};
       var totalMarketValue = 0;
       var totalCostBasis = 0;
@@ -50,11 +54,13 @@ class InvestmentAnalyticsRepositoryImpl
             .amountMinor;
         final realizedBase = fxTable
             .convertMinor(
-              amountMinor: p.realizedPlMinor,
+              amountMinor: p.realizedPlMinor.abs(),
               fromCurrency: p.positionCurrency,
               toCurrency: normalizedBase,
             )
             .amountMinor;
+        final signedRealizedBase =
+            p.realizedPlMinor < 0 ? -realizedBase : realizedBase;
         final divBase = fxTable
             .convertMinor(
               amountMinor: p.dividendsMinor,
@@ -79,13 +85,23 @@ class InvestmentAnalyticsRepositoryImpl
 
         totalMarketValue += marketBase;
         totalCostBasis += costBase;
-        totalRealized += realizedBase;
+        totalRealized += signedRealizedBase;
         totalDividends += divBase;
 
-        final prevBucket = bucketMarket[p.rootId];
-        bucketMarket[p.rootId] = (
-          name: p.rootName,
-          value: (prevBucket?.value ?? 0) + marketBase,
+        _accumulateBucket(bucketMarket, p.rootId, p.rootName, marketBase);
+        _accumulateBucket(
+          accountMarket,
+          p.accountId,
+          p.accountName,
+          marketBase,
+        );
+        final assetCcy = p.assetCurrency.trim().toUpperCase();
+        _accumulateBucket(currencyMarket, assetCcy, assetCcy, marketBase);
+        _accumulateBucket(
+          assetClassMarket,
+          p.assetClass,
+          _formatAssetClassLabel(p.assetClass),
+          marketBase,
         );
 
         final agg = assetAgg.putIfAbsent(
@@ -98,19 +114,18 @@ class InvestmentAnalyticsRepositoryImpl
         );
         agg.marketValueMinor += marketBase;
         agg.costBasisMinor += costBase;
-        agg.realizedPlMinor += realizedBase;
+        agg.realizedPlMinor += signedRealizedBase;
         agg.dividendsMinor += divBase;
       }
 
       final unrealizedPl = totalMarketValue - totalCostBasis;
       final movements = await _dao.fetchEntriesByAccountType('investment');
-      final nowUtc = DateTime.now().toUtc();
-      final endMonth = DateTime.utc(nowUtc.year, nowUtc.month, 1);
-      final months = SegregatedAnalyticsDao.buildMonthWindow(
+      final buckets = SegregatedAnalyticsDao.buildTimeBuckets(
         earliestOccurredAtMillis:
             movements.isEmpty ? null : movements.first.occurredAtMillis,
         monthsBack: monthsBack,
-        endMonth: endMonth,
+        daysBack: daysBack,
+        nowLocal: DateTime.now(),
       );
 
       var idx = 0;
@@ -119,12 +134,9 @@ class InvestmentAnalyticsRepositoryImpl
       var cumulativeCost = 0;
       final series = <PortfolioSeriesPoint>[];
 
-      for (var i = 0; i < months.length; i++) {
-        final m = months[i];
-        final nextMonth = m.month == 12
-            ? DateTime.utc(m.year + 1, 1, 1)
-            : DateTime.utc(m.year, m.month + 1, 1);
-        final cutoff = nextMonth.millisecondsSinceEpoch;
+      for (var i = 0; i < buckets.length; i++) {
+        final b = buckets[i];
+        final cutoff = b.cutoffMillis;
 
         while (idx < movements.length &&
             movements[idx].occurredAtMillis < cutoff) {
@@ -151,33 +163,101 @@ class InvestmentAnalyticsRepositoryImpl
           }
         }
 
-        final isLast = i == months.length - 1;
+        final isLast = i == buckets.length - 1;
         final monthMarket = isLast
             ? totalMarketValue + cumulativeBuyingPower
             : cumulativeCost + cumulativeBuyingPower;
         series.add(
           PortfolioSeriesPoint(
-            monthStart: m,
+            monthStart: b.labelDate,
             marketValueMinor: monthMarket,
             netFundedMinor: cumulativeFunded,
           ),
         );
       }
 
-      final allocation = bucketMarket.entries
-          .map(
-            (e) => AllocationBreakdownItem(
-              id: e.key,
-              name: e.value.name,
-              amountMinor: e.value.value,
-              sharePercent: DecimalMath.computeReturnPercent(
-                profitLossMinor: e.value.value,
-                costBasisMinor: totalMarketValue,
-              ),
-            ),
-          )
-          .toList(growable: false)
-        ..sort((a, b) => b.amountMinor.compareTo(a.amountMinor));
+      final tradeRows = await _dao.fetchInvestmentTradeIncomeRows();
+      final windowStartMillis = buckets.first.windowStartMillis;
+      final windowEndMillis = buckets.last.cutoffMillis;
+      final incomeBars = <DateTime, ({int div, int realized, int fees})>{
+        for (final b in buckets) b.labelDate: (div: 0, realized: 0, fees: 0),
+      };
+      var totalFeesPaid = 0;
+      var windowDividends = 0;
+      var windowRealized = 0;
+      var windowFeesPaid = 0;
+      var tIdx = 0;
+
+      for (final b in buckets) {
+        while (tIdx < tradeRows.length &&
+            tradeRows[tIdx].executedAtMillis < b.cutoffMillis) {
+          final tr = tradeRows[tIdx++];
+          final feeBase = tr.feeMinor == 0
+              ? 0
+              : fxTable
+                  .convertMinor(
+                    amountMinor: tr.feeMinor,
+                    fromCurrency: tr.currency,
+                    toCurrency: normalizedBase,
+                  )
+                  .amountMinor;
+          totalFeesPaid += feeBase;
+
+          final divBase = tr.tradeType == 'dividend' && tr.netCashImpactMinor > 0
+              ? fxTable
+                  .convertMinor(
+                    amountMinor: tr.netCashImpactMinor,
+                    fromCurrency: tr.currency,
+                    toCurrency: normalizedBase,
+                  )
+                  .amountMinor
+              : 0;
+
+          final realizedAbs = tr.realizedPlMinor == 0
+              ? 0
+              : fxTable
+                  .convertMinor(
+                    amountMinor: tr.realizedPlMinor.abs(),
+                    fromCurrency: tr.currency,
+                    toCurrency: normalizedBase,
+                  )
+                  .amountMinor;
+          final realizedBase =
+              tr.realizedPlMinor < 0 ? -realizedAbs : realizedAbs;
+
+          if (tr.executedAtMillis >= windowStartMillis &&
+              tr.executedAtMillis < windowEndMillis) {
+            final cur = incomeBars[b.labelDate]!;
+            incomeBars[b.labelDate] = (
+              div: cur.div + divBase,
+              realized: cur.realized + realizedBase,
+              fees: cur.fees + feeBase,
+            );
+            windowDividends += divBase;
+            windowRealized += realizedBase;
+            windowFeesPaid += feeBase;
+          }
+        }
+      }
+      while (tIdx < tradeRows.length) {
+        final tr = tradeRows[tIdx++];
+        if (tr.feeMinor > 0) {
+          totalFeesPaid += fxTable
+              .convertMinor(
+                amountMinor: tr.feeMinor,
+                fromCurrency: tr.currency,
+                toCurrency: normalizedBase,
+              )
+              .amountMinor;
+        }
+      }
+
+      final allocation = _buildAllocationList(bucketMarket, totalMarketValue);
+      final accountAlloc = _buildAllocationList(accountMarket, totalMarketValue);
+      final currencyAlloc =
+          _buildAllocationList(currencyMarket, totalMarketValue);
+      final assetClassAlloc =
+          _buildAllocationList(assetClassMarket, totalMarketValue);
 
       final assetItems = assetAgg.entries
           .map((e) {
@@ -214,9 +294,67 @@ class InvestmentAnalyticsRepositoryImpl
         performanceSeries: series,
         portfolioAllocation: allocation,
         assetPlItems: assetItems,
+        totalFeesPaidMinor: totalFeesPaid,
+        windowDividendsMinor: windowDividends,
+        windowRealizedPlMinor: windowRealized,
+        windowFeesPaidMinor: windowFeesPaid,
+        accountAllocation: accountAlloc,
+        currencyAllocation: currencyAlloc,
+        assetClassAllocation: assetClassAlloc,
+        incomeSeries: buckets
+            .map(
+              (b) => InvestmentIncomeBar(
+                monthStart: b.labelDate,
+                dividendsMinor: incomeBars[b.labelDate]?.div ?? 0,
+                realizedPlMinor: incomeBars[b.labelDate]?.realized ?? 0,
+                feesPaidMinor: incomeBars[b.labelDate]?.fees ?? 0,
+              ),
+            )
+            .toList(growable: false),
       );
     });
   }
+
+  static void _accumulateBucket(
+    Map<String, ({String name, int value})> map,
+    String key,
+    String name,
+    int delta,
+  ) {
+    if (delta <= 0) return;
+    final prev = map[key];
+    map[key] = (name: name, value: (prev?.value ?? 0) + delta);
+  }
+
+  static List<AllocationBreakdownItem> _buildAllocationList(
+    Map<String, ({String name, int value})> map,
+    int totalMarketValue,
+  ) {
+    return map.entries
+        .map(
+          (e) => AllocationBreakdownItem(
+            id: e.key,
+            name: e.value.name,
+            amountMinor: e.value.value,
+            sharePercent: DecimalMath.computeReturnPercent(
+              profitLossMinor: e.value.value,
+              costBasisMinor: totalMarketValue,
+            ),
+          ),
+        )
+        .toList(growable: false)
+      ..sort((a, b) => b.amountMinor.compareTo(a.amountMinor));
+  }
+
+  static String _formatAssetClassLabel(String raw) => switch (raw) {
+        'stock' => 'Stocks',
+        'etf' => 'ETFs',
+        'crypto' => 'Crypto',
+        'mutual_fund' => 'Mutual Funds',
+        'bond' => 'Bonds',
+        'commodity' => 'Commodities',
+        _ => 'Other',
+      };
 }
 
 class _MutableAssetAgg {

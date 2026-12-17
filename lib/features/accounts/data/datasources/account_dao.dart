@@ -120,4 +120,188 @@ class AccountDao extends DatabaseAccessor<AppDatabase> with _$AccountDaoMixin {
   Future<int> updateAccountById(String id, AccountsCompanion companion) {
     return (update(accounts)..where((t) => t.id.equals(id))).write(companion);
   }
+
+  Future<
+      ({
+        int cashBalanceMinor,
+        int ledgerEntryCount,
+        int transactionCount,
+        int crossAccountTransferCount,
+        int openPositionCount,
+        int positionRowCount,
+        int tradeRecordCount,
+        int recurringStepCount,
+      })> inspectAccountDeletionImpact(String id) async {
+    final leRow = await customSelect(
+      '''
+      SELECT
+        COALESCE(SUM(amount_minor), 0) AS cash_balance_minor,
+        COUNT(*) AS entry_count,
+        COUNT(DISTINCT transaction_id) AS tx_count
+      FROM ledger_entries
+      WHERE account_id = ?
+      ''',
+      variables: [Variable.withString(id)],
+    ).getSingle();
+
+    final crossRow = await customSelect(
+      '''
+      SELECT COUNT(DISTINCT le.transaction_id) AS cross_cnt
+      FROM ledger_entries le
+      INNER JOIN ledger_entries other
+        ON other.transaction_id = le.transaction_id
+        AND other.account_id <> le.account_id
+      WHERE le.account_id = ?
+      ''',
+      variables: [Variable.withString(id)],
+    ).getSingle();
+
+    final posRows = await customSelect(
+      '''
+      SELECT units_held
+      FROM asset_lots_or_positions
+      WHERE account_id = ?
+      ''',
+      variables: [Variable.withString(id)],
+    ).get();
+    var openPosCount = 0;
+    for (final p in posRows) {
+      if (Decimal.parse(p.read<String>('units_held')) > Decimal.zero) {
+        openPosCount++;
+      }
+    }
+
+    final tradeRow = await customSelect(
+      'SELECT COUNT(*) AS cnt FROM asset_trade_records WHERE account_id = ?',
+      variables: [Variable.withString(id)],
+    ).getSingle();
+
+    final recRow = await customSelect(
+      '''
+      SELECT COUNT(*) AS cnt
+      FROM recurring_workflow_steps
+      WHERE account_id = ? OR to_account_id = ?
+      ''',
+      variables: [Variable.withString(id), Variable.withString(id)],
+    ).getSingle();
+
+    return (
+      cashBalanceMinor: leRow.read<int>('cash_balance_minor'),
+      ledgerEntryCount: leRow.read<int>('entry_count'),
+      transactionCount: leRow.read<int>('tx_count'),
+      crossAccountTransferCount: crossRow.read<int>('cross_cnt'),
+      openPositionCount: openPosCount,
+      positionRowCount: posRows.length,
+      tradeRecordCount: tradeRow.read<int>('cnt'),
+      recurringStepCount: recRow.read<int>('cnt'),
+    );
+  }
+
+  Future<int> _pauseReferencingWorkflows(String accountId, DateTime now) async {
+    final activeRows = await customSelect(
+      '''
+      SELECT DISTINCT rw.id AS id
+      FROM recurring_workflows rw
+      INNER JOIN recurring_workflow_steps rws ON rws.workflow_id = rw.id
+      WHERE rw.is_active = 1
+        AND (rws.account_id = ? OR rws.to_account_id = ?)
+      ''',
+      variables: [Variable.withString(accountId), Variable.withString(accountId)],
+    ).get();
+    if (activeRows.isEmpty) return 0;
+
+    final ids =
+        activeRows.map((r) => r.read<String>('id')).toList(growable: false);
+    await (update(attachedDatabase.recurringWorkflows)
+          ..where((t) => t.id.isIn(ids)))
+        .write(
+      RecurringWorkflowsCompanion(
+        isActive: const Value(false),
+        updatedAt: Value(now),
+      ),
+    );
+    return ids.length;
+  }
+
+  Future<int> archiveAccountAtomically(String id) {
+    return transaction(() async {
+      final now = DateTime.now().toUtc();
+      final paused = await _pauseReferencingWorkflows(id, now);
+      await (update(accounts)..where((t) => t.id.equals(id))).write(
+        AccountsCompanion(
+          isArchived: const Value(true),
+          updatedAt: Value(now),
+        ),
+      );
+      attachedDatabase.markTablesUpdated({
+        accounts,
+        attachedDatabase.recurringWorkflows,
+      });
+      return paused;
+    });
+  }
+
+  Future<int> deleteAccountAtomically({
+    required String id,
+    required bool deleteHistory,
+  }) {
+    return transaction(() async {
+      final now = DateTime.now().toUtc();
+      final paused = await _pauseReferencingWorkflows(id, now);
+
+      if (deleteHistory) {
+        final txRows = await customSelect(
+          'SELECT DISTINCT transaction_id FROM ledger_entries WHERE account_id = ?',
+          variables: [Variable.withString(id)],
+        ).get();
+        final txIds = txRows
+            .map((r) => r.read<String>('transaction_id'))
+            .toList(growable: false);
+
+        await (delete(attachedDatabase.assetTradeRecords)
+              ..where((t) => t.accountId.equals(id)))
+            .go();
+        await (delete(assetLotsOrPositions)
+              ..where((t) => t.accountId.equals(id)))
+            .go();
+
+        for (var i = 0; i < txIds.length; i += 400) {
+          final chunk = txIds.sublist(
+            i,
+            i + 400 > txIds.length ? txIds.length : i + 400,
+          );
+          await (delete(ledgerEntries)..where((t) => t.transactionId.isIn(chunk)))
+              .go();
+          await (delete(attachedDatabase.transactions)
+                ..where((t) => t.id.isIn(chunk)))
+              .go();
+        }
+      }
+
+      await (update(attachedDatabase.recurringWorkflowSteps)
+            ..where((t) => t.accountId.equals(id)))
+          .write(const RecurringWorkflowStepsCompanion(accountId: Value(null)));
+      await (update(attachedDatabase.recurringWorkflowSteps)
+            ..where((t) => t.toAccountId.equals(id)))
+          .write(
+        const RecurringWorkflowStepsCompanion(toAccountId: Value(null)),
+      );
+      await (update(attachedDatabase.splitTemplates)
+            ..where((t) => t.defaultAccountId.equals(id)))
+          .write(const SplitTemplatesCompanion(defaultAccountId: Value(null)));
+      await (delete(accounts)..where((t) => t.id.equals(id))).go();
+
+      attachedDatabase.markTablesUpdated({
+        accounts,
+        ledgerEntries,
+        attachedDatabase.transactions,
+        assetLotsOrPositions,
+        attachedDatabase.assetTradeRecords,
+        attachedDatabase.recurringWorkflows,
+        attachedDatabase.recurringWorkflowSteps,
+        attachedDatabase.splitTemplates,
+      });
+      return paused;
+    });
+  }
 }

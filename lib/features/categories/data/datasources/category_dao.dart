@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:moneymanager_mobile/core/database/app_database.dart';
+import 'package:moneymanager_mobile/core/database/reactive_watch.dart';
 import 'package:moneymanager_mobile/core/database/tables/accounts_table.dart';
 import 'package:moneymanager_mobile/core/database/tables/asset_positions_table.dart';
 import 'package:moneymanager_mobile/core/database/tables/assets_table.dart';
@@ -31,16 +32,18 @@ class RawCategoryPositionRow {
     required this.positionCurrency,
     required this.unitsHeld,
     required this.totalCostBasisMinor,
+    int? principalInvestedMinor,
     required this.realizedPlMinor,
     required this.totalDividendsMinor,
     required this.assetCurrency,
     required this.lastPrice,
-  });
+  }) : principalInvestedMinor = principalInvestedMinor ?? totalCostBasisMinor;
 
   final String targetId;
   final String positionCurrency;
   final Decimal unitsHeld;
   final int totalCostBasisMinor;
+  final int principalInvestedMinor;
   final int realizedPlMinor;
   final int totalDividendsMinor;
   final String assetCurrency;
@@ -164,18 +167,16 @@ class CategoryDao extends DatabaseAccessor<AppDatabase>
 
   /// Reactive stream trigger emitting whenever any rollup-relevant table changes.
   Stream<void> watchRollupChanges() {
-    return customSelect(
-      'SELECT 1',
-      readsFrom: {
-        categories,
-        ledgerEntries,
-        transactions,
-        accounts,
-        assetLotsOrPositions,
-        assets,
-        fxRates,
-      },
-    ).watch().map((_) {});
+    return watchTablesTrigger(this, {
+      categories,
+      ledgerEntries,
+      transactions,
+      accounts,
+      assetLotsOrPositions,
+      assets,
+      assetTradeRecords,
+      fxRates,
+    });
   }
 
   Future<List<CategoryRow>> fetchTargets({

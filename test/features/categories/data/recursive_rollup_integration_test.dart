@@ -313,10 +313,11 @@ void main() {
     // Total uninvested cash = 3,630,000
     expect(invRollup.uninvestedCashMinor, 3630000);
 
-    // Cost basis = 541,200 (Stockbit) + 476,000 (BCA Sek) + 1,616,000 (QQQ) = 2,633,200
+    // Cost basis (fee-inclusive Invested) = 541,200 (Stockbit) + 476,000 (BCA Sek) + 1,616,000 (QQQ) = 2,633,200
     expect(invRollup.totalInvestedMinor, 2633200);
 
     // Market value = (60 + 50) * 10,000 [1,100,000] + (0.25 * 500 * 16,000) [2,000,000] = 3,100,000
+    // Unrealized P/L remains marketValue - tax-inclusive cost basis (2,633,200).
     expect(invRollup.currentPortfolioValueMinor, 3100000);
     expect(invRollup.unrealizedPlMinor, 3100000 - 2633200);
     expect(invRollup.realizedPlMinor, 38200);
@@ -551,5 +552,63 @@ void main() {
       prevRollups.firstWhere((r) => r.category.id == food.id).spentThisMonthMinor,
       75000,
     );
+  });
+
+  test(
+      'preserves hasOpenPositions and native P/L % when display FX rate is missing',
+      () async {
+    final now = DateTime.utc(2026, 12, 17);
+    final usdBroker = (await accountRepo.createAccount(
+      name: 'Interactive Brokers',
+      accountType: AccountType.investment,
+      currency: 'USD',
+    ))
+        .valueOrNull!;
+    final usStocks = (await categoryRepo.createCategory(
+      name: 'US Tech',
+      rootCategoryType: CategoryType.investment,
+    ))
+        .valueOrNull!;
+    final aapl = (await investmentRepo.createAsset(
+      ticker: 'AAPL',
+      name: 'Apple',
+      assetClass: AssetClass.stock,
+      currency: 'USD',
+      priceSource: PriceSource.finnhub,
+      initialPrice: Decimal.fromInt(120),
+    ))
+        .valueOrNull!;
+
+    await ledgerRepo.recordDeposit(
+      RecordDepositCommand(
+        accountId: usdBroker.id,
+        splits: [
+          CategorySplitAllocation(categoryId: usStocks.id, amountMinor: 50000),
+        ],
+        occurredAt: now,
+        description: 'Fund USD broker',
+      ),
+    );
+    await ledgerRepo.recordAssetBuy(
+      RecordAssetBuyCommand(
+        accountId: usdBroker.id,
+        categoryId: usStocks.id,
+        assetId: aapl.id,
+        units: Decimal.fromInt(2),
+        unitPrice: Decimal.fromInt(100),
+        occurredAt: now,
+        description: 'Buy 2 AAPL',
+      ),
+    );
+
+    // View in IDR with NO USD/IDR FX rate in fx_rates table.
+    final idrRollup = await categoryRepo
+        .watchCategoryRollup(usStocks.id, baseCurrency: 'IDR')
+        .first;
+    expect(idrRollup.hasOpenPositions, isTrue);
+    expect(idrRollup.hasMissingFxRate, isTrue);
+    expect(idrRollup.totalInvestedMinor, 0);
+    // Bought @ $100, current @ $120 -> +20% even while FX rate is missing.
+    expect(idrRollup.unrealizedPlPercent, Decimal.fromInt(20));
   });
 }

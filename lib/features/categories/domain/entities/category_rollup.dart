@@ -18,6 +18,7 @@ class CategoryRollup {
     this.spentThisMonthMinor = 0,
     this.effectiveMonthlyBudgetCapMinor,
     this.hasMissingFxRate = false,
+    this.hasOpenPositions = false,
   });
 
   final Category category;
@@ -55,6 +56,9 @@ class CategoryRollup {
 
   /// True when at least one foreign-currency balance lacked a cached FX rate.
   final bool hasMissingFxRate;
+
+  /// True when at least one descendant position holds units or cost basis.
+  final bool hasOpenPositions;
 
   /// Total node net worth: uninvested cash + current market value of assets.
   int get totalValueMinor => uninvestedCashMinor + currentPortfolioValueMinor;
