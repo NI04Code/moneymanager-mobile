@@ -1,20 +1,24 @@
-import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/app_tab_header.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/converted_money_text.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_filter_pill.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/money_text.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/workspace_drawer.dart';
+import 'package:moneymanager_mobile/core/utils/currency_input_formatter.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
 import 'package:moneymanager_mobile/features/accounts/presentation/widgets/account_asset_dialogs.dart';
+import 'package:moneymanager_mobile/features/accounts/presentation/widgets/account_delete_sheet.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_commands.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
@@ -23,13 +27,14 @@ import 'package:moneymanager_mobile/features/settings/presentation/screens/setti
 class AccountsAndToolsScreen extends ConsumerWidget {
   const AccountsAndToolsScreen({super.key});
 
-  static const _supportedCurrencies = ['IDR', 'USD', 'SGD', 'EUR'];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
-    final accountsAsync = ref.watch(accountsWithBalancesProvider);
     final filter = ref.watch(accountsFilterProvider);
+    final workspace = ref.watch(activeWorkspaceProvider);
+    final accountsAsync = filter == AccountsFilter.archived
+        ? ref.watch(archivedAccountsWithBalancesProvider)
+        : ref.watch(accountsWithBalancesProvider);
     final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
     final fxRates =
         ref.watch(allFxRatesProvider).valueOrNull ?? const <FxRate>[];
@@ -46,107 +51,44 @@ class AccountsAndToolsScreen extends ConsumerWidget {
           .toList(growable: false),
     );
 
+    final hasRootDrawer = WorkspaceDrawerHost.hasHost(context);
+
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.pageMargin,
-                vertical: AppSpacing.md,
-              ),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                border: Border(
-                  bottom: BorderSide(color: colors.outline, width: 1),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Accounts',
-                              style: AppTypography.headlineMd(
-                                color: colors.onSurface,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      PopupMenuButton<String>(
-                        tooltip: 'Switch base currency',
-                        initialValue: baseCurrency,
-                        onSelected: (next) =>
-                            setBaseCurrencyAndSync(ref, next),
-                        itemBuilder: (_) => _supportedCurrencies
-                            .map(
-                              (c) => PopupMenuItem<String>(
-                                value: c,
-                                child: Text(c),
-                              ),
-                            )
-                            .toList(growable: false),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 36),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceElevated,
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.full),
-                            border: Border.all(color: colors.outline, width: 1),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Base: $baseCurrency',
-                                style: AppTypography.labelSm(
-                                  color: colors.onSurface,
-                                  tabular: true,
-                                ),
-                              ),
-                              const SizedBox(width: 2),
-                              Icon(
-                                Icons.expand_more,
-                                size: 14,
-                                color: colors.onSurfaceMuted,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      _HeaderIconButton(
-                        icon: Icons.add_card_outlined,
-                        tooltip: 'Add Account',
-                        onTap: () => showCreateAccountDialog(context, ref),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      _HeaderIconButton(
-                        icon: Icons.settings_outlined,
-                        tooltip: 'Settings',
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const SettingsScreen(),
-                          ),
-                        ),
-                      ),
-                    ],
+      drawer: hasRootDrawer
+          ? null
+          : WorkspaceDrawer(
+              selectedWorkspace: workspace,
+              onSelectWorkspace: (next) => switchWorkspace(ref, next),
+            ),
+      body: Builder(
+        builder: (drawerCtx) => SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              AppTabHeader(
+                title: 'Accounts',
+                baseCurrency: baseCurrency,
+                workspaceLabel: workspace.label,
+                onOpenWorkspaceDrawer: () =>
+                    WorkspaceDrawerHost.open(drawerCtx),
+                onSelectCurrency: (next) => setBaseCurrencyAndSync(ref, next),
+                onOpenSettings: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SettingsScreen(),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  SingleChildScrollView(
+                ),
+              actions: [
+                AppHeaderIconButton(
+                  icon: Icons.add_card_outlined,
+                  tooltip: 'Add Account',
+                  onTap: () => showCreateAccountDialog(context, ref),
+                ),
+              ],
+              bottom: SizedBox(
+                height: 54,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
@@ -173,10 +115,18 @@ class AccountsAndToolsScreen extends ConsumerWidget {
                               .read(accountsFilterProvider.notifier)
                               .state = AccountsFilter.investment,
                         ),
+                        const SizedBox(width: AppSpacing.xs),
+                        LedgerFilterPill(
+                          label: 'Archived',
+                          selected: filter == AccountsFilter.archived,
+                          onTap: () => ref
+                              .read(accountsFilterProvider.notifier)
+                              .state = AccountsFilter.archived,
+                        ),
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
             Expanded(
@@ -216,11 +166,14 @@ class AccountsAndToolsScreen extends ConsumerWidget {
                                   AccountType.investment,
                             )
                             .toList(growable: false),
+                        AccountsFilter.archived => allItems,
                       };
                       if (items.isEmpty) {
                         return LedgerCard(
                           child: Text(
-                            'No matching accounts yet. Tap + above to add a Daily or Investment account.',
+                            filter == AccountsFilter.archived
+                                ? 'No archived accounts.'
+                                : 'No matching accounts yet. Tap + above to add a Daily or Investment account.',
                             style: AppTypography.bodySm(
                               color: colors.onSurfaceMuted,
                             ),
@@ -317,39 +270,6 @@ class AccountsAndToolsScreen extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.regular),
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: colors.surfaceElevated,
-            borderRadius: BorderRadius.circular(AppRadius.regular),
-            border: Border.all(color: colors.outline, width: 1),
-          ),
-          child: Icon(icon, size: 18, color: colors.onSurface),
-        ),
       ),
     );
   }
@@ -385,15 +305,18 @@ class _AccountReconcileCardState extends ConsumerState<_AccountReconcileCard> {
   void _openDrawer() {
     setState(() {
       _expanded = true;
-      _balanceCtrl.text = DecimalMath.minorUnitsToDecimal(
+      _balanceCtrl.text = MoneyFormatter.formatEditableMinorUnits(
         widget.item.cashBalanceMinor,
         widget.item.account.currency,
-      ).toString();
+      );
     });
   }
 
   int? _previewDeltaMinor() {
-    final dec = Decimal.tryParse(_balanceCtrl.text.trim());
+    final dec = MoneyFormatter.parseDecimalInput(
+      _balanceCtrl.text,
+      currencyCode: widget.item.account.currency,
+    );
     if (dec == null) return null;
     final actualMinor = DecimalMath.decimalToMinorUnits(
       dec,
@@ -403,7 +326,10 @@ class _AccountReconcileCardState extends ConsumerState<_AccountReconcileCard> {
   }
 
   Future<void> _postAdjustment() async {
-    final dec = Decimal.tryParse(_balanceCtrl.text.trim());
+    final dec = MoneyFormatter.parseDecimalInput(
+      _balanceCtrl.text,
+      currencyCode: widget.item.account.currency,
+    );
     if (dec == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter a valid verified balance.')),
@@ -464,82 +390,84 @@ class _AccountReconcileCardState extends ConsumerState<_AccountReconcileCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                flex: 3,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text(
-                      acc.name,
-                      style: AppTypography.titleMd(color: colors.onSurface),
+                    Flexible(
+                      child: Text(
+                        acc.name,
+                        style: AppTypography.titleMd(color: colors.onSurface),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
+                    const SizedBox(width: AppSpacing.xs),
                     LedgerBadge(
-                      label: '${acc.accountType.dbValue.toUpperCase()} · ${acc.currency}',
+                      label: acc.currency,
                       variant: LedgerBadgeVariant.neutral,
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    isInvestment ? 'Total Value' : 'Cash Balance',
-                    style: AppTypography.labelSm(color: colors.onSurfaceMuted),
-                  ),
-                  ConvertedMoneyText(
-                    amountMinor: isInvestment
-                        ? widget.item.totalValueMinor
-                        : widget.item.cashBalanceMinor,
-                    nativeCurrency: acc.currency,
-                    baseCurrency: widget.baseCurrency,
-                    fxTable: widget.fxTable,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    primaryStyle: AppTypography.titleMd(
-                      color: colors.onSurface,
-                      tabular: true,
+              Expanded(
+                flex: 4,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      isInvestment ? 'Total Value' : 'Cash Balance',
+                      style: AppTypography.labelSm(color: colors.onSurfaceMuted),
                     ),
-                  ),
-                ],
+                    ConvertedMoneyText(
+                      amountMinor: isInvestment
+                          ? widget.item.totalValueMinor
+                          : widget.item.cashBalanceMinor,
+                      nativeCurrency: acc.currency,
+                      baseCurrency: widget.baseCurrency,
+                      fxTable: widget.fxTable,
+                      shrinkToFit: true,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      primaryStyle: AppTypography.titleMd(
+                        color: colors.onSurface,
+                        tabular: true,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
           if (isInvestment) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: ConvertedMoneyText(
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: colors.outline, width: 1),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _AccountMetricRow(
+                    label: 'Buying Power',
                     amountMinor: widget.item.cashBalanceMinor,
                     nativeCurrency: acc.currency,
                     baseCurrency: widget.baseCurrency,
                     fxTable: widget.fxTable,
-                    prefix: 'Buying Power: ',
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    primaryStyle: AppTypography.bodySm(
-                      color: colors.onSurfaceMuted,
-                      tabular: true,
-                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: ConvertedMoneyText(
-                    amountMinor: widget.item.investedAssetsMinor,
+                  const SizedBox(height: AppSpacing.xs),
+                  _AccountMetricRow(
+                    label: 'Invested',
+                    amountMinor: widget.item.investedCostBasisMinor,
                     nativeCurrency: acc.currency,
                     baseCurrency: widget.baseCurrency,
                     fxTable: widget.fxTable,
-                    prefix: 'Invested: ',
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    primaryStyle: AppTypography.bodySm(
-                      color: colors.onSurfaceMuted,
-                      tabular: true,
-                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
           if (_expanded) ...[
@@ -554,6 +482,9 @@ class _AccountReconcileCardState extends ConsumerState<_AccountReconcileCard> {
                   TextField(
                     controller: _balanceCtrl,
                     onChanged: (_) => setState(() {}),
+                    inputFormatters: <TextInputFormatter>[
+                      CurrencyAmountInputFormatter(currencyCode: acc.currency),
+                    ],
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     style: AppTypography.bodySm(
@@ -611,30 +542,125 @@ class _AccountReconcileCardState extends ConsumerState<_AccountReconcileCard> {
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.md),
-          Container(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: colors.outline, width: 1)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Double-entry verified',
-                  style: AppTypography.labelSm(color: colors.onSurfaceMuted),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              if (acc.isArchived)
+                const LedgerBadge(
+                  label: 'Archived',
+                  variant: LedgerBadgeVariant.neutral,
                 ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Edit Account',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => showEditAccountDialog(
+                  context,
+                  ref,
+                  account: acc,
+                ),
+                icon: Icon(
+                  Icons.edit_outlined,
+                  size: 18,
+                  color: colors.onSurfaceMuted,
+                ),
+              ),
+              IconButton(
+                tooltip: acc.isArchived
+                    ? 'Delete Permanently'
+                    : 'Close / Delete Account',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => showAccountDeleteSheet(
+                  context,
+                  ref,
+                  item: widget.item,
+                ),
+                icon: Icon(
+                  acc.isArchived
+                      ? Icons.delete_forever_outlined
+                      : Icons.delete_outline,
+                  size: 18,
+                  color: colors.loss,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              if (acc.isArchived)
+                OutlinedButton(
+                  onPressed: _restoreAccount,
+                  child: const Text('Restore'),
+                )
+              else
                 OutlinedButton(
                   onPressed: _expanded
                       ? () => setState(() => _expanded = false)
                       : _openDrawer,
                   child: Text(_expanded ? 'Close' : 'Reconcile'),
                 ),
-              ],
-            ),
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _restoreAccount() async {
+    final res = await ref
+        .read(accountRepositoryProvider)
+        .setArchived(id: widget.item.account.id, isArchived: false);
+    if (!mounted) return;
+    res.fold(
+      onSuccess: (_) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Restored "${widget.item.account.name}".')),
+      ),
+      onFailure: (f) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(f.message)),
+      ),
+    );
+  }
+}
+
+class _AccountMetricRow extends StatelessWidget {
+  const _AccountMetricRow({
+    required this.label,
+    required this.amountMinor,
+    required this.nativeCurrency,
+    required this.baseCurrency,
+    required this.fxTable,
+  });
+
+  final String label;
+  final int amountMinor;
+  final String nativeCurrency;
+  final String baseCurrency;
+  final FxRateTable fxTable;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTypography.bodySm(color: colors.onSurfaceMuted),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: ConvertedMoneyText(
+            amountMinor: amountMinor,
+            nativeCurrency: nativeCurrency,
+            baseCurrency: baseCurrency,
+            fxTable: fxTable,
+            shrinkToFit: true,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            primaryStyle: AppTypography.bodySm(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w500,
+              tabular: true,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

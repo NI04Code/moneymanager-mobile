@@ -5,6 +5,7 @@ import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_segmented_control.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
+import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
@@ -99,24 +100,33 @@ class _WorkflowStepEditorSheetState extends State<WorkflowStepEditorSheet> {
 
     if (initial != null) {
       final primaryCurrency = _selectedAccountCurrency;
+      final selectedAsset = widget.assets.cast<Asset?>().firstWhere(
+            (a) => a?.id == _assetId,
+            orElse: () => null,
+          );
+      final assetCurrency = selectedAsset?.currency ?? primaryCurrency;
       if (initial.amountMinor > 0) {
-        _amountCtrl.text = DecimalMath.minorUnitsToDecimal(
+        _amountCtrl.text = MoneyFormatter.formatEditableMinorUnits(
           initial.amountMinor,
           primaryCurrency,
-        ).toString();
+        );
       }
       if (initial.units != null && initial.units! > Decimal.zero) {
         _unitsCtrl.text = initial.units.toString();
       }
       if (initial.unitPriceOverride != null &&
           initial.unitPriceOverride! > Decimal.zero) {
-        _priceCtrl.text = initial.unitPriceOverride.toString();
+        _priceCtrl.text = MoneyFormatter.formatEditableDecimal(
+          initial.unitPriceOverride!,
+          assetCurrency,
+          maxFractionDigits: 8,
+        );
       }
       if (initial.feeMinor > 0) {
-        _feeCtrl.text = DecimalMath.minorUnitsToDecimal(
+        _feeCtrl.text = MoneyFormatter.formatEditableMinorUnits(
           initial.feeMinor,
           primaryCurrency,
-        ).toString();
+        );
       }
     }
   }
@@ -417,6 +427,9 @@ class _WorkflowStepEditorSheetState extends State<WorkflowStepEditorSheet> {
               const SizedBox(height: AppSpacing.md),
               DecimalInputField(
                 controller: _priceCtrl,
+                currencyCode: selectedAsset?.currency ?? _selectedAccountCurrency,
+                allowDecimal: true,
+                maxFractionDigits: 8,
                 label: selectedAsset == null
                     ? 'Unit Price Override (Optional)'
                     : 'Unit Price Override (cached: ${selectedAsset.lastPrice} ${selectedAsset.currency})',
@@ -472,14 +485,17 @@ class _WorkflowStepEditorSheetState extends State<WorkflowStepEditorSheet> {
 
     if (_stepType == WorkflowStepType.assetBuy &&
         _assetBuyBasis == AssetBuyBasis.fixedUnits) {
-      final parsedUnits = Decimal.tryParse(_unitsCtrl.text.trim());
+      final parsedUnits = MoneyFormatter.parseDecimalInput(_unitsCtrl.text);
       if (parsedUnits == null || parsedUnits <= Decimal.zero) {
         setState(() => _error = 'Enter a valid unit count > 0.');
         return;
       }
       units = parsedUnits;
     } else {
-      final parsedAmt = Decimal.tryParse(_amountCtrl.text.trim());
+      final parsedAmt = MoneyFormatter.parseDecimalInput(
+        _amountCtrl.text,
+        currencyCode: currency,
+      );
       if (parsedAmt == null || parsedAmt <= Decimal.zero) {
         setState(() => _error = 'Enter a valid amount greater than 0.');
         return;
@@ -487,7 +503,10 @@ class _WorkflowStepEditorSheetState extends State<WorkflowStepEditorSheet> {
       amountMinor = DecimalMath.decimalToMinorUnits(parsedAmt, currency);
     }
 
-    final feeDec = Decimal.tryParse(_feeCtrl.text.trim());
+    final feeDec = MoneyFormatter.parseDecimalInput(
+      _feeCtrl.text,
+      currencyCode: currency,
+    );
     if ((_stepType == WorkflowStepType.accountTransfer ||
             _stepType == WorkflowStepType.assetBuy) &&
         (_feeCtrl.text.trim().isNotEmpty &&
@@ -501,7 +520,14 @@ class _WorkflowStepEditorSheetState extends State<WorkflowStepEditorSheet> {
 
     if (_stepType == WorkflowStepType.assetBuy &&
         _priceCtrl.text.trim().isNotEmpty) {
-      final parsedPrice = Decimal.tryParse(_priceCtrl.text.trim());
+      final selectedAsset = widget.assets.cast<Asset?>().firstWhere(
+            (a) => a?.id == _assetId,
+            orElse: () => null,
+          );
+      final parsedPrice = MoneyFormatter.parseDecimalInput(
+        _priceCtrl.text,
+        currencyCode: selectedAsset?.currency ?? currency,
+      );
       if (parsedPrice == null || parsedPrice <= Decimal.zero) {
         setState(() => _error = 'Unit price override must be > 0.');
         return;

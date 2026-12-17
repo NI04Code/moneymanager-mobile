@@ -93,7 +93,7 @@ class _PendingDueConfirmationSheetState
         final currency = byAccount[step.accountId]?.currency ?? 'IDR';
         final minor = resolved[step.id] ?? step.amountMinor;
         _amountCtrls[step.id] = TextEditingController(
-          text: DecimalMath.minorUnitsToDecimal(minor, currency).toString(),
+          text: MoneyFormatter.formatEditableMinorUnits(minor, currency),
         );
       }
     }
@@ -261,7 +261,7 @@ class _PendingDueConfirmationSheetState
       final isFixedUnits = step.stepType == WorkflowStepType.assetBuy &&
           step.assetBuyBasis == AssetBuyBasis.fixedUnits;
       if (isFixedUnits) {
-        final u = Decimal.tryParse(raw);
+        final u = MoneyFormatter.parseDecimalInput(raw);
         if (u == null || u <= Decimal.zero) {
           setState(
             () => _error =
@@ -271,7 +271,8 @@ class _PendingDueConfirmationSheetState
         }
         overrides[step.id] = WorkflowStepExecutionOverride(units: u);
       } else {
-        final d = Decimal.tryParse(raw);
+        final ccy = currencyByAccountId[step.accountId] ?? 'IDR';
+        final d = MoneyFormatter.parseDecimalInput(raw, currencyCode: ccy);
         if (d == null || d <= Decimal.zero) {
           setState(
             () => _error =
@@ -279,7 +280,6 @@ class _PendingDueConfirmationSheetState
           );
           return;
         }
-        final ccy = currencyByAccountId[step.accountId] ?? 'IDR';
         final minor = DecimalMath.decimalToMinorUnits(d, ccy);
         overrides[step.id] = WorkflowStepExecutionOverride(amountMinor: minor);
       }

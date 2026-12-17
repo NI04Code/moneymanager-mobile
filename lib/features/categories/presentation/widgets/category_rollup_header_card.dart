@@ -58,6 +58,7 @@ class CategoryRollupHeaderCard extends StatelessWidget {
                 cap ?? rollup.totalValueMinor,
                 rollup.baseCurrency,
               ),
+              shrinkToFit: true,
               style: AppTypography.displayLgMobile(color: colors.onSurface),
             ),
             if (cap != null &&
@@ -67,6 +68,7 @@ class CategoryRollupHeaderCard extends StatelessWidget {
               const SizedBox(height: 2),
               MoneyText(
                 'Actual: ${MoneyFormatter.formatMinorUnits(rollup.category.monthlyBudgetCapMinor!, rollup.category.budgetCapCurrency)}',
+                shrinkToFit: true,
                 style: AppTypography.labelSm(
                   color: colors.onSurfaceMuted,
                   tabular: true,
@@ -109,13 +111,16 @@ class CategoryRollupHeaderCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'TOTAL FOLDER VALUE',
-                style: AppTypography.labelSm(color: colors.onSurfaceMuted),
+              Expanded(
+                child: Text(
+                  'TOTAL PORTFOLIO VALUE',
+                  style: AppTypography.labelSm(color: colors.onSurfaceMuted),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              if (rollup.totalInvestedMinor > 0)
+              if (rollup.totalInvestedMinor > 0) ...[
+                const SizedBox(width: AppSpacing.xs),
                 LedgerBadge(
                   label:
                       '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}%',
@@ -123,14 +128,16 @@ class CategoryRollupHeaderCard extends StatelessWidget {
                       isGain ? LedgerBadgeVariant.gain : LedgerBadgeVariant.loss,
                   tabular: true,
                 ),
+              ],
             ],
           ),
           const SizedBox(height: AppSpacing.md),
           MoneyText(
             MoneyFormatter.formatMinorUnits(
-              rollup.totalValueMinor,
+              rollup.currentPortfolioValueMinor,
               rollup.baseCurrency,
             ),
+            shrinkToFit: true,
             style: AppTypography.displayLgMobile(color: colors.onSurface),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -141,7 +148,7 @@ class CategoryRollupHeaderCard extends StatelessWidget {
               rollup.baseCurrency,
             ),
             topLeftColor: colors.onSurface,
-            topRightLabel: 'Cost Basis',
+            topRightLabel: 'Invested',
             topRightValue: MoneyFormatter.formatMinorUnits(
               rollup.totalInvestedMinor,
               rollup.baseCurrency,
@@ -276,6 +283,7 @@ class _StatCell extends StatelessWidget {
         const SizedBox(height: 2),
         MoneyText(
           value,
+          shrinkToFit: true,
           style: AppTypography.bodySm(color: valueColor, tabular: true),
         ),
       ],

@@ -1,11 +1,13 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_filter_pill.dart';
+import 'package:moneymanager_mobile/core/utils/currency_input_formatter.dart';
 import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 
@@ -150,7 +152,11 @@ class _BatchPriceUpdateScreenState
                               controller: _controllers.putIfAbsent(
                                 visible[i].id,
                                 () => TextEditingController(
-                                  text: visible[i].lastPrice.toString(),
+                                  text: MoneyFormatter.formatEditableDecimal(
+                                    visible[i].lastPrice,
+                                    visible[i].currency,
+                                    maxFractionDigits: 8,
+                                  ),
                                 ),
                               ),
                             ),
@@ -193,7 +199,10 @@ class _BatchPriceUpdateScreenState
     final updates = <String, Decimal>{};
     for (final asset in visibleAssets) {
       final raw = _controllers[asset.id]?.text.trim() ?? '';
-      final parsed = Decimal.tryParse(raw);
+      final parsed = MoneyFormatter.parseDecimalInput(
+        raw,
+        currencyCode: asset.currency,
+      );
       if (parsed == null || parsed < Decimal.zero) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Invalid price for ${asset.ticker}.')),
@@ -291,6 +300,13 @@ class _BatchAssetRow extends StatelessWidget {
             child: TextField(
               controller: controller,
               textAlign: TextAlign.right,
+              inputFormatters: <TextInputFormatter>[
+                CurrencyAmountInputFormatter(
+                  currencyCode: asset.currency,
+                  allowDecimal: true,
+                  maxFractionDigits: 8,
+                ),
+              ],
               style: AppTypography.bodySm(
                 color: colors.onSurface,
                 tabular: true,

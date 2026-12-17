@@ -1,14 +1,18 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_segmented_control.dart';
+import 'package:moneymanager_mobile/core/utils/currency_input_formatter.dart';
+import 'package:moneymanager_mobile/core/utils/currency_spec.dart';
 import 'package:moneymanager_mobile/features/backup/presentation/widgets/backup_dialogs.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
+import 'package:moneymanager_mobile/features/market_sync/presentation/widgets/market_api_keys_card.dart';
 import 'package:moneymanager_mobile/features/recurring/presentation/screens/recurring_workflows_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -68,19 +72,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        LedgerSegmentedControl<String>(
-                          options: const [
-                            LedgerSegmentOption(value: 'IDR', label: 'IDR'),
-                            LedgerSegmentOption(value: 'USD', label: 'USD'),
-                            LedgerSegmentOption(value: 'SGD', label: 'SGD'),
-                            LedgerSegmentOption(value: 'EUR', label: 'EUR'),
-                          ],
-                          selected: {'IDR', 'USD', 'SGD', 'EUR'}
-                                  .contains(baseCurrency)
-                              ? baseCurrency
-                              : 'IDR',
-                          onChanged: (next) =>
-                              setBaseCurrencyAndSync(ref, next),
+                        Builder(
+                          builder: (_) {
+                            final options = [
+                              ...CurrencySpec.commonDisplayCurrencies,
+                              if (!CurrencySpec.commonDisplayCurrencies
+                                  .contains(baseCurrency))
+                                baseCurrency,
+                            ];
+                            return DropdownButtonFormField<String>(
+                              initialValue: baseCurrency,
+                              isExpanded: true,
+                              decoration: const InputDecoration(isDense: true),
+                              items: options
+                                  .map(
+                                    (c) => DropdownMenuItem<String>(
+                                      value: c,
+                                      child: Text(
+                                        '$c (${CurrencySpec.of(c).symbol})',
+                                      ),
+                                    ),
+                                  )
+                                  .toList(growable: false),
+                              onChanged: (next) {
+                                if (next != null) {
+                                  setBaseCurrencyAndSync(ref, next);
+                                }
+                              },
+                            );
+                          },
                         ),
                         const SizedBox(height: AppSpacing.md),
                         Text(
@@ -95,6 +115,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             Expanded(
                               child: TextField(
                                 controller: _fxCtrl,
+                                inputFormatters: const <TextInputFormatter>[
+                                  PlainDecimalInputFormatter(),
+                                ],
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                   decimal: true,
@@ -200,6 +223,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.section),
+                  Text(
+                    'Market Data APIs',
+                    style: AppTypography.labelLg(color: colors.onSurfaceMuted),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  const MarketApiKeysCard(),
                   const SizedBox(height: AppSpacing.section),
                   Text(
                     'Backup & Export',

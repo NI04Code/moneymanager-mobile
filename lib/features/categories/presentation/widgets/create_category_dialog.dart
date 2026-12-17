@@ -1,8 +1,12 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/core/theme/category_icons.dart';
+import 'package:moneymanager_mobile/core/utils/currency_input_formatter.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
+import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
 
@@ -42,15 +46,16 @@ class _CreateCategoryDialogState extends ConsumerState<_CreateCategoryDialog> {
   final _nameController = TextEditingController();
   final _budgetController = TextEditingController();
   late CategoryType _resolvedType;
+  String? _selectedIcon;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    final scope = ref.read(categoryExplorerScopeProvider);
+    final workspace = ref.read(activeWorkspaceProvider);
     _resolvedType = widget.parentCategory?.categoryType ??
         widget.defaultType ??
-        (scope == CategoryExplorerScope.investments
+        (workspace == AppWorkspace.investments
             ? CategoryType.investment
             : CategoryType.expense);
   }
@@ -74,36 +79,47 @@ class _CreateCategoryDialogState extends ConsumerState<_CreateCategoryDialog> {
 
     return AlertDialog(
       title: Text(title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _nameController,
-            decoration: const InputDecoration(labelText: 'Category Name'),
-            autofocus: true,
-          ),
-          if (_resolvedType == CategoryType.expense && parent == null) ...[
-            const SizedBox(height: 12),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             TextField(
-              controller: _budgetController,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: 'Monthly Budget Cap ($baseCurrency, optional)',
-              ),
+              controller: _nameController,
+              decoration: const InputDecoration(labelText: 'Category Name'),
+              autofocus: true,
             ),
-          ] else if (_resolvedType == CategoryType.expense &&
-              parent != null) ...[
             const SizedBox(height: 12),
-            Text(
-              'Monthly budget caps apply only to top-level folders.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+            CategoryIconSelector(
+              selectedKey: _selectedIcon ?? defaultCategoryIconKey,
+              prioritizeInvestment: _resolvedType == CategoryType.investment,
+              onSelected: (key) => setState(() => _selectedIcon = key),
             ),
+            if (_resolvedType == CategoryType.expense && parent == null) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _budgetController,
+                inputFormatters: <TextInputFormatter>[
+                  CurrencyAmountInputFormatter(currencyCode: baseCurrency),
+                ],
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: 'Monthly Budget Cap ($baseCurrency, optional)',
+                ),
+              ),
+            ] else if (_resolvedType == CategoryType.expense &&
+                parent != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Monthly budget caps apply only to top-level folders.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
       actions: [
         TextButton(
@@ -124,7 +140,10 @@ class _CreateCategoryDialogState extends ConsumerState<_CreateCategoryDialog> {
     if (_resolvedType == CategoryType.expense &&
         widget.parentCategory == null &&
         rawCap.isNotEmpty) {
-      final parsed = Decimal.tryParse(rawCap);
+      final parsed = MoneyFormatter.parseDecimalInput(
+        rawCap,
+        currencyCode: baseCurrency,
+      );
       if (parsed == null || parsed < Decimal.zero) {
         if (widget.hostContext.mounted) {
           ScaffoldMessenger.of(widget.hostContext).showSnackBar(
@@ -145,6 +164,7 @@ class _CreateCategoryDialogState extends ConsumerState<_CreateCategoryDialog> {
             name: _nameController.text,
             rootCategoryType:
                 widget.parentCategory == null ? _resolvedType : null,
+            icon: _selectedIcon,
             monthlyBudgetCapMinor: capMinor,
             budgetCapCurrency: baseCurrency,
           );

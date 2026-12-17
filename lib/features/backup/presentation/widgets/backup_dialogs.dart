@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -29,7 +30,7 @@ Future<void> showEncryptedExportDialog(
             controller: pathCtrl,
             decoration: const InputDecoration(labelText: 'Destination File Path'),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.md),
           TextField(
             controller: passCtrl,
             obscureText: true,
@@ -90,7 +91,7 @@ Future<void> showEncryptedImportDialog(
             controller: pathCtrl,
             decoration: const InputDecoration(labelText: 'Backup File Path'),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.md),
           TextField(
             controller: passCtrl,
             obscureText: true,

@@ -1,13 +1,16 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/category_icons.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/app_tab_header.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
-import 'package:moneymanager_mobile/core/theme/widgets/ledger_segmented_control.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/money_text.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/workspace_drawer.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
@@ -199,25 +202,10 @@ class CategoryExplorerScreen extends ConsumerWidget {
                               ),
                             )
                           else
-                            LedgerCard(
-                              padding: EdgeInsets.zero,
-                              child: Column(
-                                children: [
-                                  for (var i = 0; i < holdings.length; i++) ...[
-                                    if (i > 0)
-                                      Divider(
-                                        height: 1,
-                                        thickness: 1,
-                                        color: colors.outline,
-                                      ),
-                                    HoldingSummaryTile(
-                                      holding: holdings[i],
-                                      baseCurrency: baseCurrency,
-                                      fxTable: fxTable,
-                                    ),
-                                  ],
-                                ],
-                              ),
+                            ScopedHoldingsSectionList(
+                              holdings: holdings,
+                              baseCurrency: baseCurrency,
+                              fxTable: fxTable,
                             ),
                         ],
                       ),
@@ -322,7 +310,7 @@ class _RootExplorerView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scope = ref.watch(categoryExplorerScopeProvider);
+    final workspace = ref.watch(activeWorkspaceProvider);
     final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
     final isPrivate = ref.watch(privacyModeProvider);
     final rootsAsync = ref.watch(rootCategoryRollupsProvider);
@@ -349,50 +337,45 @@ class _RootExplorerView extends ConsumerWidget {
           availableDailyCashMinor: 0,
         );
 
-    final isInvestments = scope == CategoryExplorerScope.investments;
+    final isInvestments = workspace == AppWorkspace.investments;
+    final hasRootDrawer = WorkspaceDrawerHost.hasHost(context);
 
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            _ExplorerStickyHeader(
-              title: isInvestments ? 'Investments' : 'Daily Expenses',
-              baseCurrency: baseCurrency,
-              onSelectCurrency: (next) =>
-                  setBaseCurrencyAndSync(ref, next),
-              onOpenSettings: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SettingsScreen(),
-                ),
-              ),
-              showBack: false,
-              showBatchButton: isInvestments,
-              onBatchTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const BatchPriceUpdateScreen(),
-                ),
-              ),
-              scopeControl: LedgerSegmentedControl<CategoryExplorerScope>(
-                options: const [
-                  LedgerSegmentOption(
-                    value: CategoryExplorerScope.expenses,
-                    label: 'Daily Expenses',
-                  ),
-                  LedgerSegmentOption(
-                    value: CategoryExplorerScope.investments,
-                    label: 'Investments',
-                  ),
-                ],
-                selected: scope,
-                onChanged: (next) => ref
-                    .read(categoryExplorerScopeProvider.notifier)
-                    .state = next,
-              ),
-              breadcrumbs: const [],
-              onTapRootBreadcrumb: () {},
-              onTapBreadcrumb: (_) {},
+      drawer: hasRootDrawer
+          ? null
+          : WorkspaceDrawer(
+              selectedWorkspace: workspace,
+              onSelectWorkspace: (next) => switchWorkspace(ref, next),
             ),
+      body: Builder(
+        builder: (drawerCtx) => SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              _ExplorerStickyHeader(
+                title: 'Categories',
+                baseCurrency: baseCurrency,
+                workspaceLabel: workspace.label,
+                onOpenWorkspaceDrawer: () =>
+                    WorkspaceDrawerHost.open(drawerCtx),
+                onSelectCurrency: (next) =>
+                    setBaseCurrencyAndSync(ref, next),
+                onOpenSettings: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                ),
+                showBack: false,
+                showBatchButton: isInvestments,
+                onBatchTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const BatchPriceUpdateScreen(),
+                  ),
+                ),
+                breadcrumbs: const [],
+                onTapRootBreadcrumb: () {},
+                onTapBreadcrumb: (_) {},
+              ),
             Expanded(
               child: rootsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -470,6 +453,7 @@ class _RootExplorerView extends ConsumerWidget {
             ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -502,7 +486,7 @@ class _RootInvestmentSummaryCard extends StatelessWidget {
       profitLossMinor: unrealizedPl,
       costBasisMinor: costBasis,
     );
-    final totalValue = buyingPower + marketValue;
+    final totalValue = marketValue;
 
     return LedgerCard(
       child: Column(
@@ -529,6 +513,7 @@ class _RootInvestmentSummaryCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           MoneyText(
             MoneyFormatter.formatMinorUnits(totalValue, baseCurrency),
+            shrinkToFit: true,
             style: AppTypography.displayLgMobile(color: colors.onSurface),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -554,7 +539,7 @@ class _RootInvestmentSummaryCard extends StatelessWidget {
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: _PairStat(
-                        label: 'Cost Basis',
+                        label: 'Invested',
                         value: MoneyFormatter.formatMinorUnits(
                           costBasis,
                           baseCurrency,
@@ -627,6 +612,7 @@ class _PairStat extends StatelessWidget {
         const SizedBox(height: 2),
         MoneyText(
           value,
+          shrinkToFit: true,
           style: AppTypography.bodySm(color: valueColor, tabular: true),
         ),
       ],
@@ -643,15 +629,14 @@ class _ExplorerStickyHeader extends StatelessWidget {
     required this.showBack,
     required this.showBatchButton,
     required this.onBatchTap,
+    this.workspaceLabel,
+    this.onOpenWorkspaceDrawer,
     this.onEditTap,
     this.onDeleteTap,
     required this.breadcrumbs,
     required this.onTapRootBreadcrumb,
     required this.onTapBreadcrumb,
-    this.scopeControl,
   });
-
-  static const _supportedCurrencies = ['IDR', 'USD', 'SGD', 'EUR'];
 
   final String title;
   final String baseCurrency;
@@ -660,9 +645,10 @@ class _ExplorerStickyHeader extends StatelessWidget {
   final bool showBack;
   final bool showBatchButton;
   final VoidCallback onBatchTap;
+  final String? workspaceLabel;
+  final VoidCallback? onOpenWorkspaceDrawer;
   final VoidCallback? onEditTap;
   final VoidCallback? onDeleteTap;
-  final Widget? scopeControl;
   final List<Category> breadcrumbs;
   final VoidCallback onTapRootBreadcrumb;
   final ValueChanged<Category> onTapBreadcrumb;
@@ -670,236 +656,132 @@ class _ExplorerStickyHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.pageMargin,
-        vertical: AppSpacing.md,
-      ),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(bottom: BorderSide(color: colors.outline, width: 1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              if (showBack) ...[
-                InkWell(
-                  onTap: () => Navigator.of(context).pop(),
-                  borderRadius: BorderRadius.circular(AppRadius.regular),
-                  child: SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: Icon(
-                      Icons.arrow_back,
-                      size: 20,
-                      color: colors.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-              ],
-              Expanded(
-                child: Text(
-                  title,
-                  style: AppTypography.headlineMd(color: colors.onSurface),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    final hasBottom = breadcrumbs.isNotEmpty;
+    return AppTabHeader(
+      title: title,
+      baseCurrency: baseCurrency,
+      workspaceLabel: showBack ? null : workspaceLabel,
+      onOpenWorkspaceDrawer: showBack ? null : onOpenWorkspaceDrawer,
+      onSelectCurrency: onSelectCurrency,
+      onOpenSettings: onOpenSettings,
+      leading: showBack
+          ? InkWell(
+              onTap: () => Navigator.of(context).pop(),
+              borderRadius: BorderRadius.circular(AppRadius.regular),
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Icon(
+                  Icons.arrow_back,
+                  size: 20,
+                  color: colors.onSurface,
                 ),
               ),
-              PopupMenuButton<String>(
-                tooltip: 'Switch base currency',
-                initialValue: baseCurrency,
-                onSelected: onSelectCurrency,
-                itemBuilder: (_) => _supportedCurrencies
-                    .map(
-                      (c) => PopupMenuItem<String>(value: c, child: Text(c)),
-                    )
-                    .toList(growable: false),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 36),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                    border: Border.all(color: colors.outline, width: 1),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        baseCurrency,
-                        style: AppTypography.labelSm(
-                          color: colors.onSurface,
-                          tabular: true,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.expand_more,
-                        size: 14,
-                        color: colors.onSurfaceMuted,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (showBatchButton) ...[
-                const SizedBox(width: AppSpacing.xs),
-                InkWell(
-                  onTap: onBatchTap,
-                  borderRadius: BorderRadius.circular(AppRadius.regular),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 36),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(AppRadius.regular),
-                      border: Border.all(color: colors.outline, width: 1),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.edit_note,
-                          size: 16,
-                          color: colors.primary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Batch Update',
-                          style: AppTypography.labelSm(color: colors.onSurface),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(width: AppSpacing.xs),
-              Tooltip(
-                message: 'Settings',
-                child: InkWell(
-                  onTap: onOpenSettings,
-                  borderRadius: BorderRadius.circular(AppRadius.regular),
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: colors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(AppRadius.regular),
-                      border: Border.all(color: colors.outline, width: 1),
-                    ),
-                    child: Icon(
-                      Icons.settings_outlined,
-                      size: 18,
-                      color: colors.onSurfaceMuted,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            )
+          : null,
+      actions: [
+        if (showBatchButton)
+          AppHeaderChipButton(
+            icon: Icons.edit_note,
+            label: 'Batch Update',
+            onTap: onBatchTap,
           ),
-          if (scopeControl != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            scopeControl!,
-          ],
-          if (breadcrumbs.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Row(
+      ],
+      bottom: !hasBottom
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        InkWell(
-                          onTap: onTapRootBreadcrumb,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Text(
-                              'All Categories',
-                              style: AppTypography.labelSm(
-                                color: colors.onSurfaceMuted,
-                              ),
-                            ),
-                          ),
-                        ),
-                        for (var i = 0; i < breadcrumbs.length; i++) ...[
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.xs,
-                            ),
-                            child: Text(
-                              '/',
-                              style: AppTypography.labelSm(
-                                color: colors.onSurfaceMuted,
-                              ),
-                            ),
-                          ),
-                          InkWell(
-                            onTap: () => onTapBreadcrumb(breadcrumbs[i]),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Text(
-                                breadcrumbs[i].name,
-                                style: AppTypography.labelSm(
-                                  color: i == breadcrumbs.length - 1
-                                      ? colors.primary
-                                      : colors.onSurfaceMuted,
-                                ).copyWith(
-                                  fontWeight: i == breadcrumbs.length - 1
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
+                if (breadcrumbs.isNotEmpty)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              InkWell(
+                                onTap: onTapRootBreadcrumb,
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 4),
+                                  child: Text(
+                                    'All Categories',
+                                    style: AppTypography.labelSm(
+                                      color: colors.onSurfaceMuted,
+                                    ),
+                                  ),
                                 ),
                               ),
+                              for (var i = 0; i < breadcrumbs.length; i++) ...[
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.xs,
+                                  ),
+                                  child: Text(
+                                    '/',
+                                    style: AppTypography.labelSm(
+                                      color: colors.onSurfaceMuted,
+                                    ),
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: () => onTapBreadcrumb(breadcrumbs[i]),
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 4),
+                                    child: Text(
+                                      breadcrumbs[i].name,
+                                      style: AppTypography.labelSm(
+                                        color: i == breadcrumbs.length - 1
+                                            ? colors.primary
+                                            : colors.onSurfaceMuted,
+                                      ).copyWith(
+                                        fontWeight: i == breadcrumbs.length - 1
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (onEditTap != null || onDeleteTap != null)
+                        PopupMenuButton<String>(
+                          tooltip: 'Category options',
+                          onSelected: (action) {
+                            if (action == 'edit') onEditTap?.call();
+                            if (action == 'delete') onDeleteTap?.call();
+                          },
+                          itemBuilder: (_) => [
+                            if (onEditTap != null)
+                              const PopupMenuItem(
+                                value: 'edit',
+                                child: Text('Edit Category'),
+                              ),
+                            if (onDeleteTap != null)
+                              const PopupMenuItem(
+                                value: 'delete',
+                                child: Text('Delete Category'),
+                              ),
+                          ],
+                          child: SizedBox(
+                            width: 32,
+                            height: 32,
+                            child: Icon(
+                              Icons.more_vert,
+                              size: 18,
+                              color: colors.onSurfaceMuted,
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                if (onEditTap != null || onDeleteTap != null)
-                  PopupMenuButton<String>(
-                    tooltip: 'Category options',
-                    onSelected: (action) {
-                      if (action == 'edit') onEditTap?.call();
-                      if (action == 'delete') onDeleteTap?.call();
-                    },
-                    itemBuilder: (_) => [
-                      if (onEditTap != null)
-                        const PopupMenuItem(
-                          value: 'edit',
-                          child: Text('Edit Category'),
-                        ),
-                      if (onDeleteTap != null)
-                        const PopupMenuItem(
-                          value: 'delete',
-                          child: Text('Delete Category'),
                         ),
                     ],
-                    child: SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: Icon(
-                        Icons.more_vert,
-                        size: 18,
-                        color: colors.onSurfaceMuted,
-                      ),
-                    ),
                   ),
               ],
             ),
-          ],
-        ],
-      ),
     );
   }
 }
@@ -1066,8 +948,13 @@ class _CategoryFolderRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Icon(Icons.folder_outlined, size: 20, color: colors.primary),
+                Icon(
+                  resolveCategoryIcon(rollup.category.icon),
+                  size: 20,
+                  color: colors.primary,
+                ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(
@@ -1107,18 +994,56 @@ class _CategoryFolderRow extends StatelessWidget {
                     ],
                   )
                 else
-                  MoneyText(
-                    MoneyFormatter.formatMinorUnits(
-                      isExpense
-                          ? rollup.spentThisMonthMinor
-                          : rollup.totalValueMinor,
-                      rollup.baseCurrency,
-                    ),
-                    style: AppTypography.bodyMd(
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w500,
-                      tabular: true,
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 185),
+                        child: MoneyText(
+                          MoneyFormatter.formatMinorUnits(
+                            isInvestment
+                                ? rollup.currentPortfolioValueMinor
+                                : (isExpense
+                                    ? rollup.spentThisMonthMinor
+                                    : rollup.totalValueMinor),
+                            rollup.baseCurrency,
+                          ),
+                          shrinkToFit: true,
+                          textAlign: TextAlign.end,
+                          style: AppTypography.bodyMd(
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w500,
+                            tabular: true,
+                          ),
+                        ),
+                      ),
+                      if (isInvestment &&
+                          (rollup.totalInvestedMinor > 0 ||
+                              rollup.currentPortfolioValueMinor > 0 ||
+                              (rollup.hasOpenPositions &&
+                                  (!rollup.hasMissingFxRate ||
+                                      rollup.unrealizedPlPercent !=
+                                          Decimal.zero)))) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        LedgerBadge(
+                          label:
+                              '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}%',
+                          variant: isGain
+                              ? LedgerBadgeVariant.gain
+                              : LedgerBadgeVariant.loss,
+                          tabular: true,
+                        ),
+                      ] else if (isInvestment &&
+                          rollup.hasOpenPositions &&
+                          rollup.hasMissingFxRate) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        const LedgerBadge(
+                          label: 'FX pending',
+                          variant: LedgerBadgeVariant.neutral,
+                        ),
+                      ],
+                    ],
                   ),
               ],
             ),
@@ -1137,21 +1062,6 @@ class _CategoryFolderRow extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-            ] else if (isInvestment && rollup.totalInvestedMinor > 0) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  LedgerBadge(
-                    label:
-                        '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}%',
-                    variant: isGain
-                        ? LedgerBadgeVariant.gain
-                        : LedgerBadgeVariant.loss,
-                    tabular: true,
-                  ),
-                ],
               ),
             ],
           ],

@@ -322,6 +322,7 @@ class _RecurringBuilderScreenState
                           DecimalInputField(
                             controller: _maxRunsCtrl,
                             label: 'Total Occurrences',
+                            allowDecimal: false,
                             hintText: 'e.g. 12',
                           ),
                         ],

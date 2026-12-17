@@ -1,8 +1,15 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/category_icons.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/hierarchical_picker_field.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/hierarchical_picker_sheet.dart';
+import 'package:moneymanager_mobile/core/utils/currency_input_formatter.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
+import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_deletion.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
@@ -44,6 +51,7 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _capCtrl;
   late String _capEditCurrency;
+  late String _selectedIcon;
   String? _parentId;
   bool _busy = false;
 
@@ -73,11 +81,14 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
     _capCtrl = TextEditingController(
       text: displayCapMinor == null
           ? ''
-          : DecimalMath.minorUnitsToDecimal(
+          : MoneyFormatter.formatEditableMinorUnits(
               displayCapMinor,
               _capEditCurrency,
-            ).toString(),
+            ),
     );
+    _selectedIcon = (widget.category.icon?.trim().isNotEmpty ?? false)
+        ? widget.category.icon!.trim()
+        : defaultCategoryIconKey;
     _parentId = widget.category.parentId;
   }
 
@@ -90,13 +101,20 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final excludedIds = _collectExcludedParentIds(
+      widget.category.id,
+      widget.allCategories,
+    );
     final parentCandidates = widget.allCategories
         .where(
           (c) =>
-              c.id != widget.category.id &&
+              !excludedIds.contains(c.id) &&
               c.categoryType == widget.category.categoryType,
         )
         .toList(growable: false);
+    final effectiveParentId = parentCandidates.any((c) => c.id == _parentId)
+        ? _parentId
+        : null;
 
     return AlertDialog(
       title: const Text('Edit Category'),
@@ -110,35 +128,43 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
               decoration: const InputDecoration(labelText: 'Category Name'),
               autofocus: true,
             ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String?>(
-              initialValue: parentCandidates.any((c) => c.id == _parentId)
-                  ? _parentId
-                  : null,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Parent Folder'),
-              items: [
-                const DropdownMenuItem<String?>(
-                  value: null,
-                  child: Text('Top-Level Root'),
-                ),
-                ...parentCandidates.map(
-                  (c) => DropdownMenuItem<String?>(
-                    value: c.id,
-                    child: Text(
-                      '${'  ' * c.depth}${c.name}',
-                      overflow: TextOverflow.ellipsis,
+            const SizedBox(height: AppSpacing.md),
+            CategoryIconSelector(
+              selectedKey: _selectedIcon,
+              prioritizeInvestment:
+                  widget.category.categoryType == CategoryType.investment,
+              onSelected: (key) => setState(() => _selectedIcon = key),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            HierarchicalPickerField(
+              label: 'Parent Folder',
+              selectedId: effectiveParentId,
+              allowNullSelection: true,
+              nullOptionLabel: 'Top-Level Root',
+              nullOptionSubtitle: 'Keep at top level with no parent folder',
+              sheetSubtitle:
+                  'Choose a parent folder or keep at Top-Level Root',
+              items: parentCandidates
+                  .map(
+                    (c) => HierarchicalPickerItem(
+                      id: c.id,
+                      name: c.name,
+                      parentId: c.parentId,
+                      sortOrder: c.sortOrder,
+                      iconKey: c.icon,
                     ),
-                  ),
-                ),
-              ],
-              onChanged: (v) => setState(() => _parentId = v),
+                  )
+                  .toList(growable: false),
+              onSelected: (v) => setState(() => _parentId = v),
             ),
             if (widget.category.categoryType == CategoryType.expense &&
                 _parentId == null) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: _capCtrl,
+                inputFormatters: <TextInputFormatter>[
+                  CurrencyAmountInputFormatter(currencyCode: _capEditCurrency),
+                ],
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
@@ -147,7 +173,7 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
               ),
             ] else if (widget.category.categoryType == CategoryType.expense &&
                 _parentId != null) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 widget.category.isRoot &&
                         widget.category.monthlyBudgetCapMinor != null
@@ -188,7 +214,10 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
         if (raw.isEmpty) {
           clearCap = true;
         } else {
-          final dec = Decimal.tryParse(raw);
+          final dec = MoneyFormatter.parseDecimalInput(
+            raw,
+            currencyCode: _capEditCurrency,
+          );
           if (dec == null || dec < Decimal.zero) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Enter a valid monthly cap.')),
@@ -200,6 +229,11 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
       }
     }
 
+    final initialIcon = (widget.category.icon?.trim().isNotEmpty ?? false)
+        ? widget.category.icon!.trim()
+        : defaultCategoryIconKey;
+    final iconToPersist = _selectedIcon != initialIcon ? _selectedIcon : null;
+
     setState(() => _busy = true);
     try {
       final res = await ref.read(categoryRepositoryProvider).updateCategory(
@@ -207,6 +241,7 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
             name: _nameCtrl.text,
             parentId: _parentId,
             updateParent: true,
+            icon: iconToPersist,
             monthlyBudgetCapMinor: capMinor,
             budgetCapCurrency: clearCap ? null : _capEditCurrency,
             clearMonthlyBudgetCap: clearCap,
@@ -221,6 +256,31 @@ class _EditCategoryDialogState extends ConsumerState<_EditCategoryDialog> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Excludes the category itself and its descendants to prevent cycles.
+  Set<String> _collectExcludedParentIds(
+    String categoryId,
+    List<Category> allCategories,
+  ) {
+    final childrenByParent = <String, List<String>>{};
+    for (final c in allCategories) {
+      final pId = c.parentId;
+      if (pId != null) {
+        childrenByParent.putIfAbsent(pId, () => []).add(c.id);
+      }
+    }
+    final excluded = <String>{categoryId};
+    final queue = <String>[categoryId];
+    while (queue.isNotEmpty) {
+      final current = queue.removeLast();
+      for (final childId in childrenByParent[current] ?? const <String>[]) {
+        if (excluded.add(childId)) {
+          queue.add(childId);
+        }
+      }
+    }
+    return excluded;
   }
 }
 

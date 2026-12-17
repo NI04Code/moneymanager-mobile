@@ -36,6 +36,14 @@ class RecurringWorkflowsScreen extends ConsumerStatefulWidget {
 class _RecurringWorkflowsScreenState
     extends ConsumerState<RecurringWorkflowsScreen> {
   _WorkflowStatusFilter _filter = _WorkflowStatusFilter.all;
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -128,11 +136,21 @@ class _RecurringWorkflowsScreenState
                   final pausedRules = allRules
                       .where((r) => !r.isActive)
                       .toList(growable: false);
-                  final filtered = switch (_filter) {
+                  final statusFiltered = switch (_filter) {
                     _WorkflowStatusFilter.all => allRules,
                     _WorkflowStatusFilter.active => activeRules,
                     _WorkflowStatusFilter.paused => pausedRules,
                   };
+                  final normalizedQuery = _searchQuery.trim().toLowerCase();
+                  final filtered = normalizedQuery.isEmpty
+                      ? statusFiltered
+                      : statusFiltered
+                          .where(
+                            (r) => r.title
+                                .toLowerCase()
+                                .contains(normalizedQuery),
+                          )
+                          .toList(growable: false);
 
                   final summary = _computeMonthlySummary(
                     activeRules: activeRules,
@@ -175,6 +193,26 @@ class _RecurringWorkflowsScreenState
                         selected: _filter,
                         onChanged: (next) => setState(() => _filter = next),
                       ),
+                      const SizedBox(height: AppSpacing.sm),
+                      TextField(
+                        controller: _searchCtrl,
+                        onChanged: (val) => setState(() => _searchQuery = val),
+                        decoration: InputDecoration(
+                          hintText: 'Search recurring records...',
+                          isDense: true,
+                          prefixIcon: const Icon(Icons.search, size: 18),
+                          suffixIcon: _searchQuery.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Clear search',
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                ),
+                        ),
+                      ),
                       const SizedBox(height: AppSpacing.md),
                       if (filtered.isEmpty)
                         LedgerCard(
@@ -182,7 +220,9 @@ class _RecurringWorkflowsScreenState
                           child: Text(
                             allRules.isEmpty
                                 ? 'No recurring records scheduled yet. Tap "Schedule Recurring Record" below to automate bills, payday splits, or investments.'
-                                : 'No workflows match this filter.',
+                                : normalizedQuery.isNotEmpty
+                                    ? 'No recurring records match "$_searchQuery".'
+                                    : 'No workflows match this filter.',
                             style: AppTypography.bodySm(
                               color: colors.onSurfaceMuted,
                             ),
