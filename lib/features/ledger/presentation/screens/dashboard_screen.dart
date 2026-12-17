@@ -4,10 +4,11 @@ import 'package:intl/intl.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/app_tab_header.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_filter_pill.dart';
-import 'package:moneymanager_mobile/core/theme/widgets/ledger_segmented_control.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/workspace_drawer.dart';
 import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
@@ -29,8 +30,6 @@ import 'package:moneymanager_mobile/features/settings/presentation/screens/setti
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
-
-  static const _supportedCurrencies = ['IDR', 'USD', 'SGD', 'EUR'];
 
   @override
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
@@ -105,7 +104,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final colors = context.appColors;
     final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
     final isPrivate = ref.watch(privacyModeProvider);
-    final scope = ref.watch(dashboardScopeProvider);
+    final workspace = ref.watch(activeWorkspaceProvider);
     final selectedMonth = ref.watch(selectedDailyMonthProvider);
     final selectedAccountId = ref.watch(dashboardAccountFilterProvider);
     final accountsAsync = ref.watch(accountsWithBalancesProvider);
@@ -117,7 +116,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final fxTable = ref.watch(fxRateTableProvider);
 
     final allAccounts = accountsAsync.valueOrNull ?? const <AccountWithBalance>[];
-    final workspaceType = scope == DashboardScope.expenses
+    final workspaceType = workspace == AppWorkspace.dailyExpenses
         ? AccountType.daily
         : AccountType.investment;
     final workspaceAccounts = allAccounts
@@ -132,60 +131,67 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final nowUtc = DateTime.now().toUtc();
     final maxAllowedMonth = DateTime.utc(nowUtc.year, nowUtc.month + 1, 1);
     final canGoNextMonth = selectedMonth.isBefore(maxAllowedMonth);
+    final hasRootDrawer = WorkspaceDrawerHost.hasHost(context);
 
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            _OverviewStickyHeader(
-              baseCurrency: baseCurrency,
-              scope: scope,
-              selectedMonth: selectedMonth,
-              canGoNextMonth: canGoNextMonth,
-              dueCount: dueWorkflows.length,
-              onSelectCurrency: (currency) =>
-                  setBaseCurrencyAndSync(ref, currency),
-              onOpenRecurring: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const RecurringWorkflowsScreen(),
-                ),
-              ),
-              onOpenSettings: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SettingsScreen(),
-                ),
-              ),
-              onScopeChanged: (next) {
-                ref.read(dashboardScopeProvider.notifier).state = next;
-                ref.read(dashboardAccountFilterProvider.notifier).state = null;
-              },
-              onPrevMonth: () => _stepMonth(
-                current: selectedMonth,
-                deltaMonths: -1,
-                canGoNextMonth: canGoNextMonth,
-              ),
-              onNextMonth: () => _stepMonth(
-                current: selectedMonth,
-                deltaMonths: 1,
-                canGoNextMonth: canGoNextMonth,
-              ),
+      drawer: hasRootDrawer
+          ? null
+          : WorkspaceDrawer(
+              selectedWorkspace: workspace,
+              onSelectWorkspace: (next) => switchWorkspace(ref, next),
             ),
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onHorizontalDragUpdate: scope == DashboardScope.expenses
-                    ? (d) => _onDailyDragUpdate(d, canGoNextMonth)
-                    : null,
-                onHorizontalDragEnd: scope == DashboardScope.expenses
-                    ? (d) => _onDailyDragEnd(d, selectedMonth, canGoNextMonth)
-                    : null,
-                onHorizontalDragCancel: scope == DashboardScope.expenses
-                    ? () => setState(() {
-                          _isDragging = false;
-                          _dragOffsetX = 0;
-                        })
-                    : null,
+      body: Builder(
+        builder: (drawerCtx) => SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              _OverviewStickyHeader(
+                baseCurrency: baseCurrency,
+                workspace: workspace,
+                selectedMonth: selectedMonth,
+                canGoNextMonth: canGoNextMonth,
+                dueCount: dueWorkflows.length,
+                onOpenWorkspaceDrawer: () =>
+                    WorkspaceDrawerHost.open(drawerCtx),
+                onSelectCurrency: (currency) =>
+                    setBaseCurrencyAndSync(ref, currency),
+                onOpenRecurring: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const RecurringWorkflowsScreen(),
+                  ),
+                ),
+                onOpenSettings: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                ),
+                onPrevMonth: () => _stepMonth(
+                  current: selectedMonth,
+                  deltaMonths: -1,
+                  canGoNextMonth: canGoNextMonth,
+                ),
+                onNextMonth: () => _stepMonth(
+                  current: selectedMonth,
+                  deltaMonths: 1,
+                  canGoNextMonth: canGoNextMonth,
+                ),
+              ),
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragUpdate: workspace == AppWorkspace.dailyExpenses
+                      ? (d) => _onDailyDragUpdate(d, canGoNextMonth)
+                      : null,
+                  onHorizontalDragEnd: workspace == AppWorkspace.dailyExpenses
+                      ? (d) => _onDailyDragEnd(d, selectedMonth, canGoNextMonth)
+                      : null,
+                  onHorizontalDragCancel:
+                      workspace == AppWorkspace.dailyExpenses
+                          ? () => setState(() {
+                                _isDragging = false;
+                                _dragOffsetX = 0;
+                              })
+                          : null,
                 child: RefreshIndicator(
                   onRefresh: () => ref
                       .read(priceSyncServiceProvider)
@@ -285,7 +291,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      rootsAsync.when(
+                      AnimatedSwitcher(
+                        duration: AppDurations.stateChange,
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: KeyedSubtree(
+                          key: ValueKey(workspace),
+                          child: rootsAsync.when(
                         loading: () => const Center(
                           child: Padding(
                             padding: EdgeInsets.all(AppSpacing.xl),
@@ -299,7 +311,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           ),
                         ),
                         data: (rollups) {
-                          if (scope == DashboardScope.expenses) {
+                          if (workspace == AppWorkspace.dailyExpenses) {
                             final period = dailyPeriodAsync.valueOrNull ??
                                 DailyCashFlowSummary(
                                   baseCurrency: baseCurrency,
@@ -386,12 +398,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                       },
                                       onExploreCategories: () {
                                         ref
-                                            .read(
-                                              categoryExplorerScopeProvider
-                                                  .notifier,
-                                            )
-                                            .state = CategoryExplorerScope.expenses;
-                                        ref
                                             .read(homeTabIndexProvider.notifier)
                                             .state = 1;
                                       },
@@ -448,9 +454,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             ref.read(homeTabIndexProvider.notifier).state = 2;
                           },
                           onExploreCategories: () {
-                            ref
-                                .read(categoryExplorerScopeProvider.notifier)
-                                .state = CategoryExplorerScope.investments;
                             ref.read(homeTabIndexProvider.notifier).state = 1;
                           },
                           onSelectCategory: (r) =>
@@ -464,12 +467,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         );
                       },
                     ),
+                        ),
+                      ),
                   ],
                 ),
               ),
               ),
             ),
           ],
+        ),
         ),
       ),
     );
@@ -523,27 +529,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 class _OverviewStickyHeader extends StatelessWidget {
   const _OverviewStickyHeader({
     required this.baseCurrency,
-    required this.scope,
+    required this.workspace,
     required this.selectedMonth,
     required this.canGoNextMonth,
     required this.dueCount,
+    required this.onOpenWorkspaceDrawer,
     required this.onSelectCurrency,
     required this.onOpenRecurring,
     required this.onOpenSettings,
-    required this.onScopeChanged,
     required this.onPrevMonth,
     required this.onNextMonth,
   });
 
   final String baseCurrency;
-  final DashboardScope scope;
+  final AppWorkspace workspace;
   final DateTime selectedMonth;
   final bool canGoNextMonth;
   final int dueCount;
+  final VoidCallback onOpenWorkspaceDrawer;
   final ValueChanged<String> onSelectCurrency;
   final VoidCallback onOpenRecurring;
   final VoidCallback onOpenSettings;
-  final ValueChanged<DashboardScope> onScopeChanged;
   final VoidCallback onPrevMonth;
   final VoidCallback onNextMonth;
 
@@ -553,93 +559,23 @@ class _OverviewStickyHeader extends StatelessWidget {
     final prevMonth = DateTime.utc(selectedMonth.year, selectedMonth.month - 1, 1);
     final nextMonth = DateTime.utc(selectedMonth.year, selectedMonth.month + 1, 1);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.pageMargin,
-        vertical: AppSpacing.md,
-      ),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(bottom: BorderSide(color: colors.outline, width: 1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              PopupMenuButton<String>(
-                tooltip: 'Switch base currency',
-                initialValue: baseCurrency,
-                onSelected: onSelectCurrency,
-                itemBuilder: (_) => DashboardScreen._supportedCurrencies
-                    .map(
-                      (c) => PopupMenuItem<String>(value: c, child: Text(c)),
-                    )
-                    .toList(growable: false),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 36),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                    border: Border.all(color: colors.outline, width: 1),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        baseCurrency,
-                        style: AppTypography.labelSm(
-                          color: colors.onSurface,
-                          tabular: true,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.expand_more,
-                        size: 14,
-                        color: colors.onSurfaceMuted,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              _HeaderIconSquare(
-                icon: Icons.event_repeat_outlined,
-                tooltip: 'Scheduled Records',
-                badgeCount: dueCount,
-                onTap: onOpenRecurring,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              _HeaderIconSquare(
-                icon: Icons.settings_outlined,
-                tooltip: 'Settings',
-                onTap: onOpenSettings,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          LedgerSegmentedControl<DashboardScope>(
-            options: const [
-              LedgerSegmentOption(
-                value: DashboardScope.expenses,
-                label: 'Daily Expenses',
-              ),
-              LedgerSegmentOption(
-                value: DashboardScope.investments,
-                label: 'Investments',
-              ),
-            ],
-            selected: scope,
-            onChanged: onScopeChanged,
-          ),
-          if (scope == DashboardScope.expenses) ...[
-            const SizedBox(height: AppSpacing.sm),
-            GestureDetector(
+    return AppTabHeader(
+      title: 'Overview',
+      baseCurrency: baseCurrency,
+      workspaceLabel: workspace.label,
+      onOpenWorkspaceDrawer: onOpenWorkspaceDrawer,
+      onSelectCurrency: onSelectCurrency,
+      onOpenSettings: onOpenSettings,
+      actions: [
+        AppHeaderIconButton(
+          icon: Icons.event_repeat_outlined,
+          tooltip: 'Scheduled Records',
+          badgeCount: dueCount,
+          onTap: onOpenRecurring,
+        ),
+      ],
+      bottom: workspace == AppWorkspace.dailyExpenses
+          ? GestureDetector(
               behavior: HitTestBehavior.translucent,
               onHorizontalDragEnd: (details) {
                 final v = details.primaryVelocity ?? 0;
@@ -656,7 +592,7 @@ class _OverviewStickyHeader extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints:
-                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                          const BoxConstraints(minWidth: 48, minHeight: 48),
                       icon: Icon(
                         Icons.chevron_left,
                         size: 20,
@@ -705,7 +641,7 @@ class _OverviewStickyHeader extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints:
-                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                          const BoxConstraints(minWidth: 48, minHeight: 48),
                       icon: Icon(
                         Icons.chevron_right,
                         size: 20,
@@ -718,64 +654,8 @@ class _OverviewStickyHeader extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _HeaderIconSquare extends StatelessWidget {
-  const _HeaderIconSquare({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    this.badgeCount = 0,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-  final int badgeCount;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.regular),
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: colors.surfaceElevated,
-            borderRadius: BorderRadius.circular(AppRadius.regular),
-            border: Border.all(color: colors.outline, width: 1),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(icon, size: 18, color: colors.onSurfaceMuted),
-              if (badgeCount > 0)
-                Positioned(
-                  top: 7,
-                  right: 7,
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: colors.warning,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+            )
+          : null,
     );
   }
 }

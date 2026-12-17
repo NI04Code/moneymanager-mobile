@@ -86,17 +86,23 @@ class _TransferReallocationFormSectionState
         inEntry.amountMinor.abs(),
         inEntry.currency,
       );
-      _fromAmountCtrl.text = fromDec.toString();
-      _toAmountCtrl.text = toDec.toString();
+      _fromAmountCtrl.text = MoneyFormatter.formatEditableDecimal(
+        fromDec,
+        outEntry.currency,
+      );
+      _toAmountCtrl.text = MoneyFormatter.formatEditableDecimal(
+        toDec,
+        inEntry.currency,
+      );
       if (outEntry.currency.toUpperCase() != inEntry.currency.toUpperCase() &&
           fromDec > Decimal.zero) {
         final ratio = DecimalMath.rationalToDecimal(toDec / fromDec, scale: 10);
         _fxRateCtrl.text = _formatRate(ratio);
       }
-      _feeCtrl.text = DecimalMath.minorUnitsToDecimal(
+      _feeCtrl.text = MoneyFormatter.formatEditableMinorUnits(
         initial.feeMinor,
         outEntry.currency,
-      ).toString();
+      );
       _descCtrl.text = initial.description;
       _selectedDate = initial.occurredAt.toLocal();
     } else {
@@ -131,22 +137,30 @@ class _TransferReallocationFormSectionState
 
   void _recalculateToAmount() {
     if (!_isCrossCurrency) return;
-    final fromDec = Decimal.tryParse(_fromAmountCtrl.text.trim());
-    final fxDec = Decimal.tryParse(_fxRateCtrl.text.trim());
-    if (fromDec != null && fxDec != null && fxDec > Decimal.zero) {
-      final toAcc = widget.accounts.cast<Account?>().firstWhere(
-            (a) => a?.id == _toAccountId,
-            orElse: () => null,
-          );
-      if (toAcc != null) {
-        final minor = DecimalMath.decimalToMinorUnits(
-          fromDec * fxDec,
-          toAcc.currency,
+    final fromAcc = widget.accounts.cast<Account?>().firstWhere(
+          (a) => a?.id == _fromAccountId,
+          orElse: () => null,
         );
-        final dec = DecimalMath.minorUnitsToDecimal(minor, toAcc.currency);
-        if (_toAmountCtrl.text != dec.toString()) {
-          _toAmountCtrl.text = dec.toString();
-        }
+    final toAcc = widget.accounts.cast<Account?>().firstWhere(
+          (a) => a?.id == _toAccountId,
+          orElse: () => null,
+        );
+    final fromDec = MoneyFormatter.parseDecimalInput(
+      _fromAmountCtrl.text,
+      currencyCode: fromAcc?.currency,
+    );
+    final fxDec = MoneyFormatter.parseDecimalInput(_fxRateCtrl.text);
+    if (fromDec != null && fxDec != null && fxDec > Decimal.zero && toAcc != null) {
+      final minor = DecimalMath.decimalToMinorUnits(
+        fromDec * fxDec,
+        toAcc.currency,
+      );
+      final formatted = MoneyFormatter.formatEditableMinorUnits(
+        minor,
+        toAcc.currency,
+      );
+      if (_toAmountCtrl.text != formatted) {
+        _toAmountCtrl.text = formatted;
       }
     }
   }
@@ -505,16 +519,29 @@ class _TransferReallocationFormSectionState
     }
     final fromAcc = widget.accounts.firstWhere((a) => a.id == _fromAccountId);
     final toAcc = widget.accounts.firstWhere((a) => a.id == _toAccountId);
-    final fromDec = Decimal.tryParse(_fromAmountCtrl.text.trim());
+    final fromDec = MoneyFormatter.parseDecimalInput(
+      _fromAmountCtrl.text,
+      currencyCode: fromAcc.currency,
+    );
     final toDec = _isCrossCurrency
-        ? Decimal.tryParse(_toAmountCtrl.text.trim())
+        ? MoneyFormatter.parseDecimalInput(
+            _toAmountCtrl.text,
+            currencyCode: toAcc.currency,
+          )
         : fromDec;
-    final feeDec = Decimal.tryParse(_feeCtrl.text.trim()) ?? Decimal.zero;
+    final trimmedFee = _feeCtrl.text.trim();
+    final feeDec = trimmedFee.isEmpty
+        ? Decimal.zero
+        : MoneyFormatter.parseDecimalInput(
+            trimmedFee,
+            currencyCode: fromAcc.currency,
+          );
 
     if (fromDec == null ||
         fromDec <= Decimal.zero ||
         toDec == null ||
         toDec <= Decimal.zero ||
+        feeDec == null ||
         feeDec < Decimal.zero) {
       widget.onError('Enter valid positive amounts and non-negative fee.');
       return;

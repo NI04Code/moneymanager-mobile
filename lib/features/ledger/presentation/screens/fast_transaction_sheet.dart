@@ -95,12 +95,12 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
     final colors = context.appColors;
     final initial = widget.initialTransaction;
     final isEditing = initial != null;
-    final scope = ref.watch(dashboardScopeProvider);
+    final workspace = ref.watch(activeWorkspaceProvider);
     final isInvestmentMode = isEditing
         ? (initial.txType == TransactionType.assetBuy ||
             initial.txType == TransactionType.assetSell ||
             initial.txType == TransactionType.dividend)
-        : scope == DashboardScope.investments;
+        : workspace == AppWorkspace.investments;
 
     final allAccounts = ref
             .watch(accountsWithBalancesProvider)

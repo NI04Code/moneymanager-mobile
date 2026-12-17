@@ -91,6 +91,7 @@ class DailyCashHeroCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           MoneyText(
             MoneyFormatter.formatMinorUnits(availableDailyCashMinor, baseCurrency),
+            shrinkToFit: true,
             style: AppTypography.displayLgMobile(
               color: availableDailyCashMinor < 0
                   ? colors.loss
@@ -247,6 +248,7 @@ class DailyExpensesHeroCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           MoneyText(
             MoneyFormatter.formatMinorUnits(remainingMinor, baseCurrency),
+            shrinkToFit: true,
             style: AppTypography.displayLgMobile(
               color: isOverBudget ? colors.loss : colors.onSurface,
             ),
@@ -362,7 +364,7 @@ class InvestmentPortfolioHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final totalPortfolio = buyingPowerMinor + marketValueMinor;
+    final totalPortfolio = marketValueMinor;
     final isGain = totalPlMinor >= 0;
 
     return LedgerCard(
@@ -370,12 +372,15 @@ class InvestmentPortfolioHeroCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Total Portfolio Value',
-                style: AppTypography.labelLg(color: colors.onSurfaceMuted),
+              Expanded(
+                child: Text(
+                  'Total Portfolio Value',
+                  style: AppTypography.labelLg(color: colors.onSurfaceMuted),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+              const SizedBox(width: AppSpacing.xs),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -421,6 +426,7 @@ class InvestmentPortfolioHeroCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           MoneyText(
             MoneyFormatter.formatMinorUnits(totalPortfolio, baseCurrency),
+            shrinkToFit: true,
             style: AppTypography.displayLgMobile(color: colors.onSurface),
           ),
           if (hasMissingFxRate) ...[
@@ -520,6 +526,7 @@ class _HairlineMetricCell extends StatelessWidget {
         const SizedBox(height: 2),
         MoneyText(
           value,
+          shrinkToFit: true,
           style: AppTypography.bodySm(color: valueColor, tabular: true),
         ),
       ],

@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moneymanager_mobile/core/config/env_config.dart';
 import 'package:moneymanager_mobile/core/database/database_provider.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/network/connectivity_plus_monitor.dart';
 import 'package:moneymanager_mobile/core/theme/app_theme.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/app_launch_splash.dart';
 import 'package:moneymanager_mobile/core/utils/id_generator.dart';
 import 'package:moneymanager_mobile/features/accounts/data/repositories/account_repository_impl.dart';
 import 'package:moneymanager_mobile/features/analytics/data/repositories/daily_analytics_repository_impl.dart';
@@ -19,10 +21,16 @@ import 'package:moneymanager_mobile/features/ledger/data/repositories/ledger_rep
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/home_shell.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/datasources/coingecko_price_provider.dart';
+import 'package:moneymanager_mobile/features/market_sync/data/datasources/eodhd_price_provider.dart';
+import 'package:moneymanager_mobile/features/market_sync/data/datasources/finnhub_price_provider.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/datasources/frankfurter_fx_provider.dart';
+import 'package:moneymanager_mobile/features/market_sync/data/datasources/hybrid_stock_price_provider.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/datasources/manual_price_provider.dart';
+import 'package:moneymanager_mobile/features/market_sync/data/datasources/secure_market_api_key_store.dart';
+import 'package:moneymanager_mobile/features/market_sync/data/datasources/twelve_data_price_provider.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/datasources/yahoo_price_provider.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/repositories/market_cache_repository_impl.dart';
+import 'package:moneymanager_mobile/features/market_sync/domain/repositories/market_cache_repository.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/usecases/price_sync_service.dart';
 import 'package:moneymanager_mobile/features/recurring/data/repositories/recurring_repository_impl.dart';
 import 'package:moneymanager_mobile/features/recurring/data/services/local_recurring_notification_service.dart';
@@ -35,9 +43,10 @@ import 'package:moneymanager_mobile/features/recurring/presentation/widgets/pend
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  await EnvConfig.load();
 
   final ids = UuidV4Generator();
   final connectivity = ConnectivityPlusMonitor();
@@ -72,6 +81,11 @@ void main() {
         marketCacheRepositoryProvider.overrideWith((ref) {
           return MarketCacheRepositoryImpl(
             ref.watch(appDatabaseProvider).marketCacheDao,
+          );
+        }),
+        marketApiKeyStoreProvider.overrideWith((ref) {
+          return SecureMarketApiKeyStore(
+            legacySettingsRepo: ref.watch(marketCacheRepositoryProvider),
           );
         }),
         backupRepositoryProvider.overrideWith((ref) {
@@ -116,11 +130,42 @@ void main() {
             );
           }
 
+          final cacheRepo = ref.watch(marketCacheRepositoryProvider);
+          final keyStore = ref.watch(marketApiKeyStoreProvider);
+          Future<String> Function() keyReader(String settingKey) => () async =>
+              EnvConfig.resolveMarketApiKey(
+                settingKey,
+                savedSetting: await keyStore.readKey(settingKey),
+              );
+
+          final finnhub = FinnhubPriceProvider(
+            apiKeyProvider: keyReader(MarketApiSettingKeys.finnhubApiKey),
+            onServerTime: recordServerTime,
+          );
+          final twelveData = TwelveDataPriceProvider(
+            apiKeyProvider: keyReader(MarketApiSettingKeys.twelveDataApiKey),
+            onServerTime: recordServerTime,
+          );
+          final eodhd = EodhdPriceProvider(
+            apiKeyProvider: keyReader(MarketApiSettingKeys.eodhdApiKey),
+            onServerTime: recordServerTime,
+          );
+          final yahoo = YahooPriceProvider(onServerTime: recordServerTime);
+          final hybridStock = HybridStockPriceProvider(
+            finnhubProvider: finnhub,
+            twelveDataProvider: twelveData,
+            eodhdProvider: eodhd,
+            yahooProvider: yahoo,
+          );
+
           final service = PriceSyncService(
             connectivityMonitor: connectivity,
-            cacheRepository: ref.watch(marketCacheRepositoryProvider),
+            cacheRepository: cacheRepo,
             priceProviders: [
-              YahooPriceProvider(onServerTime: recordServerTime),
+              hybridStock,
+              finnhub,
+              twelveData,
+              eodhd,
               CoinGeckoPriceProvider(onServerTime: recordServerTime),
               const ManualPriceProvider(),
             ],
@@ -150,11 +195,26 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   bool _appliedInitialPrivacy = false;
   bool _runningRecurringCheck = false;
+  bool _minSplashElapsed = false;
+  bool _splashDismissed = false;
+  bool _removeSplash = false;
+  Timer? _minSplashTimer;
+  Timer? _maxSplashTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _minSplashTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted) {
+        setState(() => _minSplashElapsed = true);
+      }
+    });
+    _maxSplashTimer = Timer(const Duration(milliseconds: 2400), () {
+      if (mounted && !_splashDismissed) {
+        setState(() => _splashDismissed = true);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(_initializeAndProcessRecurring());
@@ -223,6 +283,8 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
 
   @override
   void dispose() {
+    _minSplashTimer?.cancel();
+    _maxSplashTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -250,7 +312,8 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
       },
     );
 
-    final themePref = ref.watch(themeModeSettingProvider).valueOrNull ?? 'system';
+    final themeAsync = ref.watch(themeModeSettingProvider);
+    final themePref = themeAsync.valueOrNull ?? 'system';
     final hideDefaultAsync = ref.watch(hideBalancesDefaultProvider);
     if (!_appliedInitialPrivacy && hideDefaultAsync.hasValue) {
       _appliedInitialPrivacy = true;
@@ -260,6 +323,16 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
           if (mounted) ref.read(privacyModeProvider.notifier).state = true;
         });
       }
+    }
+    if (!_splashDismissed &&
+        _minSplashElapsed &&
+        !themeAsync.isLoading &&
+        !hideDefaultAsync.isLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_splashDismissed) {
+          setState(() => _splashDismissed = true);
+        }
+      });
     }
 
     final themeMode = switch (themePref) {
@@ -290,7 +363,28 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: const HomeShell(),
+      home: Stack(
+        children: [
+          const HomeShell(),
+          if (!_removeSplash)
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: _splashDismissed,
+                child: AnimatedOpacity(
+                  opacity: _splashDismissed ? 0.0 : 1.0,
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeOut,
+                  onEnd: () {
+                    if (_splashDismissed && mounted && !_removeSplash) {
+                      setState(() => _removeSplash = true);
+                    }
+                  },
+                  child: const AppLaunchSplash(),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

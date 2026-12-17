@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/workspace_drawer.dart';
 import 'package:moneymanager_mobile/features/accounts/presentation/screens/accounts_and_tools_screen.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/screens/category_explorer_screen.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
@@ -9,8 +10,15 @@ import 'package:moneymanager_mobile/features/ledger/presentation/screens/analyti
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/dashboard_screen.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/fast_transaction_sheet.dart';
 
-class HomeShell extends ConsumerWidget {
+class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
+
+  @override
+  ConsumerState<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends ConsumerState<HomeShell> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   static const _screens = <Widget>[
     DashboardScreen(),
@@ -20,15 +28,24 @@ class HomeShell extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final selectedIndex = ref.watch(homeTabIndexProvider);
+    final activeWorkspace = ref.watch(activeWorkspaceProvider);
     final colors = context.appColors;
 
-    return Scaffold(
-      body: IndexedStack(
-        index: selectedIndex,
-        children: _screens,
-      ),
+    return WorkspaceDrawerHost(
+      openDrawer: () => _scaffoldKey.currentState?.openDrawer(),
+      child: Scaffold(
+        key: _scaffoldKey,
+        drawerEdgeDragWidth: 36,
+        drawer: WorkspaceDrawer(
+          selectedWorkspace: activeWorkspace,
+          onSelectWorkspace: (next) => switchWorkspace(ref, next),
+        ),
+        body: IndexedStack(
+          index: selectedIndex,
+          children: _screens,
+        ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: colors.surfaceElevated,
@@ -93,6 +110,7 @@ class HomeShell extends ConsumerWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

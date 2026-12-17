@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
+import 'package:moneymanager_mobile/core/utils/currency_input_formatter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 
@@ -162,12 +164,14 @@ class CategoryDropdownField extends StatelessWidget {
 }
 
 /// Standardized primary money input used across all Record & Edit forms.
-class HeroMoneyInputField extends StatelessWidget {
+class HeroMoneyInputField extends StatefulWidget {
   const HeroMoneyInputField({
     super.key,
     required this.controller,
     required this.currencyCode,
     this.hintText = 'Amount',
+    this.allowDecimal,
+    this.maxFractionDigits,
     this.readOnly = false,
     this.onChanged,
   });
@@ -175,8 +179,40 @@ class HeroMoneyInputField extends StatelessWidget {
   final TextEditingController controller;
   final String currencyCode;
   final String hintText;
+  final bool? allowDecimal;
+  final int? maxFractionDigits;
   final bool readOnly;
   final ValueChanged<String>? onChanged;
+
+  @override
+  State<HeroMoneyInputField> createState() => _HeroMoneyInputFieldState();
+}
+
+class _HeroMoneyInputFieldState extends State<HeroMoneyInputField> {
+  @override
+  void didUpdateWidget(covariant HeroMoneyInputField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currencyCode != widget.currencyCode ||
+        oldWidget.allowDecimal != widget.allowDecimal ||
+        oldWidget.maxFractionDigits != widget.maxFractionDigits) {
+      final snapshot = widget.controller.value;
+      if (snapshot.text.trim().isEmpty) return;
+      final reformatted =
+          CurrencyAmountInputFormatter.reformatForCurrencyChange(
+        currentValue: snapshot,
+        fromCurrency: oldWidget.currencyCode,
+        toCurrency: widget.currencyCode,
+        allowDecimal: widget.allowDecimal,
+        maxFractionDigits: widget.maxFractionDigits,
+      );
+      if (reformatted.text != snapshot.text) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || widget.controller.text != snapshot.text) return;
+          widget.controller.value = reformatted;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -191,21 +227,30 @@ class HeroMoneyInputField extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Text(
-            currencyCode,
+            widget.currencyCode,
             style: AppTypography.labelLg(color: colors.onSurfaceMuted),
           ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: TextField(
-              controller: controller,
-              readOnly: readOnly,
-              onChanged: onChanged,
+              controller: widget.controller,
+              readOnly: widget.readOnly,
+              onChanged: widget.onChanged,
+              inputFormatters: widget.readOnly
+                  ? null
+                  : <TextInputFormatter>[
+                      CurrencyAmountInputFormatter(
+                        currencyCode: widget.currencyCode,
+                        allowDecimal: widget.allowDecimal,
+                        maxFractionDigits: widget.maxFractionDigits,
+                      ),
+                    ],
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               style: AppTypography.headlineLg(color: colors.onSurface)
                   .copyWith(fontFeatures: AppTypography.tabularFeatures),
               decoration: InputDecoration(
-                hintText: hintText,
+                hintText: widget.hintText,
                 filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
@@ -220,13 +265,16 @@ class HeroMoneyInputField extends StatelessWidget {
   }
 }
 
-class DecimalInputField extends StatelessWidget {
+class DecimalInputField extends StatefulWidget {
   const DecimalInputField({
     super.key,
     required this.controller,
     required this.label,
     this.hintText,
     this.currencyPrefix,
+    this.currencyCode,
+    this.allowDecimal,
+    this.maxFractionDigits,
     this.readOnly = false,
     this.onChanged,
   });
@@ -235,25 +283,101 @@ class DecimalInputField extends StatelessWidget {
   final String label;
   final String? hintText;
   final String? currencyPrefix;
+  final String? currencyCode;
+  final bool? allowDecimal;
+  final int? maxFractionDigits;
   final bool readOnly;
   final ValueChanged<String>? onChanged;
+
+  static String? resolveCurrencyCode({
+    String? currencyCode,
+    String? currencyPrefix,
+  }) {
+    final explicit = currencyCode?.trim().toUpperCase();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final prefix = currencyPrefix?.trim().toUpperCase();
+    if (prefix != null && RegExp(r'^[A-Z]{3}$').hasMatch(prefix)) {
+      return prefix;
+    }
+    return null;
+  }
+
+  @override
+  State<DecimalInputField> createState() => _DecimalInputFieldState();
+}
+
+class _DecimalInputFieldState extends State<DecimalInputField> {
+  @override
+  void didUpdateWidget(covariant DecimalInputField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldCurrency = DecimalInputField.resolveCurrencyCode(
+      currencyCode: oldWidget.currencyCode,
+      currencyPrefix: oldWidget.currencyPrefix,
+    );
+    final newCurrency = DecimalInputField.resolveCurrencyCode(
+      currencyCode: widget.currencyCode,
+      currencyPrefix: widget.currencyPrefix,
+    );
+    if (oldCurrency != null &&
+        newCurrency != null &&
+        (oldCurrency != newCurrency ||
+            oldWidget.allowDecimal != widget.allowDecimal ||
+            oldWidget.maxFractionDigits != widget.maxFractionDigits)) {
+      final snapshot = widget.controller.value;
+      if (snapshot.text.trim().isEmpty) return;
+      final reformatted =
+          CurrencyAmountInputFormatter.reformatForCurrencyChange(
+        currentValue: snapshot,
+        fromCurrency: oldCurrency,
+        toCurrency: newCurrency,
+        allowDecimal: widget.allowDecimal,
+        maxFractionDigits: widget.maxFractionDigits,
+      );
+      if (reformatted.text != snapshot.text) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || widget.controller.text != snapshot.text) return;
+          widget.controller.value = reformatted;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final activeCurrency = DecimalInputField.resolveCurrencyCode(
+      currencyCode: widget.currencyCode,
+      currencyPrefix: widget.currencyPrefix,
+    );
     return TextField(
-      controller: controller,
-      readOnly: readOnly,
-      onChanged: onChanged,
+      controller: widget.controller,
+      readOnly: widget.readOnly,
+      onChanged: widget.onChanged,
+      inputFormatters: widget.readOnly
+          ? null
+          : activeCurrency == null
+              ? <TextInputFormatter>[
+                  PlainDecimalInputFormatter(
+                    allowDecimal: widget.allowDecimal ?? true,
+                  ),
+                ]
+              : <TextInputFormatter>[
+                  CurrencyAmountInputFormatter(
+                    currencyCode: activeCurrency,
+                    allowDecimal: widget.allowDecimal,
+                    maxFractionDigits: widget.maxFractionDigits,
+                  ),
+                ],
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       style: AppTypography.bodyMd(
         color: colors.onSurface,
         fontWeight: FontWeight.w500,
       ).copyWith(fontFeatures: AppTypography.tabularFeatures),
       decoration: InputDecoration(
-        labelText: label,
-        hintText: hintText,
-        prefixText: currencyPrefix == null ? null : '$currencyPrefix ',
+        labelText: widget.label,
+        hintText: widget.hintText,
+        prefixText:
+            widget.currencyPrefix == null ? null : '${widget.currencyPrefix} ',
         prefixStyle: AppTypography.labelLg(color: colors.onSurfaceMuted),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
+import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_commands.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
@@ -53,10 +54,10 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
         (sum, e) => sum + e.amountMinor.abs(),
       );
       if (totalMinor > 0) {
-        _amountCtrl.text = DecimalMath.minorUnitsToDecimal(
+        _amountCtrl.text = MoneyFormatter.formatEditableMinorUnits(
           totalMinor,
           initial.txCurrency,
-        ).toString();
+        );
       }
       _descCtrl.text = initial.description;
       _selectedDate = initial.occurredAt.toLocal();
@@ -149,13 +150,15 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
       widget.onError('Select a destination account.');
       return;
     }
-    final amountDec = Decimal.tryParse(_amountCtrl.text.trim());
+    final acc = widget.accounts.firstWhere((a) => a.id == _accountId);
+    final amountDec = MoneyFormatter.parseDecimalInput(
+      _amountCtrl.text,
+      currencyCode: acc.currency,
+    );
     if (amountDec == null || amountDec <= Decimal.zero) {
       widget.onError('Enter a valid positive amount.');
       return;
     }
-
-    final acc = widget.accounts.firstWhere((a) => a.id == _accountId);
     final minor = DecimalMath.decimalToMinorUnits(amountDec, acc.currency);
     final initial = widget.initialTransaction;
     final occurredAt = initial == null

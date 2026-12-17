@@ -33,6 +33,9 @@ typedef _TradeDetail = ({
 
 final _transactionTradeDetailFamily =
     FutureProvider.autoDispose.family<_TradeDetail?, String>((ref, txId) async {
+  ref.watch(filteredHistoryTransactionsProvider);
+  ref.watch(filteredOverviewTransactionsProvider);
+  ref.watch(accountsWithBalancesProvider);
   final res = await ref
       .watch(ledgerRepositoryProvider)
       .getTradeDetailByTransactionId(txId);
@@ -75,7 +78,13 @@ class _TransactionDetailScreenState
     final colors = context.appColors;
     final historyTxs =
         ref.watch(filteredHistoryTransactionsProvider).valueOrNull;
+    final overviewTxs =
+        ref.watch(filteredOverviewTransactionsProvider).valueOrNull;
     final tx = historyTxs?.cast<LedgerTransaction?>().firstWhere(
+              (t) => t?.id == _localTx.id,
+              orElse: () => null,
+            ) ??
+        overviewTxs?.cast<LedgerTransaction?>().firstWhere(
               (t) => t?.id == _localTx.id,
               orElse: () => null,
             ) ??

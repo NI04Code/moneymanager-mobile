@@ -6,6 +6,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/error/result.dart';
 import 'package:moneymanager_mobile/core/theme/app_theme.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/app_tab_header.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/workspace_drawer.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
 import 'package:moneymanager_mobile/features/analytics/domain/entities/segregated_analytics.dart';
@@ -17,7 +19,10 @@ import 'package:moneymanager_mobile/features/categories/domain/entities/category
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
 import 'package:moneymanager_mobile/features/categories/domain/repositories/category_repository.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/screens/category_explorer_screen.dart';
+import 'package:moneymanager_mobile/features/categories/presentation/widgets/category_rollup_header_card.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
+import 'package:moneymanager_mobile/features/investments/domain/entities/asset_holding_summary.dart';
+import 'package:moneymanager_mobile/features/investments/domain/entities/asset_position.dart';
 import 'package:moneymanager_mobile/features/investments/domain/repositories/investment_repository.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/analytics_summary.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/cash_flow_summary.dart';
@@ -26,6 +31,7 @@ import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_trans
 import 'package:moneymanager_mobile/features/ledger/domain/entities/split_template.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/repositories/ledger_repository.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/screens/analytics_screen.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/fast_transaction_sheet.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/home_shell.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/transaction_detail_screen.dart';
@@ -34,11 +40,13 @@ import 'package:moneymanager_mobile/features/ledger/presentation/widgets/categor
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/investment_trade_form_section.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_form_fields.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_transaction_tile.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/net_worth_summary_card.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/root_category_breakdown_list.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/simple_cash_form_section.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/transfer_reallocation_form_section.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/sync_status.dart';
+import 'package:moneymanager_mobile/features/market_sync/domain/repositories/market_api_key_store.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/repositories/market_cache_repository.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/usecases/price_sync_service.dart';
 import 'package:moneymanager_mobile/features/recurring/domain/entities/recurring_workflow.dart';
@@ -66,6 +74,34 @@ class _MockMarketCacheRepository extends Mock
     implements MarketCacheRepository {}
 
 class _MockRecurringRepository extends Mock implements RecurringRepository {}
+
+class _FakeMarketApiKeyStore implements MarketApiKeyStore {
+  final Map<String, String> _keys = {};
+
+  @override
+  Future<Map<String, String>> readAllKeys(Iterable<String> keys) async =>
+      {for (final k in keys) k: _keys[k] ?? ''};
+
+  @override
+  Future<String> readKey(String key) async => _keys[key] ?? '';
+
+  @override
+  Future<void> writeAllKeys(Map<String, String> entries) async {
+    for (final entry in entries.entries) {
+      await writeKey(entry.key, entry.value);
+    }
+  }
+
+  @override
+  Future<void> writeKey(String key, String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      _keys.remove(key);
+    } else {
+      _keys[key] = trimmed;
+    }
+  }
+}
 
 void main() {
   setUpAll(() {
@@ -114,6 +150,12 @@ void main() {
     final mockDailyAnalytics = _MockDailyAnalyticsRepository();
     final mockInvAnalytics = _MockInvestmentAnalyticsRepository();
     final mockMarketCache = _MockMarketCacheRepository();
+    when(
+      () => mockMarketCache.getSetting(
+        any(),
+        defaultValue: any(named: 'defaultValue'),
+      ),
+    ).thenAnswer((_) async => const Success(''));
 
     when(() => mockSync.latestSummary)
         .thenReturn(const MarketSyncSummary(state: MarketSyncState.completed));
@@ -311,6 +353,7 @@ void main() {
     when(
       () => mockDailyAnalytics.watchDailyAnalytics(
         monthsBack: any(named: 'monthsBack'),
+        daysBack: any(named: 'daysBack'),
         baseCurrency: any(named: 'baseCurrency'),
       ),
     ).thenAnswer(
@@ -353,6 +396,7 @@ void main() {
     when(
       () => mockInvAnalytics.watchInvestmentAnalytics(
         monthsBack: any(named: 'monthsBack'),
+        daysBack: any(named: 'daysBack'),
         baseCurrency: any(named: 'baseCurrency'),
       ),
     ).thenAnswer(
@@ -423,6 +467,7 @@ void main() {
           investmentAnalyticsRepositoryProvider
               .overrideWithValue(mockInvAnalytics),
           marketCacheRepositoryProvider.overrideWithValue(mockMarketCache),
+          marketApiKeyStoreProvider.overrideWithValue(_FakeMarketApiKeyStore()),
           priceSyncServiceProvider.overrideWithValue(mockSync),
           recurringWorkflowsProvider
               .overrideWith((_) => Stream.value(const <RecurringWorkflow>[])),
@@ -437,9 +482,9 @@ void main() {
 
     // 1) Daily Overview renders Daily-only accounts, carry-over hero, and soft cap.
     expect(find.text('Available Daily Cash'), findsOneWidget);
-    expect(find.text('IDR 54.200.000'), findsWidgets);
+    expect(find.text('IDR 54,200,000'), findsWidgets);
     expect(find.textContaining('carried over from'), findsOneWidget);
-    expect(find.text('+32.000.000'), findsOneWidget);
+    expect(find.text('+32,000,000'), findsOneWidget);
     expect(find.text('Daily Accounts'), findsOneWidget);
     expect(find.text('Kopi Kenangan'), findsOneWidget);
     // Stockbit RDN is investment-only so it does not render as a Daily Account card.
@@ -465,7 +510,7 @@ void main() {
     // 2) Filtering by Bank BCA updates monthly flow & carried over total.
     await tester.tap(find.text('Bank BCA').first);
     await tester.pumpAndSettle();
-    expect(find.text('+12.000.000'), findsOneWidget);
+    expect(find.text('+12,000,000'), findsOneWidget);
     await tester.tap(find.text('All Accounts'));
     await tester.pumpAndSettle();
 
@@ -478,8 +523,16 @@ void main() {
     await tester.tap(find.byTooltip('Show balances').first);
     await tester.pumpAndSettle();
 
-    // 4) Switch to Investments workspace.
-    await tester.tap(find.text('Investments').first);
+    // 4) Switch to Investments workspace via hamburger drawer.
+    await tester.tap(find.byTooltip('Workspaces').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkspaceDrawer), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(WorkspaceDrawer),
+        matching: find.text('Investments'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Total Portfolio Value'), findsOneWidget);
     expect(find.text('Brokerage Accounts'), findsOneWidget);
@@ -487,7 +540,14 @@ void main() {
     expect(find.text('Portfolio Buckets'), findsOneWidget);
 
     // Switch back to Daily Expenses before opening Settings & Bottom Nav tabs.
-    await tester.tap(find.text('Daily Expenses').first);
+    await tester.tap(find.byTooltip('Workspaces').first);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(WorkspaceDrawer),
+        matching: find.text('Daily Expenses'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     // 5) Settings gear opens SettingsScreen with Currency, Theme & Export tools.
@@ -495,15 +555,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Display Base Currency'), findsOneWidget);
     expect(find.text('Hide Balances by Default'), findsOneWidget);
+    final settingsScroll = find
+        .descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('EODHD API Key'),
+      200,
+      scrollable: settingsScroll,
+    );
+    expect(find.text('Finnhub API Key'), findsOneWidget);
+    expect(find.text('Twelve Data API Key'), findsOneWidget);
+    expect(find.text('EODHD API Key'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Export Ledger Data (JSON)'),
       200,
-      scrollable: find
-          .descendant(
-            of: find.byType(SettingsScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+      scrollable: settingsScroll,
     );
     expect(find.text('Export Ledger Data (CSV)'), findsOneWidget);
     expect(find.text('Export Ledger Data (JSON)'), findsOneWidget);
@@ -526,7 +595,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Daily Accounts'), findsWidgets);
     expect(find.text('Investment Accounts'), findsWidgets);
-    expect(find.textContaining('Buying Power:'), findsOneWidget);
+    expect(find.text('Buying Power'), findsOneWidget);
+    expect(find.text('Invested'), findsWidgets);
+    expect(find.text('Double-entry verified'), findsNothing);
     expect(find.text('Backup & Export'), findsNothing);
     expect(find.text('Base Reporting Currency'), findsNothing);
 
@@ -543,14 +614,64 @@ void main() {
     await tester.tap(find.text('Cancel').first);
     await tester.pumpAndSettle();
 
-    // 8) Analytics tab renders segregated Daily vs Investment analytics.
+    // 8) Analytics tab renders segregated Daily vs Investment analytics
+    // and shows 1W..All timeframe strip in the body (outside header).
     await tester.tap(find.text('Analytics').last);
     await tester.pumpAndSettle();
-    expect(find.text('Monthly Inflow vs. Outflow'), findsOneWidget);
+    expect(find.text('Cashflow & Burn Rate'), findsOneWidget);
+    expect(find.text('1W'), findsOneWidget);
+    expect(find.text('1M'), findsOneWidget);
+    expect(find.text('6M'), findsOneWidget);
+    expect(find.text('1Y'), findsOneWidget);
+    expect(find.text('5Y'), findsOneWidget);
+    expect(find.text('All'), findsWidgets);
 
-    await tester.tap(find.text('Investment Analytics'));
+    await tester.tap(find.text('1W'));
+    await tester.pumpAndSettle();
+    verify(
+      () => mockDailyAnalytics.watchDailyAnalytics(
+        monthsBack: null,
+        daysBack: 7,
+        baseCurrency: 'IDR',
+      ),
+    ).called(1);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AnalyticsScreen),
+        matching: find.byTooltip('Workspaces'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(WorkspaceDrawer),
+        matching: find.text('Investments'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('NVDA'), findsOneWidget);
+
+    // Because workspace is synced globally, Categories & + Record reflect Investments too.
+    await tester.tap(find.text('Categories').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Investment Folders'), findsOneWidget);
+
+    // Switch back to Daily Expenses before testing Daily + Record sheet.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CategoryExplorerScreen),
+        matching: find.byTooltip('Workspaces'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(WorkspaceDrawer),
+        matching: find.text('Daily Expenses'),
+      ),
+    );
+    await tester.pumpAndSettle();
 
     // 9) Record FAB opens mode-adaptive FastTransactionSheet with neutral Move.
     await tester.tap(find.text('Record'));
@@ -661,7 +782,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Buying Power: IDR 15.000.000'), findsOneWidget);
+    expect(find.textContaining('Buying Power: IDR 15,000,000'), findsOneWidget);
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Asset Code / Ticker'),
@@ -694,6 +815,117 @@ void main() {
       ),
     ).called(1);
     verify(() => mockLedgerRepo.recordAssetBuy(any())).called(1);
+  });
+
+  testWidgets(
+      'InvestmentTradeFormSection calculates and submits brokerage fee as percentage of gross (units * price)',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.utc(2026, 12, 15);
+
+    final account = Account(
+      id: 'acc-rdn',
+      name: 'Stockbit RDN',
+      accountType: AccountType.investment,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final category = Category(
+      id: 'cat-idx',
+      name: 'IDX Stocks',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final asset = Asset(
+      id: 'asset-bbca',
+      ticker: 'BBCA',
+      name: 'Bank Central Asia',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.yahoo,
+      lastPrice: Decimal.fromInt(10000),
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    when(() => mockLedgerRepo.getAccountCashBalanceMinor('acc-rdn'))
+        .thenAnswer((_) async => const Success(15000000));
+    when(() => mockLedgerRepo.recordAssetBuy(any())).thenAnswer(
+      (_) async => Success(
+        LedgerTransaction(
+          id: 'tx-buy-pct',
+          txType: TransactionType.assetBuy,
+          occurredAt: now,
+          description: 'Buy BBCA',
+          baseCurrency: 'IDR',
+          txCurrency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+          entries: const [],
+        ),
+      ),
+    );
+
+    var submitted = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: InvestmentTradeFormSection(
+                mode: InvestmentEntryMode.buy,
+                accounts: [account],
+                categories: [category],
+                assets: [asset],
+                onSubmitted: () => submitted = true,
+                onError: (msg) => fail('Unexpected error: $msg'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Units / Shares'),
+      '100',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Unit Price'),
+      '10000',
+    );
+    await tester.tap(find.text('Fee (% of Gross)'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Brokerage Fee (% of Units × Price)'),
+      '0.15',
+    );
+    await tester.pumpAndSettle();
+
+    // 100 * 10,000 = 1,000,000; 0.15% = 1,500; total cash impact = 1,001,500
+    expect(find.text('Calculated Fee: IDR 1,500'), findsOneWidget);
+    expect(find.text('Total Cash Impact: -IDR 1,001,500'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Record Buy Order'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Record Buy Order'));
+    await tester.pumpAndSettle();
+
+    expect(submitted, isTrue);
+    final captured = verify(
+      () => mockLedgerRepo.recordAssetBuy(captureAny()),
+    ).captured.single as RecordAssetBuyCommand;
+    expect(captured.feeMinor, 1500);
   });
 
   testWidgets(
@@ -770,7 +1002,7 @@ void main() {
     final toField = tester.widget<TextField>(
       find.widgetWithText(TextField, 'Credited Amount'),
     );
-    expect(toField.controller?.text, '1600000');
+    expect(toField.controller?.text, '1,600,000');
   });
 
   testWidgets(
@@ -856,6 +1088,12 @@ void main() {
     final mockDailyAnalytics = _MockDailyAnalyticsRepository();
     final mockInvAnalytics = _MockInvestmentAnalyticsRepository();
     final mockMarketCache = _MockMarketCacheRepository();
+    when(
+      () => mockMarketCache.getSetting(
+        any(),
+        defaultValue: any(named: 'defaultValue'),
+      ),
+    ).thenAnswer((_) async => const Success(''));
 
     when(() => mockSync.latestSummary)
         .thenReturn(const MarketSyncSummary(state: MarketSyncState.completed));
@@ -902,6 +1140,7 @@ void main() {
       ),
       cashBalanceMinor: 50000,
       investedAssetsMinor: 50000,
+      investedCostBasisMinor: 50000,
     );
 
     final usdCoffeeTx = LedgerTransaction(
@@ -985,6 +1224,7 @@ void main() {
           investmentAnalyticsRepositoryProvider
               .overrideWithValue(mockInvAnalytics),
           marketCacheRepositoryProvider.overrideWithValue(mockMarketCache),
+          marketApiKeyStoreProvider.overrideWithValue(_FakeMarketApiKeyStore()),
           baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
           allFxRatesProvider.overrideWith((_) => Stream.value([usdToIdrRate])),
           allCategoriesProvider
@@ -1008,18 +1248,25 @@ void main() {
     await tester.pumpAndSettle();
 
     // Daily Overview: IDR accounts stay IDR only; USD accounts/tx show IDR + Actual USD.
-    expect(find.text('IDR 50.000.000'), findsOneWidget);
-    expect(find.text('IDR 1.600.000'), findsOneWidget);
+    expect(find.text('IDR 50,000,000'), findsOneWidget);
+    expect(find.text('IDR 1,600,000'), findsOneWidget);
     expect(find.text('Actual: USD 100.00'), findsOneWidget);
-    expect(find.text('-IDR 160.000'), findsOneWidget);
+    expect(find.text('-IDR 160,000'), findsOneWidget);
     expect(find.text('Actual: -USD 10.00'), findsOneWidget);
 
-    // Switch to Investments workspace and verify Brokerage card dual currency.
-    await tester.tap(find.text('Investments'));
+    // Switch to Investments workspace via hamburger drawer and verify Brokerage card dual currency.
+    await tester.tap(find.byTooltip('Workspaces').first);
     await tester.pumpAndSettle();
-    expect(find.text('IDR 16.000.000'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(WorkspaceDrawer),
+        matching: find.text('Investments'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('IDR 16,000,000'), findsOneWidget);
     expect(find.text('Actual: USD 1,000.00'), findsOneWidget);
-    expect(find.text('Cash: IDR 8.000.000'), findsOneWidget);
+    expect(find.text('Cash: IDR 8,000,000'), findsOneWidget);
 
     // Switch to Accounts tab and verify Account Reconcile Cards convert to IDR
     // with native Actual USD figures underneath.
@@ -1027,12 +1274,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Actual: USD 100.00'), findsOneWidget);
     expect(find.text('Actual: USD 1,000.00'), findsOneWidget);
-    expect(find.text('Buying Power: IDR 8.000.000'), findsOneWidget);
-    expect(find.text('Invested: IDR 8.000.000'), findsOneWidget);
+    expect(find.text('Buying Power'), findsOneWidget);
+    expect(find.text('Invested'), findsWidgets);
+    expect(find.text('IDR 8,000,000'), findsNWidgets(2));
     expect(find.text('Actual: USD 500.00'), findsNWidgets(2));
+    expect(find.text('Double-entry verified'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Buying Power')).dy,
+      lessThan(tester.getTopLeft(find.text('Invested').last).dy),
+    );
 
     // Switching menu currency persists selection and triggers FX sync.
-    await tester.tap(find.text('Base: IDR'));
+    await tester.tap(find.byTooltip('Switch base currency').hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.text('USD').last);
     await tester.pumpAndSettle();
@@ -1533,8 +1786,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('IDR 100.000'), findsOneWidget);
-    expect(find.text('-IDR 100.000'), findsNothing);
+    expect(find.text('IDR 100,000'), findsOneWidget);
+    expect(find.text('-IDR 100,000'), findsNothing);
     expect(find.text('Incl. subcategories'), findsOneWidget);
   });
 
@@ -2108,7 +2361,7 @@ void main() {
     expect(find.text('Investment Ledger'), findsOneWidget);
     expect(find.text('BBCA · Bank Central Asia'), findsOneWidget);
     expect(find.text('Fee / Tax'), findsOneWidget);
-    expect(find.text('IDR 15.000'), findsOneWidget);
+    expect(find.text('IDR 15,000'), findsOneWidget);
     expect(find.text('Units & Price'), findsOneWidget);
 
     await tester.scrollUntilVisible(find.text('Delete Entry'), 200);
@@ -2464,8 +2717,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('IDR 106.500'), findsOneWidget);
-    expect(find.text('Fee: IDR 6.500'), findsOneWidget);
+    expect(find.text('IDR 106,500'), findsOneWidget);
+    expect(find.text('Fee: IDR 6,500'), findsOneWidget);
 
     // 2) Tapping Transfer shows Transfer Fee & Total Debited and NO ref hex or Posted.
     await tester.tap(find.text('Top up Jago'));
@@ -2474,9 +2727,9 @@ void main() {
     expect(find.text('#9E2C1BAA'), findsNothing);
     expect(find.text('Posted'), findsNothing);
     expect(find.text('Transfer Fee'), findsOneWidget);
-    expect(find.text('-IDR 6.500'), findsOneWidget);
+    expect(find.text('-IDR 6,500'), findsOneWidget);
     expect(find.text('Total Debited'), findsOneWidget);
-    expect(find.text('-IDR 106.500'), findsOneWidget);
+    expect(find.text('-IDR 106,500'), findsOneWidget);
 
     // Tapping Edit on Move opens FastTransactionSheet with HeroMoneyInputField + all fields.
     await tester.tap(find.text('Edit'));
@@ -2592,7 +2845,7 @@ void main() {
       allCategoriesProvider.overrideWith((_) => Stream.value([food])),
       frequentExpenseCategoriesProvider
           .overrideWith((_) => Stream.value([food])),
-      dashboardScopeProvider.overrideWith((_) => DashboardScope.expenses),
+      activeWorkspaceProvider.overrideWith((_) => AppWorkspace.dailyExpenses),
     ];
 
     const screenSize = Size(390, 844);
@@ -2722,6 +2975,12 @@ void main() {
     final mockDailyAnalytics = _MockDailyAnalyticsRepository();
     final mockInvAnalytics = _MockInvestmentAnalyticsRepository();
     final mockMarketCache = _MockMarketCacheRepository();
+    when(
+      () => mockMarketCache.getSetting(
+        any(),
+        defaultValue: any(named: 'defaultValue'),
+      ),
+    ).thenAnswer((_) async => const Success(''));
     final mockRecurringRepo = _MockRecurringRepository();
 
     final now = DateTime.now();
@@ -2887,7 +3146,8 @@ void main() {
       '15000000',
     );
     await tester.pumpAndSettle();
-    expect(find.text('2000000'), findsOneWidget);
+    expect(find.text('15,000,000'), findsOneWidget);
+    expect(find.text('2,000,000'), findsOneWidget);
 
     await tester.tap(find.text('Approve & Post All Steps'));
     await tester.pumpAndSettle();
@@ -2952,6 +3212,12 @@ void main() {
     final mockDailyAnalytics = _MockDailyAnalyticsRepository();
     final mockInvAnalytics = _MockInvestmentAnalyticsRepository();
     final mockMarketCache = _MockMarketCacheRepository();
+    when(
+      () => mockMarketCache.getSetting(
+        any(),
+        defaultValue: any(named: 'defaultValue'),
+      ),
+    ).thenAnswer((_) async => const Success(''));
     final mockRecurringRepo = _MockRecurringRepository();
 
     final now = DateTime.now();
@@ -3008,6 +3274,7 @@ void main() {
           investmentAnalyticsRepositoryProvider
               .overrideWithValue(mockInvAnalytics),
           marketCacheRepositoryProvider.overrideWithValue(mockMarketCache),
+          marketApiKeyStoreProvider.overrideWithValue(_FakeMarketApiKeyStore()),
           recurringRepositoryProvider.overrideWithValue(mockRecurringRepo),
           clockTamperWarningProvider.overrideWith((_) => tamperMsg),
           baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
@@ -3036,5 +3303,1017 @@ void main() {
     expect(find.byType(RecurringWorkflowsScreen), findsOneWidget);
     expect(find.text('Clock Alert'), findsOneWidget);
     expect(find.text('Recurring auto-post paused'), findsOneWidget);
+  });
+
+  testWidgets(
+      'RecurringWorkflowsScreen search input filters workflows by name and clear restores all',
+      (tester) async {
+    final mockSync = _MockSyncService();
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockCategoryRepo = _MockCategoryRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final mockRecurringRepo = _MockRecurringRepository();
+
+    final bca = AccountWithBalance(
+      account: Account(
+        id: 'acc-bca',
+        name: 'Bank BCA',
+        accountType: AccountType.daily,
+        currency: 'IDR',
+        sortOrder: 0,
+        createdAt: DateTime.utc(2026, 12, 1),
+        updatedAt: DateTime.utc(2026, 12, 1),
+      ),
+      cashBalanceMinor: 5000000,
+      investedAssetsMinor: 0,
+    );
+
+    final netflix = RecurringWorkflow(
+      id: 'wf-netflix',
+      title: 'Netflix Family',
+      frequency: RecurrenceFrequency.monthly,
+      intervalCount: 1,
+      weekdays: const [],
+      dayOfMonth: 15,
+      startDate: DateTime.utc(2026, 12, 15),
+      nextRunAt: DateTime.utc(2026, 12, 15),
+      executionBehavior: ExecutionBehavior.autoPostSilently,
+      isActive: true,
+      createdAt: DateTime.utc(2026, 12, 2),
+      updatedAt: DateTime.utc(2026, 12, 2),
+      steps: const [
+        RecurringWorkflowStep(
+          id: 'step-n',
+          workflowId: 'wf-netflix',
+          sortOrder: 0,
+          stepType: WorkflowStepType.withdrawal,
+          amountMode: StepAmountMode.fixed,
+          amountMinor: 186000,
+          accountId: 'acc-bca',
+        ),
+      ],
+    );
+
+    final payday = RecurringWorkflow(
+      id: 'wf-payday',
+      title: 'Payday Split',
+      frequency: RecurrenceFrequency.monthly,
+      intervalCount: 1,
+      weekdays: const [],
+      dayOfMonth: 25,
+      startDate: DateTime.utc(2026, 12, 25),
+      nextRunAt: DateTime.utc(2026, 12, 25),
+      executionBehavior: ExecutionBehavior.askConfirmation,
+      isActive: false,
+      createdAt: DateTime.utc(2026, 12, 1),
+      updatedAt: DateTime.utc(2026, 12, 1),
+      steps: const [
+        RecurringWorkflowStep(
+          id: 'step-p',
+          workflowId: 'wf-payday',
+          sortOrder: 0,
+          stepType: WorkflowStepType.deposit,
+          amountMode: StepAmountMode.fixed,
+          amountMinor: 10000000,
+          accountId: 'acc-bca',
+        ),
+      ],
+    );
+
+    when(() => mockRecurringRepo.watchWorkflows())
+        .thenAnswer((_) => Stream.value([netflix, payday]));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          priceSyncServiceProvider.overrideWithValue(mockSync),
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          categoryRepositoryProvider.overrideWithValue(mockCategoryRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+          recurringRepositoryProvider.overrideWithValue(mockRecurringRepo),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          allFxRatesProvider.overrideWith((_) => Stream.value(const [])),
+          accountsWithBalancesProvider.overrideWith((_) => Stream.value([bca])),
+          allCategoriesProvider.overrideWith((_) => Stream.value(const [])),
+          allAssetsProvider.overrideWith((_) => Stream.value(const [])),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const RecurringWorkflowsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Netflix Family'), findsOneWidget);
+    expect(find.text('Payday Split'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search recurring records...'),
+      'netflix',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Netflix Family'), findsOneWidget);
+    expect(find.text('Payday Split'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Netflix Family'), findsOneWidget);
+    expect(find.text('Payday Split'), findsOneWidget);
+  });
+
+  testWidgets(
+      'CategoryExplorerScreen renders Stockbit-style Scoped Holdings grouped by account with Total Portfolio Value = Market Value and Invested label',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockCategoryRepo = _MockCategoryRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+
+    final now = DateTime.utc(2026, 12, 10);
+    final idxCat = Category(
+      id: 'cat-idx',
+      parentId: null,
+      name: 'IDX Stocks',
+      categoryType: CategoryType.investment,
+      depth: 0,
+      sortOrder: 0,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final idxRollup = CategoryRollup(
+      category: idxCat,
+      baseCurrency: 'IDR',
+      uninvestedCashMinor: 500000,
+      uninvestedCashByCurrency: const {'IDR': 500000},
+      totalInvestedMinor: 2000000,
+      currentPortfolioValueMinor: 2500000,
+      unrealizedPlMinor: 500000,
+      unrealizedPlPercent: Decimal.fromInt(25),
+      realizedPlMinor: 0,
+      totalDividendsMinor: 0,
+    );
+
+    final stockbitHolding = AssetHoldingSummary(
+      position: AssetPosition(
+        id: 'pos-1',
+        accountId: 'acc-stockbit',
+        categoryId: 'cat-idx',
+        assetId: 'asset-aadi',
+        unitsHeld: Decimal.fromInt(100),
+        totalCostBasisMinor: 1000000,
+        realizedPlMinor: 0,
+        totalDividendsMinor: 0,
+        currency: 'IDR',
+        updatedAt: now,
+      ),
+      asset: Asset(
+        id: 'asset-aadi',
+        ticker: 'AADI',
+        name: 'Adaro Minerals',
+        assetClass: AssetClass.stock,
+        currency: 'IDR',
+        priceSource: PriceSource.yahoo,
+        lastPrice: Decimal.fromInt(12500),
+        createdAt: now,
+        updatedAt: now,
+      ),
+      accountName: 'Stockbit RDN',
+      categoryName: 'IDX Stocks',
+      uninvestedCashMinor: 300000,
+      averageCostPerUnit: Decimal.fromInt(10000),
+      currentMarketValueMinor: 1250000,
+      unrealizedPlMinor: 250000,
+      unrealizedPlPercent: Decimal.fromInt(25),
+      baseCurrency: 'IDR',
+      currentMarketValueBaseMinor: 1250000,
+      totalCostBasisBaseMinor: 1000000,
+      unrealizedPlBaseMinor: 250000,
+      realizedPlBaseMinor: 0,
+      totalDividendsBaseMinor: 0,
+      principalInvestedMinor: 1000000,
+      principalInvestedBaseMinor: 1000000,
+    );
+
+    final bcaSekHolding = AssetHoldingSummary(
+      position: AssetPosition(
+        id: 'pos-2',
+        accountId: 'acc-bcasek',
+        categoryId: 'cat-idx',
+        assetId: 'asset-adro',
+        unitsHeld: Decimal.fromInt(100),
+        totalCostBasisMinor: 1000000,
+        realizedPlMinor: 0,
+        totalDividendsMinor: 0,
+        currency: 'IDR',
+        updatedAt: now,
+      ),
+      asset: Asset(
+        id: 'asset-adro',
+        ticker: 'ADRO',
+        name: 'Alamtri Resources',
+        assetClass: AssetClass.stock,
+        currency: 'IDR',
+        priceSource: PriceSource.yahoo,
+        lastPrice: Decimal.fromInt(12500),
+        createdAt: now,
+        updatedAt: now,
+      ),
+      accountName: 'BCA Sekuritas',
+      categoryName: 'IDX Stocks',
+      uninvestedCashMinor: 200000,
+      averageCostPerUnit: Decimal.fromInt(10000),
+      currentMarketValueMinor: 1250000,
+      unrealizedPlMinor: 250000,
+      unrealizedPlPercent: Decimal.fromInt(25),
+      baseCurrency: 'IDR',
+      currentMarketValueBaseMinor: 1250000,
+      totalCostBasisBaseMinor: 1000000,
+      unrealizedPlBaseMinor: 250000,
+      realizedPlBaseMinor: 0,
+      totalDividendsBaseMinor: 0,
+      principalInvestedMinor: 1000000,
+      principalInvestedBaseMinor: 1000000,
+    );
+
+    when(
+      () => mockLedgerRepo.watchTransactions(
+        from: any(named: 'from'),
+        to: any(named: 'to'),
+        categoryId: any(named: 'categoryId'),
+        accountId: any(named: 'accountId'),
+        types: any(named: 'types'),
+        limit: any(named: 'limit'),
+      ),
+    ).thenAnswer((_) => Stream.value(const []));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          categoryRepositoryProvider.overrideWithValue(mockCategoryRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          allFxRatesProvider.overrideWith((_) => Stream.value(const [])),
+          accountsWithBalancesProvider.overrideWith((_) => Stream.value(const [])),
+          allCategoriesProvider.overrideWith((_) => Stream.value([idxCat])),
+          categoryRollupFamily('cat-idx')
+              .overrideWith((_) => Stream.value(idxRollup)),
+          childCategoryRollupsFamily('cat-idx')
+              .overrideWith((_) => Stream.value(const [])),
+          holdingsInSubtreeFamily('cat-idx').overrideWith(
+            (_) => Stream.value([stockbitHolding, bcaSekHolding]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const CategoryExplorerScreen(categoryId: 'cat-idx'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('TOTAL PORTFOLIO VALUE'), findsOneWidget);
+    expect(find.text('TOTAL FOLDER VALUE'), findsNothing);
+    expect(find.text('IDR 2,500,000'), findsOneWidget);
+    expect(find.text('Invested'), findsNWidgets(3)); // header stat + 2 account sections
+    expect(find.text('Cost Basis'), findsNothing);
+
+    // Separate sections for each account + Stockbit column headers
+    expect(find.text('Stockbit RDN'), findsOneWidget);
+    expect(find.text('BCA Sekuritas'), findsOneWidget);
+    expect(find.text('Code'), findsNWidgets(2));
+    expect(find.text('Avg Price'), findsNWidgets(2));
+    expect(find.text('Current Price'), findsNWidgets(2));
+    expect(find.text('Gain'), findsNWidgets(2));
+    expect(find.text('AADI'), findsOneWidget);
+    expect(find.text('ADRO'), findsOneWidget);
+  });
+
+  testWidgets(
+      'InvestmentTradeFormSection rejects duplicate asset code on + New Asset and edits existing asset description',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.utc(2026, 12, 4);
+
+    final account = Account(
+      id: 'acc-rdn',
+      name: 'Stockbit RDN',
+      accountType: AccountType.investment,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final category = Category(
+      id: 'cat-idx',
+      name: 'IDX Stocks',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final existingBbca = Asset(
+      id: 'asset-bbca',
+      ticker: 'BBCA',
+      name: 'Bank BCA',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.yahoo,
+      lastPrice: Decimal.fromInt(9500),
+      createdAt: now,
+      updatedAt: now,
+    );
+    final updatedBbca = Asset(
+      id: 'asset-bbca',
+      ticker: 'BBCA',
+      name: 'Bank Central Asia',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.yahoo,
+      lastPrice: Decimal.fromInt(9500),
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    when(() => mockLedgerRepo.getAccountCashBalanceMinor('acc-rdn'))
+        .thenAnswer((_) async => const Success(50000000));
+    when(
+      () => mockInvRepo.updateAsset(
+        assetId: 'asset-bbca',
+        ticker: 'BBCA',
+        name: 'Bank Central Asia',
+      ),
+    ).thenAnswer((_) async => Success(updatedBbca));
+
+    String? errorMsg;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: InvestmentTradeFormSection(
+                mode: InvestmentEntryMode.buy,
+                accounts: [account],
+                categories: [category],
+                assets: [existingBbca],
+                onSubmitted: () {},
+                onError: (msg) => errorMsg = msg,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1) Edit existing selected asset description via pencil icon.
+    await tester.tap(find.byTooltip('Edit asset name & code'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Asset'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Asset Name / Description'),
+      'Bank Central Asia',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    verify(
+      () => mockInvRepo.updateAsset(
+        assetId: 'asset-bbca',
+        ticker: 'BBCA',
+        name: 'Bank Central Asia',
+      ),
+    ).called(1);
+    expect(find.text('Edit Asset'), findsNothing);
+
+    // 2) Switch to + New Asset and enter duplicate ticker BBCA -> inline error + submit error.
+    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('+ New Asset (enter code & name)').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Asset Code / Ticker'),
+      'bbca',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Asset Name'),
+      'Bank Central Asia',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Already inputted (Bank BCA)'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Units / Shares'),
+      '10',
+    );
+    await tester.enterText(find.byType(HeroMoneyInputField), '9500');
+    await tester.ensureVisible(find.text('Record Buy Order'));
+    await tester.tap(find.text('Record Buy Order'));
+    await tester.pumpAndSettle();
+
+    expect(
+      errorMsg,
+      contains('Asset "BBCA" (Bank BCA) is already inputted'),
+    );
+    verifyNever(() => mockLedgerRepo.recordAssetBuy(any()));
+  });
+
+  testWidgets(
+      'Investment category card vertically centers folder icon and name alongside value and P/L badge',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockCategoryRepo = _MockCategoryRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.utc(2026, 12, 16);
+
+    final invCat = Category(
+      id: 'cat-idx',
+      name: 'IDX Blue Chips',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final invRollup = CategoryRollup(
+      category: invCat,
+      baseCurrency: 'IDR',
+      uninvestedCashMinor: 1000000,
+      uninvestedCashByCurrency: const {'IDR': 1000000},
+      totalInvestedMinor: 5000000,
+      currentPortfolioValueMinor: 5500000,
+      spentThisMonthMinor: 0,
+      effectiveMonthlyBudgetCapMinor: null,
+      unrealizedPlMinor: 500000,
+      unrealizedPlPercent: Decimal.parse('12.5'),
+      realizedPlMinor: 0,
+      totalDividendsMinor: 0,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          categoryRepositoryProvider.overrideWithValue(mockCategoryRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          activeWorkspaceProvider.overrideWith((_) => AppWorkspace.investments),
+          rootCategoryRollupsProvider
+              .overrideWith((_) => Stream.value([invRollup])),
+          dailyCashFlowPeriodFamily(
+            (monthStart: DateTime.utc(2026, 12, 1), accountId: null),
+          ).overrideWith(
+            (_) => Stream.value(
+              DailyCashFlowSummary(
+                baseCurrency: 'IDR',
+                monthStart: DateTime.utc(2026, 12, 1),
+                carriedOverMinor: 0,
+                monthlyInflowMinor: 0,
+                monthlyOutflowMinor: 0,
+                availableDailyCashMinor: 0,
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const CategoryExplorerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final iconCenterY = tester.getCenter(find.byIcon(Icons.folder_outlined)).dy;
+    final nameCenterY = tester.getCenter(find.text('IDX Blue Chips')).dy;
+    final valueCenterY = tester.getCenter(find.text('IDR 5,500,000').last).dy;
+    final plCenterY = tester.getCenter(find.text('+12.5%').last).dy;
+    expect(find.text('IDR 6,500,000'), findsNothing);
+    final rightMidY = (valueCenterY + plCenterY) / 2;
+
+    expect((iconCenterY - rightMidY).abs(), lessThan(2.5));
+    expect((nameCenterY - rightMidY).abs(), lessThan(2.5));
+    expect(iconCenterY, greaterThan(valueCenterY));
+    expect(iconCenterY, lessThan(plCenterY));
+  });
+
+  testWidgets(
+      'RootCategoryBreakdownList shows native P/L or FX pending for open holdings and Cash only when uninvested',
+      (tester) async {
+    final now = DateTime.utc(2026, 12, 17);
+    final nativePlCat = Category(
+      id: 'cat-us',
+      name: 'US Tech',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final mixedMissingCat = Category(
+      id: 'cat-mix',
+      name: 'Global Mix',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final cashOnlyCat = Category(
+      id: 'cat-cash',
+      name: 'Idle Bucket',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final rollups = [
+      CategoryRollup(
+        category: nativePlCat,
+        baseCurrency: 'IDR',
+        uninvestedCashMinor: 0,
+        uninvestedCashByCurrency: const {},
+        totalInvestedMinor: 0,
+        currentPortfolioValueMinor: 0,
+        unrealizedPlMinor: 0,
+        unrealizedPlPercent: Decimal.fromInt(15),
+        realizedPlMinor: 0,
+        totalDividendsMinor: 0,
+        hasMissingFxRate: true,
+        hasOpenPositions: true,
+      ),
+      CategoryRollup(
+        category: mixedMissingCat,
+        baseCurrency: 'IDR',
+        uninvestedCashMinor: 0,
+        uninvestedCashByCurrency: const {},
+        totalInvestedMinor: 0,
+        currentPortfolioValueMinor: 0,
+        unrealizedPlMinor: 0,
+        unrealizedPlPercent: Decimal.zero,
+        realizedPlMinor: 0,
+        totalDividendsMinor: 0,
+        hasMissingFxRate: true,
+        hasOpenPositions: true,
+      ),
+      CategoryRollup(
+        category: cashOnlyCat,
+        baseCurrency: 'IDR',
+        uninvestedCashMinor: 250000,
+        uninvestedCashByCurrency: const {'IDR': 250000},
+        totalInvestedMinor: 0,
+        currentPortfolioValueMinor: 0,
+        unrealizedPlMinor: 0,
+        unrealizedPlPercent: Decimal.zero,
+        realizedPlMinor: 0,
+        totalDividendsMinor: 0,
+        hasMissingFxRate: false,
+        hasOpenPositions: false,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: RootCategoryBreakdownList(
+                rollups: rollups,
+                onSelectCategory: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('+15% P/L'), findsOneWidget);
+    expect(find.text('FX pending'), findsOneWidget);
+    expect(find.text('Cash: 250,000'), findsOneWidget);
+  });
+
+  testWidgets(
+      'AppTabHeader places currency selector to the left of action and settings icons and lists expanded currencies',
+      (tester) async {
+    String? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: AppTabHeader(
+            title: 'Overview',
+            baseCurrency: 'IDR',
+            onSelectCurrency: (c) => picked = c,
+            onOpenSettings: () {},
+            actions: [
+              AppHeaderIconButton(
+                icon: Icons.event_repeat_outlined,
+                tooltip: 'Scheduled Records',
+                onTap: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final currencyLeft =
+        tester.getTopLeft(find.byTooltip('Switch base currency')).dx;
+    final actionLeft = tester.getTopLeft(find.byTooltip('Scheduled Records')).dx;
+    final settingsLeft = tester.getTopLeft(find.byTooltip('Settings')).dx;
+
+    expect(currencyLeft, lessThan(actionLeft));
+    expect(actionLeft, lessThan(settingsLeft));
+
+    await tester.tap(find.byTooltip('Switch base currency'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('JPY'), findsOneWidget);
+    expect(find.text('GBP'), findsOneWidget);
+    await tester.tap(find.text('JPY'));
+    await tester.pumpAndSettle();
+    expect(picked, 'JPY');
+  });
+
+  testWidgets(
+      'giant IDR numbers use FittedBox scaleDown cleanly at 360px width without overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const giantMinor = 125000000000000;
+    final now = DateTime.utc(2026, 4, 1);
+    final rollup = CategoryRollup(
+      category: Category(
+        id: 'cat_giant_inv',
+        name: 'Long Term Equities Portfolio',
+        categoryType: CategoryType.investment,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      baseCurrency: 'IDR',
+      uninvestedCashMinor: giantMinor,
+      uninvestedCashByCurrency: const {'IDR': giantMinor},
+      totalInvestedMinor: giantMinor,
+      currentPortfolioValueMinor: giantMinor * 2,
+      unrealizedPlMinor: giantMinor,
+      unrealizedPlPercent: Decimal.parse('100.00'),
+      realizedPlMinor: giantMinor,
+      totalDividendsMinor: giantMinor,
+      spentThisMonthMinor: giantMinor,
+      effectiveMonthlyBudgetCapMinor: giantMinor * 2,
+      hasOpenPositions: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  const DailyCashHeroCard(
+                    baseCurrency: 'IDR',
+                    availableDailyCashMinor: giantMinor,
+                    carriedOverMinor: giantMinor,
+                    prevMonthShortName: 'Mar',
+                    monthlyInflowMinor: giantMinor,
+                    monthlyOutflowMinor: giantMinor,
+                  ),
+                  const SizedBox(height: 12),
+                  InvestmentPortfolioHeroCard(
+                    baseCurrency: 'IDR',
+                    buyingPowerMinor: giantMinor,
+                    marketValueMinor: giantMinor * 2,
+                    investedCostBasisMinor: giantMinor,
+                    totalPlMinor: giantMinor,
+                    plPercent: Decimal.parse('100.00'),
+                  ),
+                  const SizedBox(height: 12),
+                  CategoryRollupHeaderCard(rollup: rollup),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(FittedBox), findsWidgets);
+    expect(find.textContaining('125'), findsWidgets);
+  });
+
+  testWidgets(
+      'HeroMoneyInputField and DecimalInputField format separators by currency and reformat on currency change',
+      (tester) async {
+    final heroCtrl = TextEditingController();
+    final feeCtrl = TextEditingController();
+    addTearDown(() {
+      heroCtrl.dispose();
+      feeCtrl.dispose();
+    });
+
+    var activeCurrency = 'IDR';
+    late StateSetter setHostState;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              setHostState = setState;
+              return Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    HeroMoneyInputField(
+                      controller: heroCtrl,
+                      currencyCode: activeCurrency,
+                    ),
+                    const SizedBox(height: 12),
+                    DecimalInputField(
+                      controller: feeCtrl,
+                      currencyPrefix: activeCurrency,
+                      label: 'Fee',
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '1000000');
+    await tester.enterText(find.widgetWithText(TextField, 'Fee'), '25000');
+    await tester.pumpAndSettle();
+
+    expect(heroCtrl.text, '1,000,000');
+    expect(feeCtrl.text, '25,000');
+
+    setHostState(() => activeCurrency = 'USD');
+    await tester.pumpAndSettle();
+
+    expect(heroCtrl.text, '1,000,000');
+    expect(feeCtrl.text, '25,000');
+
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '5000.25');
+    await tester.pumpAndSettle();
+    expect(heroCtrl.text, '5,000.25');
+
+    setHostState(() => activeCurrency = 'IDR');
+    await tester.pumpAndSettle();
+    expect(heroCtrl.text, '5,000');
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Amount'),
+      'Rp 1000000',
+    );
+    await tester.pumpAndSettle();
+    expect(heroCtrl.text, '1,000,000');
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Amount'),
+      'hello',
+    );
+    await tester.pumpAndSettle();
+    expect(heroCtrl.text, '');
+  });
+
+  testWidgets(
+      'Plain DecimalInputField sanitizes letters and invalid text does not silently post 0 fee',
+      (tester) async {
+    final pctCtrl = TextEditingController();
+    addTearDown(pctCtrl.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: DecimalInputField(
+              controller: pctCtrl,
+              currencyPrefix: '%',
+              label: 'Brokerage Fee (%)',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Brokerage Fee (%)'),
+      'word',
+    );
+    await tester.pumpAndSettle();
+    expect(pctCtrl.text, '');
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Brokerage Fee (%)'),
+      'Rp 0.25',
+    );
+    await tester.pumpAndSettle();
+    expect(pctCtrl.text, '0.25');
+  });
+
+  testWidgets(
+      'AppTabHeader shows single hamburger workspace trigger with active label and renders WorkspaceDrawer options',
+      (tester) async {
+    var opened = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            drawer: WorkspaceDrawer(
+              selectedWorkspace: AppWorkspace.dailyExpenses,
+              onSelectWorkspace: (_) {},
+            ),
+            body: Builder(
+              builder: (context) => AppTabHeader(
+                title: 'Overview',
+                baseCurrency: 'IDR',
+                workspaceLabel: AppWorkspace.dailyExpenses.label,
+                onOpenWorkspaceDrawer: () {
+                  opened = true;
+                  WorkspaceDrawerHost.open(context);
+                },
+                onSelectCurrency: (_) {},
+                onOpenSettings: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Workspaces'), findsOneWidget);
+    expect(find.text('Daily Expenses'), findsOneWidget);
+    expect(find.text('Investments'), findsNothing);
+
+    await tester.tap(find.byTooltip('Workspaces'));
+    await tester.pumpAndSettle();
+    expect(opened, isTrue);
+    expect(find.byType(WorkspaceDrawer), findsOneWidget);
+    expect(find.text('Investments'), findsOneWidget);
+  });
+
+  testWidgets(
+      'InvestmentTradeFormSection Sell mode requires account, shows available sellable units per account, supports Max, and rejects oversell',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.utc(2026, 12, 17);
+
+    final rdn = Account(
+      id: 'acc-rdn',
+      name: 'Stockbit RDN',
+      accountType: AccountType.investment,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final sekuritas = Account(
+      id: 'acc-sek',
+      name: 'BCA Sekuritas',
+      accountType: AccountType.investment,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final idxCat = Category(
+      id: 'cat-idx',
+      name: 'IDX Stocks',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final bbca = Asset(
+      id: 'asset-bbca',
+      ticker: 'BBCA',
+      name: 'Bank Central Asia',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.yahoo,
+      lastPrice: Decimal.fromInt(9500),
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    when(
+      () => mockInvRepo.getPosition(
+        accountId: 'acc-rdn',
+        categoryId: 'cat-idx',
+        assetId: 'asset-bbca',
+      ),
+    ).thenAnswer(
+      (_) async => Success(
+        AssetPosition(
+          id: 'pos-1',
+          accountId: 'acc-rdn',
+          categoryId: 'cat-idx',
+          assetId: 'asset-bbca',
+          unitsHeld: Decimal.parse('125.5'),
+          totalCostBasisMinor: 1000000,
+          realizedPlMinor: 0,
+          totalDividendsMinor: 0,
+          currency: 'IDR',
+          updatedAt: now,
+        ),
+      ),
+    );
+    when(
+      () => mockInvRepo.getPosition(
+        accountId: 'acc-sek',
+        categoryId: 'cat-idx',
+        assetId: 'asset-bbca',
+      ),
+    ).thenAnswer((_) async => const Success(null));
+
+    String? errorMsg;
+    var submitted = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+          accountsWithBalancesProvider.overrideWith((_) => Stream.value([])),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: InvestmentTradeFormSection(
+                mode: InvestmentEntryMode.sell,
+                accounts: [rdn, sekuritas],
+                categories: [idxCat],
+                assets: [bbca],
+                onSubmitted: () => submitted = true,
+                onError: (msg) => errorMsg = msg,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Available to sell: 125.5 BBCA'), findsOneWidget);
+    expect(find.text('Max'), findsOneWidget);
+    expect(find.textContaining('Buying Power:'), findsNothing);
+    expect(find.text('+ New Asset (enter code & name)'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Units / Shares'),
+      '150',
+    );
+    await tester.enterText(find.byType(HeroMoneyInputField), '9500');
+    await tester.ensureVisible(find.text('Record Sell Order'));
+    await tester.tap(find.text('Record Sell Order'));
+    await tester.pumpAndSettle();
+
+    expect(submitted, isFalse);
+    expect(
+      errorMsg,
+      'Insufficient units to sell. Available in Stockbit RDN: 125.5 BBCA.',
+    );
+
+    await tester.ensureVisible(find.text('Max'));
+    await tester.tap(find.text('Max'));
+    await tester.pumpAndSettle();
+    final unitsField = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Units / Shares'),
+    );
+    expect(unitsField.controller?.text, '125.5');
+
+    // Switching to second account updates available sellable units cleanly.
+    await tester.ensureVisible(find.text('Stockbit RDN (IDR)'));
+    await tester.tap(find.text('Stockbit RDN (IDR)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('BCA Sekuritas (IDR)').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Available to sell: 0 BBCA'), findsOneWidget);
+    expect(find.text('Max'), findsNothing);
   });
 }

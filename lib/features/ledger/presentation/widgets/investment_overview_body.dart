@@ -260,6 +260,7 @@ class _BrokerageCard extends StatelessWidget {
             nativeCurrency: item.account.currency,
             baseCurrency: baseCurrency,
             fxTable: fxTable,
+            shrinkToFit: true,
             crossAxisAlignment: CrossAxisAlignment.start,
             primaryStyle: AppTypography.titleMd(
               color: colors.onSurface,
@@ -269,6 +270,7 @@ class _BrokerageCard extends StatelessWidget {
           const SizedBox(height: 2),
           MoneyText(
             cashResolved.primary,
+            shrinkToFit: true,
             style: AppTypography.labelSm(
               color: colors.onSurfaceMuted,
               tabular: true,

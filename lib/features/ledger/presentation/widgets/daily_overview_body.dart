@@ -127,6 +127,7 @@ class DailyOverviewBody extends StatelessWidget {
                           nativeCurrency: item.account.currency,
                           baseCurrency: baseCurrency,
                           fxTable: fxTable,
+                          shrinkToFit: true,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           primaryStyle: AppTypography.titleMd(
                             color: item.cashBalanceMinor < 0

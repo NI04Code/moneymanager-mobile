@@ -6,6 +6,7 @@ import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_filter_pill.dart';
 import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
+import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/categories/domain/utils/category_tree_builder.dart';
@@ -64,10 +65,10 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
         (sum, e) => sum + e.amountMinor.abs(),
       );
       if (totalMinor > 0) {
-        _amountCtrl.text = DecimalMath.minorUnitsToDecimal(
+        _amountCtrl.text = MoneyFormatter.formatEditableMinorUnits(
           totalMinor,
           initial.txCurrency,
-        ).toString();
+        );
       }
       _descCtrl.text = initial.description;
       _selectedDate = initial.occurredAt.toLocal();
@@ -184,12 +185,15 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
       widget.onError('Select both account and category.');
       return;
     }
-    final dec = Decimal.tryParse(_amountCtrl.text.trim());
+    final account = widget.accounts.firstWhere((a) => a.id == _accountId);
+    final dec = MoneyFormatter.parseDecimalInput(
+      _amountCtrl.text,
+      currencyCode: account.currency,
+    );
     if (dec == null || (!widget.isAdjustment && dec <= Decimal.zero)) {
       widget.onError('Enter a valid amount.');
       return;
     }
-    final account = widget.accounts.firstWhere((a) => a.id == _accountId);
     final minor = DecimalMath.decimalToMinorUnits(dec, account.currency);
     final initial = widget.initialTransaction;
     final occurredAt = initial == null

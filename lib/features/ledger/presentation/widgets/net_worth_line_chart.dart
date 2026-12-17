@@ -67,7 +67,13 @@ class NetWorthLineChart extends StatelessWidget {
   }
 
   List<String> _pickAxisLabels(List<NetWorthSeriesPoint> pts) {
-    final fmt = DateFormat('MMM');
+    final spanDays =
+        pts.last.monthStart.difference(pts.first.monthStart).inDays.abs();
+    final fmt = spanDays <= 45
+        ? DateFormat('d MMM')
+        : spanDays > 400
+            ? DateFormat('MMM yy')
+            : DateFormat('MMM');
     if (pts.length <= 6) {
       return pts.map((p) => fmt.format(p.monthStart)).toList(growable: false);
     }

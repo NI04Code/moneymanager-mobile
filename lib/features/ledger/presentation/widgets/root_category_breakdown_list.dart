@@ -1,6 +1,8 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
+import 'package:moneymanager_mobile/core/theme/category_icons.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/money_text.dart';
@@ -55,6 +57,12 @@ class RootCategoryBreakdownList extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    Icon(
+                      resolveCategoryIcon(rollup.category.icon),
+                      size: 18,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
                         rollup.category.name,
@@ -64,19 +72,24 @@ class RootCategoryBreakdownList extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
-                    MoneyText(
-                      MoneyFormatter.formatMinorUnits(
-                        isInvestment
-                            ? rollup.totalValueMinor
-                            : (rollup.category.categoryType ==
-                                    CategoryType.expense
-                                ? rollup.spentThisMonthMinor
-                                : rollup.totalValueMinor),
-                        rollup.baseCurrency,
-                      ),
-                      style: AppTypography.titleMd(
-                        color: colors.onSurface,
-                        tabular: true,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 185),
+                      child: MoneyText(
+                        MoneyFormatter.formatMinorUnits(
+                          isInvestment
+                              ? rollup.currentPortfolioValueMinor
+                              : (rollup.category.categoryType ==
+                                      CategoryType.expense
+                                  ? rollup.spentThisMonthMinor
+                                  : rollup.totalValueMinor),
+                          rollup.baseCurrency,
+                        ),
+                        shrinkToFit: true,
+                        textAlign: TextAlign.end,
+                        style: AppTypography.titleMd(
+                          color: colors.onSurface,
+                          tabular: true,
+                        ),
                       ),
                     ),
                   ],
@@ -93,7 +106,13 @@ class RootCategoryBreakdownList extends StatelessWidget {
                             variant: LedgerBadgeVariant.neutral,
                           ),
                           const SizedBox(width: AppSpacing.xs),
-                          if (isInvestment && rollup.totalInvestedMinor > 0)
+                          if (isInvestment &&
+                              (rollup.totalInvestedMinor > 0 ||
+                                  rollup.currentPortfolioValueMinor > 0 ||
+                                  (rollup.hasOpenPositions &&
+                                      (!rollup.hasMissingFxRate ||
+                                          rollup.unrealizedPlPercent !=
+                                              Decimal.zero))))
                             LedgerBadge(
                               label:
                                   '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}% P/L',
@@ -101,6 +120,13 @@ class RootCategoryBreakdownList extends StatelessWidget {
                                   ? LedgerBadgeVariant.gain
                                   : LedgerBadgeVariant.loss,
                               tabular: true,
+                            )
+                          else if (isInvestment &&
+                              rollup.hasOpenPositions &&
+                              rollup.hasMissingFxRate)
+                            const LedgerBadge(
+                              label: 'FX pending',
+                              variant: LedgerBadgeVariant.neutral,
                             )
                           else if (isInvestment)
                             Flexible(
