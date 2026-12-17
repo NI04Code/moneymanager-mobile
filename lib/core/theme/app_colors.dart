@@ -68,6 +68,12 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color onWarningContainer;
   final Color scrim;
 
+  /// Launch splash colors matched verbatim to the light/dark launcher icon art.
+  static const Color splashLightBackground = Color(0xFFF7F8F3);
+  static const Color splashDarkBackground = Color(0xFF11141B);
+  static const Color splashDarkAccent = Color(0xFF7C94FF);
+  static const Color splashDarkTrack = Color(0xFF232836);
+
   static const AppColors light = AppColors(
     primary: Color(0xFF1E40AF),
     onPrimary: Color(0xFFFFFFFF),

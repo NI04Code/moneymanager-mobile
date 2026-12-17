@@ -19,6 +19,26 @@ final class CurrencySpec {
   BigInt get scaleFactor => BigInt.from(10).pow(minorDigits);
   Decimal get decimalScaleFactor => Decimal.fromBigInt(scaleFactor);
 
+  /// Frequently used ISO 4217 display currencies supported by Frankfurter FX.
+  static const List<String> commonDisplayCurrencies = [
+    'IDR',
+    'USD',
+    'SGD',
+    'EUR',
+    'GBP',
+    'JPY',
+    'AUD',
+    'MYR',
+    'THB',
+    'CNY',
+    'HKD',
+    'KRW',
+    'CAD',
+    'CHF',
+    'INR',
+    'PHP',
+  ];
+
   static const Map<String, CurrencySpec> _known = {
     'IDR': CurrencySpec(code: 'IDR', symbol: 'Rp', minorDigits: 0),
     'JPY': CurrencySpec(code: 'JPY', symbol: '¥', minorDigits: 0),
@@ -34,6 +54,9 @@ final class CurrencySpec {
     'CNY': CurrencySpec(code: 'CNY', symbol: '¥', minorDigits: 2),
     'CHF': CurrencySpec(code: 'CHF', symbol: 'CHF', minorDigits: 2),
     'THB': CurrencySpec(code: 'THB', symbol: '฿', minorDigits: 2),
+    'CAD': CurrencySpec(code: 'CAD', symbol: r'C$', minorDigits: 2),
+    'INR': CurrencySpec(code: 'INR', symbol: '₹', minorDigits: 2),
+    'PHP': CurrencySpec(code: 'PHP', symbol: '₱', minorDigits: 2),
     'BHD': CurrencySpec(code: 'BHD', symbol: 'BD', minorDigits: 3),
     'KWD': CurrencySpec(code: 'KWD', symbol: 'KD', minorDigits: 3),
   };

@@ -4,10 +4,16 @@ import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 
 /// Precision money & unit formatting helpers with zero `double` conversion.
 ///
-/// Uses Minimalist Ledger ISO-prefix formatting (`IDR 485.250.000`,
-/// `USD 9,140.25`) by default so multi-currency figures align cleanly.
+/// Uses Minimalist Ledger ISO-prefix formatting (`IDR 485,250,000`,
+/// `USD 9,140.25`) consistently across all currencies (`,` thousands, `.` decimals).
 abstract final class MoneyFormatter {
-  /// Formats minor units in ISO-prefix style (`150000` IDR -> `IDR 150.000`,
+  /// Thousand separator used for displaying and editing all currencies.
+  static String thousandSeparatorFor(String currencyCode) => ',';
+
+  /// Decimal separator used for displaying and editing all currencies.
+  static String decimalSeparatorFor(String currencyCode) => '.';
+
+  /// Formats minor units in ISO-prefix style (`150000` IDR -> `IDR 150,000`,
   /// `-1250` USD -> `-USD 12.50`, or compact `-$12.50` when [useSymbol] is true).
   static String formatMinorUnits(
     int minorUnits,
@@ -18,14 +24,13 @@ abstract final class MoneyFormatter {
   }) {
     final spec = CurrencySpec.of(currencyCode);
     final decimalValue = DecimalMath.minorUnitsToDecimal(minorUnits, spec.code);
-    final usesDotThousands = spec.code == 'IDR';
     final formattedNumber = formatDecimal(
       decimalValue,
       minFractionDigits: spec.minorDigits,
       maxFractionDigits: spec.minorDigits,
       showPlusSign: showPlusSign,
-      thousandSeparator: usesDotThousands ? '.' : ',',
-      decimalSeparator: usesDotThousands ? ',' : '.',
+      thousandSeparator: ',',
+      decimalSeparator: '.',
     );
 
     if (!showSymbol) return formattedNumber;
@@ -66,7 +71,7 @@ abstract final class MoneyFormatter {
       fracPart = fracPart.padRight(minFractionDigits, '0');
     }
 
-    final groupedInt = _groupThousands(intPart, thousandSeparator);
+    final groupedInt = groupThousands(intPart, thousandSeparator);
     final sign = isNegative
         ? '-'
         : (showPlusSign && value > Decimal.zero ? '+' : '');
@@ -74,6 +79,39 @@ abstract final class MoneyFormatter {
     return fracPart.isEmpty
         ? '$sign$groupedInt'
         : '$sign$groupedInt$decimalSeparator$fracPart';
+  }
+
+  /// Formats [value] for prefilling editable money inputs in [currencyCode]
+  /// (e.g. `150000` IDR -> `150,000`, `5000.25` USD -> `5,000.25`).
+  static String formatEditableDecimal(
+    Decimal value,
+    String currencyCode, {
+    int? maxFractionDigits,
+  }) {
+    final spec = CurrencySpec.of(currencyCode);
+    final maxFrac = maxFractionDigits ??
+        (spec.minorDigits > 0 ? spec.minorDigits : 8);
+    return formatDecimal(
+      value,
+      minFractionDigits: 0,
+      maxFractionDigits: maxFrac,
+      thousandSeparator: ',',
+      decimalSeparator: '.',
+    );
+  }
+
+  /// Formats integer [minorUnits] for prefilling editable money inputs.
+  static String formatEditableMinorUnits(int minorUnits, String currencyCode) {
+    final dec = DecimalMath.minorUnitsToDecimal(minorUnits, currencyCode);
+    return formatEditableDecimal(dec, currencyCode);
+  }
+
+  /// Parses an editable number string that may contain `,` thousand separators
+  /// into a [Decimal].
+  static Decimal? parseDecimalInput(String raw, {String? currencyCode}) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    return Decimal.tryParse(trimmed.replaceAll(',', ''));
   }
 
   /// Formats an integer minor-unit amount concisely for dense chart/legend
@@ -115,7 +153,9 @@ abstract final class MoneyFormatter {
     );
   }
 
-  static String _groupThousands(String digits, String separator) {
+  /// Inserts [separator] every three digits from the right into an unsigned
+  /// integer digit string.
+  static String groupThousands(String digits, String separator) {
     if (digits.length <= 3) return digits;
     final buffer = StringBuffer();
     final rem = digits.length % 3;

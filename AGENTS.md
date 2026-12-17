@@ -106,3 +106,4 @@ Every schema change MUST run cleanly on an already-installed, populated live app
 - **Database Integration Tests:** Test Drift DAOs and recursive CTE queries using an in-memory SQLite database (`NativeDatabase.memory()`) to verify nested rollups and foreign-key constraints.
 - **File Size & Focus:** Keep widgets modular (<200 lines). Extract form sections and ledger row tiles into dedicated widgets.
 - **Error Handling:** Never swallow exceptions silently in ledger writes. Return typed `Result<Success, Failure>` objects from repositories so the presentation layer can display actionable feedback.
+- **`flutter-unslop` Policy:** Do not run `flutter-unslop` (`slop.cjs`) automatically in routine verification loops; only run it when explicitly requested by the user.

@@ -96,6 +96,7 @@ class ConvertedMoneyText extends ConsumerWidget {
     this.actualStyle,
     this.crossAxisAlignment = CrossAxisAlignment.end,
     this.textAlign,
+    this.shrinkToFit = false,
   });
 
   final int amountMinor;
@@ -109,6 +110,7 @@ class ConvertedMoneyText extends ConsumerWidget {
   final TextStyle? actualStyle;
   final CrossAxisAlignment crossAxisAlignment;
   final TextAlign? textAlign;
+  final bool shrinkToFit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -124,11 +126,19 @@ class ConvertedMoneyText extends ConsumerWidget {
       prefix: prefix,
     );
 
+    final fitAlign = crossAxisAlignment == CrossAxisAlignment.end
+        ? Alignment.centerRight
+        : crossAxisAlignment == CrossAxisAlignment.center
+            ? Alignment.center
+            : Alignment.centerLeft;
+
     if (resolved.actual == null || isPrivate) {
       return MoneyText(
         resolved.primary,
         style: primaryStyle,
         textAlign: textAlign,
+        shrinkToFit: shrinkToFit,
+        fitAlignment: fitAlign,
       );
     }
 
@@ -140,6 +150,8 @@ class ConvertedMoneyText extends ConsumerWidget {
           resolved.primary,
           style: primaryStyle,
           textAlign: textAlign,
+          shrinkToFit: shrinkToFit,
+          fitAlignment: fitAlign,
         ),
         const SizedBox(height: 1),
         MoneyText(
@@ -150,6 +162,8 @@ class ConvertedMoneyText extends ConsumerWidget {
                 tabular: true,
               ),
           textAlign: textAlign,
+          shrinkToFit: shrinkToFit,
+          fitAlignment: fitAlign,
         ),
       ],
     );

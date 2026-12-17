@@ -175,6 +175,7 @@ abstract final class DecimalMath {
     List<TradeReplayEntry> trades,
   ) {
     var unitsHeld = Decimal.zero;
+    var principalInvestedMinor = 0;
     var costBasisMinor = 0;
     var realizedPlMinor = 0;
     var dividendsMinor = 0;
@@ -185,6 +186,7 @@ abstract final class DecimalMath {
         case 'buy':
           final costDelta = t.grossAmountMinor + t.feeMinor;
           unitsHeld += t.units;
+          principalInvestedMinor += t.grossAmountMinor;
           costBasisMinor += costDelta;
           updates.add(
             TradeReplayRecordUpdate(
@@ -195,6 +197,11 @@ abstract final class DecimalMath {
           );
         case 'sell':
           if (unitsHeld < t.units) return null;
+          final soldPrincipal = computeWeightedAverageSoldCostBasisMinor(
+            totalCostBasisMinor: principalInvestedMinor,
+            unitsHeld: unitsHeld,
+            unitsSold: t.units,
+          );
           final soldBasis = computeWeightedAverageSoldCostBasisMinor(
             totalCostBasisMinor: costBasisMinor,
             unitsHeld: unitsHeld,
@@ -202,6 +209,7 @@ abstract final class DecimalMath {
           );
           final realized = t.netCashImpactMinor - soldBasis;
           unitsHeld -= t.units;
+          principalInvestedMinor -= soldPrincipal;
           costBasisMinor -= soldBasis;
           realizedPlMinor += realized;
           updates.add(
@@ -225,11 +233,31 @@ abstract final class DecimalMath {
 
     return TradeReplaySnapshot(
       unitsHeld: unitsHeld,
+      principalInvestedMinor: principalInvestedMinor,
       totalCostBasisMinor: costBasisMinor,
       realizedPlMinor: realizedPlMinor,
       totalDividendsMinor: dividendsMinor,
       recordUpdates: updates,
     );
+  }
+
+  /// Computes remaining ex-fee invested principal per `positionId` from an
+  /// ordered sequence of `(positionId, entry)` trade rows.
+  static Map<String, int> computePrincipalInvestedByPosition(
+    Iterable<({String positionId, TradeReplayEntry entry})> rows,
+  ) {
+    final grouped = <String, List<TradeReplayEntry>>{};
+    for (final row in rows) {
+      grouped.putIfAbsent(row.positionId, () => []).add(row.entry);
+    }
+    final result = <String, int>{};
+    for (final entry in grouped.entries) {
+      final snapshot = replayTradeHistory(entry.value);
+      if (snapshot != null) {
+        result[entry.key] = snapshot.principalInvestedMinor;
+      }
+    }
+    return result;
   }
 }
 
@@ -266,6 +294,7 @@ class TradeReplayRecordUpdate {
 class TradeReplaySnapshot {
   const TradeReplaySnapshot({
     required this.unitsHeld,
+    this.principalInvestedMinor = 0,
     required this.totalCostBasisMinor,
     required this.realizedPlMinor,
     required this.totalDividendsMinor,
@@ -273,6 +302,7 @@ class TradeReplaySnapshot {
   });
 
   final Decimal unitsHeld;
+  final int principalInvestedMinor;
   final int totalCostBasisMinor;
   final int realizedPlMinor;
   final int totalDividendsMinor;

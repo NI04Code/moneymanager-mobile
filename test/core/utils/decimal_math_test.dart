@@ -61,14 +61,15 @@ void main() {
   });
 
   group('MoneyFormatter ISO prefix style', () {
-    test('formats IDR with dot separators and USD with comma/dot', () {
+    test('formats IDR and USD consistently with comma thousands and dot decimals',
+        () {
       expect(
         MoneyFormatter.formatMinorUnits(485250000, 'IDR'),
-        'IDR 485.250.000',
+        'IDR 485,250,000',
       );
       expect(
         MoneyFormatter.formatMinorUnits(-95000, 'IDR'),
-        '-IDR 95.000',
+        '-IDR 95,000',
       );
       expect(
         MoneyFormatter.formatMinorUnits(914025, 'USD'),

@@ -13,6 +13,8 @@ class MoneyText extends ConsumerWidget {
     this.maxLines = 1,
     this.overflow = TextOverflow.ellipsis,
     this.textAlign,
+    this.shrinkToFit = false,
+    this.fitAlignment,
   });
 
   final String formattedValue;
@@ -21,6 +23,14 @@ class MoneyText extends ConsumerWidget {
   final TextOverflow overflow;
   final TextAlign? textAlign;
 
+  /// When true, wraps the single-line value in `FittedBox(BoxFit.scaleDown)`
+  /// so large figures scale smoothly instead of truncating with `...`.
+  ///
+  /// Requires a bounded max-width parent (e.g. stretched [Column], [Expanded],
+  /// or [ConstrainedBox]).
+  final bool shrinkToFit;
+  final AlignmentGeometry? fitAlignment;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isPrivate = ref.watch(privacyModeProvider);
@@ -28,9 +38,31 @@ class MoneyText extends ConsumerWidget {
     final effectiveStyle = baseStyle.copyWith(
       fontFeatures: AppTypography.tabularFeatures,
     );
+    final content = isPrivate ? '••••••' : formattedValue;
+
+    if (shrinkToFit) {
+      final align = fitAlignment ??
+          (textAlign == TextAlign.end || textAlign == TextAlign.right
+              ? Alignment.centerRight
+              : textAlign == TextAlign.center
+                  ? Alignment.center
+                  : Alignment.centerLeft);
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: align,
+        child: Text(
+          content,
+          style: effectiveStyle,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.visible,
+          textAlign: textAlign,
+        ),
+      );
+    }
 
     return Text(
-      isPrivate ? '••••••' : formattedValue,
+      content,
       style: effectiveStyle,
       maxLines: maxLines,
       overflow: overflow,
