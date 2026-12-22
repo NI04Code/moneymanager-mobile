@@ -8,11 +8,15 @@ abstract final class EnvConfig {
   static const String finnhubEnvKey = 'FINNHUB_API_KEY';
   static const String twelveDataEnvKey = 'TWELVE_DATA_API_KEY';
   static const String eodhdEnvKey = 'EODHD_API_KEY';
+  static const String googleServerClientIdEnvKey = 'GOOGLE_SERVER_CLIENT_ID';
+  static const String googleIosClientIdEnvKey = 'GOOGLE_IOS_CLIENT_ID';
 
   static const Set<String> _allowedMarketKeys = {
     finnhubEnvKey,
     twelveDataEnvKey,
     eodhdEnvKey,
+    googleServerClientIdEnvKey,
+    googleIosClientIdEnvKey,
   };
 
   static const String _defineFinnhub =
@@ -20,6 +24,10 @@ abstract final class EnvConfig {
   static const String _defineTwelveData =
       String.fromEnvironment(twelveDataEnvKey);
   static const String _defineEodhd = String.fromEnvironment(eodhdEnvKey);
+  static const String _defineGoogleServerClientId =
+      String.fromEnvironment(googleServerClientIdEnvKey);
+  static const String _defineGoogleIosClientId =
+      String.fromEnvironment(googleIosClientIdEnvKey);
 
   static Map<String, String> _assetValues = const {};
 
@@ -93,5 +101,21 @@ abstract final class EnvConfig {
     final saved = (savedSetting ?? '').trim();
     if (saved.isNotEmpty) return saved;
     return envValueForSetting(settingKey);
+  }
+
+  /// Optional Web OAuth client ID passed as `serverClientId` to `GoogleSignIn`.
+  static String? get googleServerClientId {
+    final val = _defineGoogleServerClientId.trim().isNotEmpty
+        ? _defineGoogleServerClientId.trim()
+        : (_assetValues[googleServerClientIdEnvKey] ?? '').trim();
+    return val.isEmpty ? null : val;
+  }
+
+  /// Optional iOS OAuth client ID passed as `clientId` to `GoogleSignIn`.
+  static String? get googleIosClientId {
+    final val = _defineGoogleIosClientId.trim().isNotEmpty
+        ? _defineGoogleIosClientId.trim()
+        : (_assetValues[googleIosClientIdEnvKey] ?? '').trim();
+    return val.isEmpty ? null : val;
   }
 }

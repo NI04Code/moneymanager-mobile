@@ -1,12 +1,15 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moneymanager_mobile/core/security/app_lock_service.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/repositories/account_repository.dart';
 import 'package:moneymanager_mobile/features/analytics/domain/entities/segregated_analytics.dart';
 import 'package:moneymanager_mobile/features/analytics/domain/repositories/daily_analytics_repository.dart';
 import 'package:moneymanager_mobile/features/analytics/domain/repositories/investment_analytics_repository.dart';
+import 'package:moneymanager_mobile/features/backup/domain/entities/cloud_backup_state.dart';
 import 'package:moneymanager_mobile/features/backup/domain/repositories/backup_repository.dart';
 import 'package:moneymanager_mobile/features/backup/domain/usecases/backup_usecases.dart';
+import 'package:moneymanager_mobile/features/backup/domain/usecases/cloud_backup_usecases.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_ledger_item.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category_rollup.dart';
@@ -67,6 +70,17 @@ final marketApiKeyStoreProvider = Provider<MarketApiKeyStore>(
 
 final backupRepositoryProvider = Provider<BackupRepository>(
   (ref) => throw UnimplementedError('Override in ProviderScope'),
+);
+
+/// Nullable so legacy headless/widget tests that do not configure Google Drive
+/// keep rendering cleanly without an unoverridden `UnimplementedError`.
+final cloudBackupCoordinatorProvider = Provider<CloudBackupCoordinator?>(
+  (ref) => null,
+);
+
+/// Nullable so legacy tests without App Lock platform plugins render cleanly.
+final appLockServiceProvider = Provider<AppLockService?>(
+  (ref) => null,
 );
 
 final priceSyncServiceProvider = Provider<PriceSyncService>(
@@ -143,6 +157,9 @@ final exportEncryptedBackupUseCaseProvider = Provider(
 final importEncryptedBackupUseCaseProvider = Provider(
   (ref) => ImportEncryptedBackupUseCase(ref.watch(backupRepositoryProvider)),
 );
+final databaseReloadHandlerProvider = Provider<void Function()>(
+  (_) => () {},
+);
 final exportLedgerCsvUseCaseProvider = Provider(
   (ref) => ExportLedgerCsvUseCase(ref.watch(backupRepositoryProvider)),
 );
@@ -176,10 +193,65 @@ final hideBalancesDefaultProvider = StreamProvider<bool>((ref) {
       .map((v) => v == 'true');
 });
 
+final appLockEnabledProvider = StreamProvider<bool>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting(AppLockSettingsKeys.appLockEnabled, defaultValue: 'false')
+      .map((v) => v == 'true');
+});
+
 final lastBackupAtProvider = StreamProvider<String>((ref) {
   return ref
       .watch(marketCacheRepositoryProvider)
       .watchSetting('last_backup_at', defaultValue: '');
+});
+
+final cloudBackupEmailProvider = StreamProvider<String>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting(CloudBackupSettingsKeys.email, defaultValue: '');
+});
+
+final cloudBackupDisplayNameProvider = StreamProvider<String>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting(CloudBackupSettingsKeys.displayName, defaultValue: '');
+});
+
+final cloudBackupFrequencyProvider =
+    StreamProvider<CloudBackupFrequency>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting(
+        CloudBackupSettingsKeys.frequency,
+        defaultValue: CloudBackupFrequency.off.storageValue,
+      )
+      .map(CloudBackupFrequency.fromStorage);
+});
+
+final cloudBackupWifiOnlyProvider = StreamProvider<bool>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting(CloudBackupSettingsKeys.wifiOnly, defaultValue: 'true')
+      .map((v) => v != 'false');
+});
+
+final cloudBackupLastAtProvider = StreamProvider<String>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting(CloudBackupSettingsKeys.lastSyncAt, defaultValue: '');
+});
+
+final cloudBackupLastSizeProvider = StreamProvider<String>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting(CloudBackupSettingsKeys.lastSizeBytes, defaultValue: '');
+});
+
+final cloudBackupLastErrorProvider = StreamProvider<String>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting(CloudBackupSettingsKeys.lastError, defaultValue: '');
 });
 
 final accountsWithBalancesProvider =
@@ -205,6 +277,11 @@ final allCategoriesProvider = StreamProvider<List<Category>>((ref) {
 
 final allAssetsProvider = StreamProvider<List<Asset>>((ref) {
   return ref.watch(investmentRepositoryProvider).watchAllAssets();
+});
+
+final assetDeletionImpactsProvider =
+    StreamProvider<Map<String, AssetDeletionImpact>>((ref) {
+  return ref.watch(investmentRepositoryProvider).watchAllDeletionImpacts();
 });
 
 final allFxRatesProvider = StreamProvider<List<FxRate>>((ref) {
@@ -260,7 +337,8 @@ final marketSyncStatusProvider = StreamProvider<MarketSyncSummary>((ref) async* 
 });
 
 final rootCategoryRollupsProvider = StreamProvider<List<CategoryRollup>>((ref) {
-  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  final baseCurrency =
+      ref.watch(baseCurrencyProvider.select((a) => a.valueOrNull ?? 'IDR'));
   return ref
       .watch(categoryRepositoryProvider)
       .watchRootCategoryRollups(baseCurrency: baseCurrency);
@@ -268,7 +346,8 @@ final rootCategoryRollupsProvider = StreamProvider<List<CategoryRollup>>((ref) {
 
 final categoryRollupFamily =
     StreamProvider.family<CategoryRollup, String>((ref, categoryId) {
-  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  final baseCurrency =
+      ref.watch(baseCurrencyProvider.select((a) => a.valueOrNull ?? 'IDR'));
   return ref
       .watch(categoryRepositoryProvider)
       .watchCategoryRollup(categoryId, baseCurrency: baseCurrency);
@@ -276,7 +355,8 @@ final categoryRollupFamily =
 
 final childCategoryRollupsFamily =
     StreamProvider.family<List<CategoryRollup>, String>((ref, parentId) {
-  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  final baseCurrency =
+      ref.watch(baseCurrencyProvider.select((a) => a.valueOrNull ?? 'IDR'));
   return ref
       .watch(categoryRepositoryProvider)
       .watchChildCategoryRollups(parentId, baseCurrency: baseCurrency);
@@ -284,14 +364,16 @@ final childCategoryRollupsFamily =
 
 final holdingsInSubtreeFamily =
     StreamProvider.family<List<AssetHoldingSummary>, String>((ref, categoryId) {
-  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  final baseCurrency =
+      ref.watch(baseCurrencyProvider.select((a) => a.valueOrNull ?? 'IDR'));
   return ref
       .watch(investmentRepositoryProvider)
       .watchHoldingsInCategorySubtree(categoryId, baseCurrency: baseCurrency);
 });
 
 final monthlyCashFlowProvider = StreamProvider<CashFlowSummary>((ref) {
-  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  final baseCurrency =
+      ref.watch(baseCurrencyProvider.select((a) => a.valueOrNull ?? 'IDR'));
   final now = DateTime.now();
   final monthStart = DateTime(now.year, now.month, 1).toUtc();
   final nextMonthStart = DateTime(now.year, now.month + 1, 1).toUtc();
@@ -304,7 +386,8 @@ final monthlyCashFlowProvider = StreamProvider<CashFlowSummary>((ref) {
 
 final dailyCashFlowPeriodFamily = StreamProvider.family<DailyCashFlowSummary,
     ({DateTime monthStart, String? accountId})>((ref, args) {
-  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  final baseCurrency =
+      ref.watch(baseCurrencyProvider.select((a) => a.valueOrNull ?? 'IDR'));
   return ref.watch(ledgerRepositoryProvider).watchDailyCashFlowSummary(
         monthStart: args.monthStart,
         baseCurrency: baseCurrency,
@@ -340,7 +423,8 @@ final categoryMonthlyTransactionsFamily =
 
 final dailyAnalyticsFamily = StreamProvider.family<DailyAnalyticsSummary,
     ({int? monthsBack, int? daysBack})>((ref, args) {
-  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  final baseCurrency =
+      ref.watch(baseCurrencyProvider.select((a) => a.valueOrNull ?? 'IDR'));
   return ref.watch(dailyAnalyticsRepositoryProvider).watchDailyAnalytics(
         monthsBack: args.monthsBack,
         daysBack: args.daysBack,
@@ -350,7 +434,8 @@ final dailyAnalyticsFamily = StreamProvider.family<DailyAnalyticsSummary,
 
 final investmentAnalyticsFamily = StreamProvider.family<
     InvestmentAnalyticsSummary, ({int? monthsBack, int? daysBack})>((ref, args) {
-  final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+  final baseCurrency =
+      ref.watch(baseCurrencyProvider.select((a) => a.valueOrNull ?? 'IDR'));
   return ref
       .watch(investmentAnalyticsRepositoryProvider)
       .watchInvestmentAnalytics(

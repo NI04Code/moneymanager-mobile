@@ -5,16 +5,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/config/env_config.dart';
 import 'package:moneymanager_mobile/core/database/database_provider.dart';
+import 'package:moneymanager_mobile/core/database/local_database_key_service.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/network/connectivity_plus_monitor.dart';
+import 'package:moneymanager_mobile/core/security/app_lock_service.dart';
 import 'package:moneymanager_mobile/core/theme/app_theme.dart';
-import 'package:moneymanager_mobile/core/theme/widgets/app_launch_splash.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/app_lock_gate.dart';
 import 'package:moneymanager_mobile/core/utils/id_generator.dart';
 import 'package:moneymanager_mobile/features/accounts/data/repositories/account_repository_impl.dart';
 import 'package:moneymanager_mobile/features/analytics/data/repositories/daily_analytics_repository_impl.dart';
 import 'package:moneymanager_mobile/features/analytics/data/repositories/investment_analytics_repository_impl.dart';
 import 'package:moneymanager_mobile/features/backup/data/datasources/backup_dao.dart';
 import 'package:moneymanager_mobile/features/backup/data/repositories/backup_repository_impl.dart';
+import 'package:moneymanager_mobile/features/backup/data/services/cloud_backup_auto_sync_runner.dart';
 import 'package:moneymanager_mobile/features/categories/data/repositories/category_repository_impl.dart';
 import 'package:moneymanager_mobile/features/investments/data/repositories/investment_repository_impl.dart';
 import 'package:moneymanager_mobile/features/ledger/data/repositories/ledger_repository_impl.dart';
@@ -54,6 +57,9 @@ Future<void> main() async {
   runApp(
     ProviderScope(
       overrides: [
+        databaseReloadHandlerProvider.overrideWith(
+          (ref) => () => ref.invalidate(appDatabaseProvider),
+        ),
         accountRepositoryProvider.overrideWith((ref) {
           return AccountRepositoryImpl(
             ref.watch(appDatabaseProvider).accountDao,
@@ -96,7 +102,20 @@ Future<void> main() async {
                 final dir = await getApplicationDocumentsDirectory();
                 return p.join(dir.path, 'moneymanager.db');
               },
+              resolveTargetDbKey: () =>
+                  LocalDatabaseKeyService().ensureDeviceDatabaseKey(),
             ),
+          );
+        }),
+        appLockServiceProvider.overrideWith((ref) => LocalAuthAppLockService()),
+        cloudBackupCoordinatorProvider.overrideWith((ref) {
+          final db = ref.watch(appDatabaseProvider);
+          final backupRepo = ref.watch(backupRepositoryProvider);
+          return createCloudBackupCoordinator(
+            db: db,
+            backupRepository:
+                backupRepo is BackupRepositoryImpl ? backupRepo : null,
+            connectivityMonitor: connectivity,
           );
         }),
         dailyAnalyticsRepositoryProvider.overrideWith((ref) {
@@ -193,50 +212,47 @@ class MoneyManagerApp extends ConsumerStatefulWidget {
 class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
     with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
+  Timer? _startupSyncTimer;
   bool _appliedInitialPrivacy = false;
   bool _runningRecurringCheck = false;
-  bool _minSplashElapsed = false;
-  bool _splashDismissed = false;
-  bool _removeSplash = false;
-  Timer? _minSplashTimer;
-  Timer? _maxSplashTimer;
+  bool _runningCloudAutoBackup = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _minSplashTimer = Timer(const Duration(milliseconds: 700), () {
-      if (mounted) {
-        setState(() => _minSplashElapsed = true);
-      }
-    });
-    _maxSplashTimer = Timer(const Duration(milliseconds: 2400), () {
-      if (mounted && !_splashDismissed) {
-        setState(() => _splashDismissed = true);
-      }
-    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(_initializeAndProcessRecurring());
-      }
+      if (!mounted) return;
+      unawaited(_initializeLaunchNotifications());
+      // Defer background network/backup work slightly so initial UI & SQLite
+      // hydration render before background sync jobs run.
+      _startupSyncTimer = Timer(const Duration(milliseconds: 450), () {
+        if (!mounted) return;
+        ref.read(priceSyncServiceProvider);
+        unawaited(_runDeferredStartupChecks());
+      });
     });
   }
 
-  Future<void> _initializeAndProcessRecurring() async {
+  Future<void> _initializeLaunchNotifications() async {
     final notifications = ref.read(recurringNotificationServiceProvider);
     await notifications.initialize(
       onResponse: (payload, actionId) {
         _handleNotificationNavigation(payload, actionId);
       },
     );
-    await notifications.requestPermissionsIfNeeded();
-    await RecurringBackgroundRunner.registerBackgroundWorker();
-
     final launch = await notifications.takeLaunchResponse();
-    await _verifyAndProcessRecurring();
     if (launch != null) {
       _handleNotificationNavigation(launch.payload, launch.actionId);
     }
+  }
+
+  Future<void> _runDeferredStartupChecks() async {
+    final notifications = ref.read(recurringNotificationServiceProvider);
+    await notifications.requestPermissionsIfNeeded();
+    await RecurringBackgroundRunner.registerBackgroundWorker();
+    await _verifyAndProcessRecurring();
+    await _syncCloudBackupIfDue();
   }
 
   Future<void> _verifyAndProcessRecurring() async {
@@ -283,16 +299,31 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
 
   @override
   void dispose() {
-    _minSplashTimer?.cancel();
-    _maxSplashTimer?.cancel();
+    _startupSyncTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _syncCloudBackupIfDue() async {
+    if (!mounted || _runningCloudAutoBackup) return;
+    _runningCloudAutoBackup = true;
+    try {
+      final coordinator = ref.read(cloudBackupCoordinatorProvider);
+      if (coordinator == null) return;
+      await coordinator.restoreSessionOnLaunch();
+      await coordinator.syncIfDue(isAutomatic: true);
+    } catch (_) {
+      // Never block UI startup or resume on background cloud backup failures.
+    } finally {
+      _runningCloudAutoBackup = false;
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       unawaited(_verifyAndProcessRecurring());
+      unawaited(_syncCloudBackupIfDue());
     }
   }
 
@@ -324,16 +355,6 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
         });
       }
     }
-    if (!_splashDismissed &&
-        _minSplashElapsed &&
-        !themeAsync.isLoading &&
-        !hideDefaultAsync.isLoading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_splashDismissed) {
-          setState(() => _splashDismissed = true);
-        }
-      });
-    }
 
     final themeMode = switch (themePref) {
       'light' => ThemeMode.light,
@@ -360,31 +381,12 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
         );
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlayStyle,
-          child: child ?? const SizedBox.shrink(),
+          child: AppLockGate(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
-      home: Stack(
-        children: [
-          const HomeShell(),
-          if (!_removeSplash)
-            Positioned.fill(
-              child: IgnorePointer(
-                ignoring: _splashDismissed,
-                child: AnimatedOpacity(
-                  opacity: _splashDismissed ? 0.0 : 1.0,
-                  duration: const Duration(milliseconds: 280),
-                  curve: Curves.easeOut,
-                  onEnd: () {
-                    if (_splashDismissed && mounted && !_removeSplash) {
-                      setState(() => _removeSplash = true);
-                    }
-                  },
-                  child: const AppLaunchSplash(),
-                ),
-              ),
-            ),
-        ],
-      ),
+      home: const HomeShell(),
     );
   }
 }

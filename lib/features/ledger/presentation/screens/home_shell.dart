@@ -19,6 +19,7 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final Set<int> _activatedTabs = <int>{0};
 
   static const _screens = <Widget>[
     DashboardScreen(),
@@ -30,6 +31,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final selectedIndex = ref.watch(homeTabIndexProvider);
+    _activatedTabs.add(selectedIndex);
     final activeWorkspace = ref.watch(activeWorkspaceProvider);
     final colors = context.appColors;
 
@@ -44,7 +46,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         ),
         body: IndexedStack(
           index: selectedIndex,
-          children: _screens,
+          children: List<Widget>.generate(_screens.length, (index) {
+            if (_activatedTabs.contains(index)) {
+              return _screens[index];
+            }
+            return const SizedBox.shrink();
+          }),
         ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(

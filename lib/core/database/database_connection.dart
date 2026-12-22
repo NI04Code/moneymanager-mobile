@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:moneymanager_mobile/core/database/local_database_key_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
@@ -13,16 +14,16 @@ void _configureSqlCipherInIsolate() {
   }
 }
 
-/// Opens the persistent local SQLite database with optional SQLCipher
-/// encryption.
+/// Opens the persistent local SQLite database with SQLCipher encryption.
 ///
-/// When [encryptionPassphrase] is non-null and non-empty, SQLCipher's
-/// `PRAGMA key` is applied in the database `setup` callback before any tables
-/// are queried. When omitted, the database operates as standard unencrypted
-/// SQLite while remaining upgradeable in-place via backup export/rekey.
+/// Resolves (or creates) the per-device 256-bit key stored in Keystore /
+/// Keychain via [LocalDatabaseKeyService], migrates any legacy plaintext DB
+/// in place once, and applies `PRAGMA key` in `setup` before any tables are
+/// queried.
 QueryExecutor openPersistentConnection({
   String fileName = 'moneymanager.db',
   String? encryptionPassphrase,
+  LocalDatabaseKeyService? keyService,
 }) {
   return LazyDatabase(() async {
     if (Platform.isAndroid) {
@@ -33,12 +34,25 @@ QueryExecutor openPersistentConnection({
     final dbDir = await getApplicationDocumentsDirectory();
     final dbFile = File(p.join(dbDir.path, fileName));
 
+    final explicit = encryptionPassphrase?.trim();
+    final activePassphrase = (explicit != null && explicit.isNotEmpty)
+        ? explicit
+        : await (keyService ?? LocalDatabaseKeyService())
+            .ensureDeviceDatabaseKey();
+
+    if (activePassphrase.isNotEmpty) {
+      await LocalDatabaseKeyService.migratePlaintextDatabaseIfNeeded(
+        dbPath: dbFile.path,
+        encryptionKey: activePassphrase,
+      );
+    }
+
     return NativeDatabase.createInBackground(
       dbFile,
       isolateSetup: _configureSqlCipherInIsolate,
       setup: (rawDb) {
-        if (encryptionPassphrase != null && encryptionPassphrase.isNotEmpty) {
-          final escaped = encryptionPassphrase.replaceAll("'", "''");
+        if (activePassphrase.isNotEmpty) {
+          final escaped = activePassphrase.replaceAll("'", "''");
           rawDb.execute("PRAGMA key = '$escaped';");
           rawDb.execute('PRAGMA cipher_compatibility = 4;');
         }

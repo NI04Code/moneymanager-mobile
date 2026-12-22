@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/core/security/app_lock_service.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
@@ -10,6 +11,8 @@ import 'package:moneymanager_mobile/core/theme/widgets/ledger_segmented_control.
 import 'package:moneymanager_mobile/core/utils/currency_input_formatter.dart';
 import 'package:moneymanager_mobile/core/utils/currency_spec.dart';
 import 'package:moneymanager_mobile/features/backup/presentation/widgets/backup_dialogs.dart';
+import 'package:moneymanager_mobile/features/backup/presentation/widgets/google_drive_backup_card.dart';
+import 'package:moneymanager_mobile/features/investments/presentation/screens/asset_registry_screen.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
 import 'package:moneymanager_mobile/features/market_sync/domain/entities/fx_rate.dart';
 import 'package:moneymanager_mobile/features/market_sync/presentation/widgets/market_api_keys_card.dart';
@@ -38,6 +41,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final themePref = ref.watch(themeModeSettingProvider).valueOrNull ?? 'system';
     final hideDefault =
         ref.watch(hideBalancesDefaultProvider).valueOrNull ?? false;
+    final appLockEnabled =
+        ref.watch(appLockEnabledProvider).valueOrNull ?? false;
     final lastBackup = ref.watch(lastBackupAtProvider).valueOrNull ?? '';
 
     return Scaffold(
@@ -195,6 +200,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 val ? 'true' : 'false',
                               ),
                         ),
+                        Divider(height: 1, thickness: 1, color: colors.outline),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            'Biometric / Device App Lock',
+                            style: AppTypography.bodyMd(
+                              color: colors.onSurface,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'Require biometrics or passcode on launch & resume',
+                            style: AppTypography.bodySm(
+                              color: colors.onSurfaceMuted,
+                            ),
+                          ),
+                          value: appLockEnabled,
+                          onChanged: (val) => _toggleAppLock(val),
+                        ),
                       ],
                     ),
                   ),
@@ -225,6 +249,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: AppSpacing.section),
                   Text(
+                    'Investments & Assets',
+                    style: AppTypography.labelLg(color: colors.onSurfaceMuted),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  LedgerCard(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.inventory_2_outlined,
+                        color: colors.primary,
+                      ),
+                      title: const Text('Asset Registry'),
+                      subtitle: const Text(
+                        'Register, edit, or delete tracked assets',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AssetRegistryScreen(),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.section),
+                  Text(
                     'Market Data APIs',
                     style: AppTypography.labelLg(color: colors.onSurfaceMuted),
                   ),
@@ -235,6 +284,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     'Backup & Export',
                     style: AppTypography.labelLg(color: colors.onSurfaceMuted),
                   ),
+                  const SizedBox(height: AppSpacing.sm),
+                  const GoogleDriveBackupCard(),
                   const SizedBox(height: AppSpacing.sm),
                   LedgerCard(
                     padding: EdgeInsets.zero,
@@ -315,6 +366,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         SnackBar(content: Text(f.message)),
       ),
     );
+  }
+
+  Future<void> _toggleAppLock(bool enable) async {
+    final service = ref.read(appLockServiceProvider);
+    if (service == null) return;
+
+    final supported = await service.isDeviceSupported();
+    if (!mounted) return;
+    if (!supported) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Set up a screen lock, fingerprint, or Face ID in device settings first.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final ok = await service.authenticate(
+      reason: enable
+          ? 'Verify identity to enable Movest App Lock'
+          : 'Verify identity to disable Movest App Lock',
+    );
+    if (!mounted || !ok) return;
+
+    await ref.read(marketCacheRepositoryProvider).setSetting(
+          AppLockSettingsKeys.appLockEnabled,
+          enable ? 'true' : 'false',
+        );
   }
 }
 

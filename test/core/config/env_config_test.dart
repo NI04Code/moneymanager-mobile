@@ -51,4 +51,21 @@ EMPTY_KEY=
       '',
     );
   });
+
+  test('EnvConfig resolves optional Google OAuth client IDs from .env', () {
+    final parsed = EnvConfig.parseDotEnv('''
+GOOGLE_SERVER_CLIENT_ID=web-123.apps.googleusercontent.com
+GOOGLE_IOS_CLIENT_ID=ios-456.apps.googleusercontent.com
+''');
+    EnvConfig.setTestValues(parsed);
+
+    expect(
+      EnvConfig.googleServerClientId,
+      'web-123.apps.googleusercontent.com',
+    );
+    expect(
+      EnvConfig.googleIosClientId,
+      'ios-456.apps.googleusercontent.com',
+    );
+  });
 }
