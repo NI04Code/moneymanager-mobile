@@ -39,19 +39,20 @@ Every financial event writes one `transactions` header and balanced `ledger_entr
 
 - **Local Cache First:** Dashboards and category rollups always read directly from SQLite (`assets.last_price` and `fx_rates`). The app works 100% offline.
 - **Pluggable Providers (`features/market_sync/`):**
-  - `YahooPriceProvider`: Fetches IDX stocks (`.JK`), US equities/ETFs, and commodities via `query1.finance.yahoo.com/v8/finance/chart/{symbol}`.
+  - `HybridStockPriceProvider`: Chains official stock endpoints (`FinnhubPriceProvider`, `TwelveDataPriceProvider`, `EodhdPriceProvider`) with `YahooPriceProvider` fallback according to the asset's configured `market` (`idx`, `us`, `global`, etc.).
   - `CoinGeckoPriceProvider`: Batches cryptocurrency quotes via `/api/v3/simple/price`.
   - `FrankfurterFxProvider`: Fetches FX conversion rates via `api.frankfurter.app/latest`.
-  - `ManualPriceProvider`: Skipped during auto-sync for Indonesian mutual funds (Reksadana) and manual overrides; updated atomically via the **Batch Price / NAV Update** screen.
+  - `ManualPriceProvider`: Skipped during auto-sync for mutual funds, deposito, gold, and manual overrides; updated atomically via **Batch Price / NAV Update** or asset editing.
 - **Resilience:** `PriceSyncService` listens to `ConnectivityMonitor` (`connectivity_plus`), refreshes only stale (>15 min) non-manual entries when online, and uses `RateLimitBackoffExecutor` (exponential backoff + jitter + HTTP 429 cooldown) so network errors never clear cached prices or block user input.
 
 ---
 
-## 3. Security & Local Backup
+## 3. Security, Encryption & Backups
 
-- **Optional SQLCipher Encryption:** `openPersistentConnection()` in `lib/core/database/database_connection.dart` uses `sqlcipher_flutter_libs` and supports `PRAGMA key` passphrase encryption.
-- **Encrypted `.db` Export/Import:** `BackupDao` exports encrypted backups via `sqlcipher_export` and verifies passphrases and schema integrity before restoring.
-- **Double-Entry CSV Export:** Exports exact `Decimal` amounts alongside transaction, account, category, role, and FX rate metadata.
+- **On-Device SQLCipher Database Encryption:** `openPersistentConnection()` in `lib/core/database/database_connection.dart` obtains a per-device 256-bit key from `LocalDatabaseKeyService` (`flutter_secure_storage` in Android Keystore / iOS Keychain), transparently migrates legacy plaintext SQLite files once, and applies `PRAGMA key` (`cipher_compatibility = 4`).
+- **Biometric / Device Passcode App Lock:** `AppLockGate` (`local_auth`) locks access on launch and background resume when enabled in Settings.
+- **Google Drive Zero-Knowledge Cloud Backup:** `CloudBackupCoordinator` encrypts snapshots locally using a 24-character AES-256 recovery key (`SecureCloudBackupKeyStore`) before uploading `moneymanager_latest_backup.db` to Google Drive's private `appDataFolder`, with Daily/Weekly/Wi-Fi-only auto-sync and a restore-or-start-fresh prompt on cleared/new devices.
+- **Local Backup & Exports:** `BackupDao` exports and verifies AES-256 encrypted `.db` snapshots, `.csv`, and `.json` files via system file pickers.
 
 ---
 
@@ -62,19 +63,24 @@ The codebase enforces **Feature-First Clean Architecture** (see `AGENTS.md` for 
 ```text
 lib/
 ├── core/
-│   ├── database/        # Drift AppDatabase, tables, converters, connection, DAOs
+│   ├── config/          # EnvConfig (.env & --dart-define runtime resolution)
+│   ├── database/        # Drift AppDatabase, tables, migrations, key service, DAOs
 │   ├── di/              # Pure-domain Riverpod provider contracts
 │   ├── error/           # Sealed Failure types & Result<S, F>
 │   ├── network/         # ConnectivityMonitor & RateLimitBackoffExecutor
-│   ├── theme/           # Material 3 light/dark theme tokens
+│   ├── security/        # Biometric / device passcode AppLockService
+│   ├── theme/           # Material 3 light/dark tokens & shared widgets (AppLockGate)
 │   └── utils/           # CurrencySpec, DecimalMath, FxRateTable, MoneyFormatter, IdGenerator
 ├── features/
 │   ├── accounts/        # Cash containers & balances
-│   ├── backup/          # Encrypted .db backup & CSV export
+│   ├── analytics/       # Segregated daily & investment analytics
+│   ├── backup/          # Encrypted .db/.csv/.json exports & Google Drive cloud backup
 │   ├── categories/      # Infinite category tree & WITH RECURSIVE rollups
-│   ├── investments/     # Assets, Option A holdings, trade history
-│   ├── ledger/          # Double-entry transactions, split templates, dashboard, fast entry
-│   └── market_sync/     # PriceProvider, FxProvider, PriceSyncService, batch NAV editor
+│   ├── investments/     # Asset registry, Option A holdings, trade history
+│   ├── ledger/          # Double-entry transactions, split templates, dashboard, lazy HomeShell
+│   ├── market_sync/     # PriceProvider, FxProvider, PriceSyncService, batch NAV editor
+│   ├── recurring/       # Recurring workflows, trusted clock, notifications & WorkManager runner
+│   └── settings/        # Preferences, App Lock, Market API keys, and backup controls
 └── main.dart            # Composition root wiring concrete data implementations into Riverpod
 ```
 
