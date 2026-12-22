@@ -206,7 +206,8 @@ final analyticsTimeframeProvider =
 final _overviewRootCategoryRollupsFamily = StreamProvider.family<
     List<CategoryRollup>, ({DateTime monthStart, String? accountId})>(
   (ref, args) {
-    final baseCurrency = ref.watch(baseCurrencyProvider).valueOrNull ?? 'IDR';
+    final baseCurrency =
+        ref.watch(baseCurrencyProvider.select((a) => a.valueOrNull ?? 'IDR'));
     return ref.watch(categoryRepositoryProvider).watchRootCategoryRollups(
           baseCurrency: baseCurrency,
           accountId: args.accountId,

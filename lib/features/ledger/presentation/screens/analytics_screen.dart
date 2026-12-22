@@ -71,6 +71,7 @@ class AnalyticsScreen extends ConsumerWidget {
                         key: ValueKey('${workspace.name}-${timeframe.name}'),
                         child: workspace == AppWorkspace.dailyExpenses
                           ? dailyAsync.when(
+                              skipLoadingOnReload: true,
                               loading: () => const Padding(
                                 padding: EdgeInsets.all(AppSpacing.xl),
                                 child: Center(
@@ -82,6 +83,7 @@ class AnalyticsScreen extends ConsumerWidget {
                                   DailyAnalyticsPanel(summary: summary),
                             )
                           : invAsync.when(
+                              skipLoadingOnReload: true,
                               loading: () => const Padding(
                                 padding: EdgeInsets.all(AppSpacing.xl),
                                 child: Center(

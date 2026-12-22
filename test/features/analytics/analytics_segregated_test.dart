@@ -336,6 +336,35 @@ void main() {
     );
     expect(summary.incomeSeries.last.dividendsMinor, 54000);
     expect(summary.incomeSeries.last.realizedPlMinor, 190000);
+
+    // Reclassifying BBCA from Stock to Deposito updates assetClassAllocation live.
+    expect(
+      (await investmentRepo.updateAsset(
+        assetId: bbca.id,
+        ticker: bbca.ticker,
+        name: bbca.name,
+        assetClass: AssetClass.deposito,
+        interestRateBps: 450,
+      ))
+          .isSuccess,
+      isTrue,
+    );
+    final updatedSummary = await invAnalyticsRepo
+        .watchInvestmentAnalytics(
+          monthsBack: 6,
+          daysBack: null,
+          baseCurrency: 'IDR',
+        )
+        .first;
+    expect(
+      updatedSummary.assetClassAllocation
+          .map((a) => '${a.name}:${a.amountMinor}'),
+      containsAll(['ETFs:8000000', 'Deposito:1200000']),
+    );
+    expect(
+      updatedSummary.assetClassAllocation.any((a) => a.name == 'Stocks'),
+      isFalse,
+    );
   });
 
   testWidgets(
@@ -465,7 +494,7 @@ void main() {
           unrealizedPlMinor: 1000000,
           realizedPlMinor: 500000,
           dividendsMinor: 200000,
-          returnPercent: Decimal.parse('18.9'),
+          returnPercent: Decimal.parse('18.89'),
         ),
       ],
     );
@@ -500,6 +529,8 @@ void main() {
     expect(find.text('Funded to Investments'), findsOneWidget);
 
     expect(find.text('Portfolio Health & Returns'), findsOneWidget);
+    expect(find.text('+18.88%'), findsOneWidget);
+    expect(find.text('+18.89%'), findsOneWidget);
     expect(find.text('Fees & Taxes'), findsOneWidget);
     expect(find.text('Portfolio Exposure'), findsOneWidget);
     expect(find.text('Dividends & Realized P/L'), findsOneWidget);

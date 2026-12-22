@@ -427,6 +427,7 @@ class _TransactionsHistoryScreenState
                         })
                     : null,
                 child: txAsync.when(
+                  skipLoadingOnReload: true,
                   loading: () =>
                       const Center(child: CircularProgressIndicator()),
                   error: (err, _) => Center(

@@ -11,7 +11,7 @@ class PlatformTrustedClockService implements TrustedClockService {
     MethodChannel? channel,
   })  : _bypassChecks = bypassChecks ?? kDebugMode,
         _channel =
-            channel ?? const MethodChannel('com.example.moneymanager_mobile/clock');
+            channel ?? const MethodChannel('com.nishdev.movest/clock');
 
   final MarketCacheRepository _cacheRepo;
   final bool _bypassChecks;

@@ -11,6 +11,12 @@ abstract interface class InvestmentRepository {
 
   Future<Result<Asset?, Failure>> getAssetById(String id);
 
+  Stream<Map<String, AssetDeletionImpact>> watchAllDeletionImpacts();
+
+  Future<Result<AssetDeletionImpact, Failure>> getDeletionImpact(String assetId);
+
+  Future<Result<void, Failure>> deleteAsset(String assetId);
+
   Future<Result<Asset, Failure>> createAsset({
     required String ticker,
     required String name,
@@ -20,12 +26,25 @@ abstract interface class InvestmentRepository {
     String? externalId,
     Decimal? initialPrice,
     bool isManualOverride = false,
+    String? unitLabel,
+    int? interestRateBps,
+    DateTime? maturityDate,
   });
 
   Future<Result<Asset, Failure>> updateAsset({
     required String assetId,
     required String ticker,
     required String name,
+    AssetClass? assetClass,
+    String? currency,
+    String? externalId,
+    bool clearExternalId = false,
+    String? unitLabel,
+    int? interestRateBps,
+    DateTime? maturityDate,
+    bool clearUnitLabel = false,
+    bool clearInterestRateBps = false,
+    bool clearMaturityDate = false,
   });
 
   Future<Result<Asset, Failure>> updateManualPrice({

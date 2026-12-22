@@ -51,6 +51,7 @@ class _TransferReallocationFormSectionState
   final _toAmountCtrl = TextEditingController();
   final _feeCtrl = TextEditingController(text: '0');
   final _descCtrl = TextEditingController();
+  final _memoCtrl = TextEditingController();
   DateTime _selectedDate = DateTime.now();
   bool _busy = false;
   bool _useFrankfurterRate = false;
@@ -104,6 +105,7 @@ class _TransferReallocationFormSectionState
         outEntry.currency,
       );
       _descCtrl.text = initial.description;
+      _memoCtrl.text = initial.note ?? '';
       _selectedDate = initial.occurredAt.toLocal();
     } else {
       final preferred = widget.preferredFromType == null
@@ -132,6 +134,7 @@ class _TransferReallocationFormSectionState
     _toAmountCtrl.dispose();
     _feeCtrl.dispose();
     _descCtrl.dispose();
+    _memoCtrl.dispose();
     super.dispose();
   }
 
@@ -388,11 +391,10 @@ class _TransferReallocationFormSectionState
           }),
         ),
         const SizedBox(height: AppSpacing.sm),
-        TextField(
-          controller: _descCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Optional note (e.g. Fund Brokerage)',
-          ),
+        RecordTitleAndMemoFields(
+          titleController: _descCtrl,
+          memoController: _memoCtrl,
+          titleLabel: 'Title (e.g. Fund Brokerage)',
         ),
         const SizedBox(height: AppSpacing.lg),
         FilledButton(
@@ -556,6 +558,7 @@ class _TransferReallocationFormSectionState
         ? normalizePickedDateToUtc(_selectedDate)
         : _selectedDate.toUtc();
 
+    final memo = normalizeOptionalMemo(_memoCtrl.text);
     setState(() => _busy = true);
     try {
       if (initial != null) {
@@ -571,7 +574,7 @@ class _TransferReallocationFormSectionState
                 feeMinor: feeMinor,
                 occurredAt: occurredAt,
                 description: _descCtrl.text.trim(),
-                note: initial.note,
+                note: memo,
               ),
             );
         res.fold(
@@ -592,6 +595,7 @@ class _TransferReallocationFormSectionState
                     feeMinor: feeMinor,
                     occurredAt: occurredAt,
                     description: _descCtrl.text.trim(),
+                    note: memo,
                   ),
                 );
         res.fold(

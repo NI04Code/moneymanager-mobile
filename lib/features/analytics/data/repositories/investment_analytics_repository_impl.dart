@@ -352,7 +352,8 @@ class InvestmentAnalyticsRepositoryImpl
         'crypto' => 'Crypto',
         'mutual_fund' => 'Mutual Funds',
         'bond' => 'Bonds',
-        'commodity' => 'Commodities',
+        'commodity' => 'Gold / Commodities',
+        'deposito' => 'Deposito',
         _ => 'Other',
       };
 }

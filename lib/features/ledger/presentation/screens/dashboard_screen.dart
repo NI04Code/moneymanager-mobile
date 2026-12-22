@@ -15,6 +15,7 @@ import 'package:moneymanager_mobile/features/accounts/domain/entities/account_wi
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/categories/domain/utils/category_tree_builder.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/screens/category_explorer_screen.dart';
+import 'package:moneymanager_mobile/features/investments/presentation/screens/asset_registry_screen.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/cash_flow_summary.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
@@ -160,6 +161,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     builder: (_) => const RecurringWorkflowsScreen(),
                   ),
                 ),
+                onOpenAssetRegistry: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AssetRegistryScreen(),
+                  ),
+                ),
                 onOpenSettings: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => const SettingsScreen(),
@@ -298,7 +304,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         child: KeyedSubtree(
                           key: ValueKey(workspace),
                           child: rootsAsync.when(
-                        loading: () => const Center(
+                            skipLoadingOnReload: true,
+                            loading: () => const Center(
                           child: Padding(
                             padding: EdgeInsets.all(AppSpacing.xl),
                             child: CircularProgressIndicator(),
@@ -536,6 +543,7 @@ class _OverviewStickyHeader extends StatelessWidget {
     required this.onOpenWorkspaceDrawer,
     required this.onSelectCurrency,
     required this.onOpenRecurring,
+    required this.onOpenAssetRegistry,
     required this.onOpenSettings,
     required this.onPrevMonth,
     required this.onNextMonth,
@@ -549,6 +557,7 @@ class _OverviewStickyHeader extends StatelessWidget {
   final VoidCallback onOpenWorkspaceDrawer;
   final ValueChanged<String> onSelectCurrency;
   final VoidCallback onOpenRecurring;
+  final VoidCallback onOpenAssetRegistry;
   final VoidCallback onOpenSettings;
   final VoidCallback onPrevMonth;
   final VoidCallback onNextMonth;
@@ -567,6 +576,12 @@ class _OverviewStickyHeader extends StatelessWidget {
       onSelectCurrency: onSelectCurrency,
       onOpenSettings: onOpenSettings,
       actions: [
+        if (workspace == AppWorkspace.investments)
+          AppHeaderIconButton(
+            icon: Icons.inventory_2_outlined,
+            tooltip: 'Asset Registry',
+            onTap: onOpenAssetRegistry,
+          ),
         AppHeaderIconButton(
           icon: Icons.event_repeat_outlined,
           tooltip: 'Scheduled Records',

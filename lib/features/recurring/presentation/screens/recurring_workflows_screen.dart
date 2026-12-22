@@ -124,6 +124,7 @@ class _RecurringWorkflowsScreenState
             ),
             Expanded(
               child: workflowsAsync.when(
+                skipLoadingOnReload: true,
                 loading: () =>
                     const Center(child: CircularProgressIndicator()),
                 error: (err, _) => Center(

@@ -20,7 +20,7 @@ class InvestmentHealthCard extends StatelessWidget {
     final allInPct = summary.allInReturnPercent;
     final isNetGain = summary.organicGainMinor >= 0;
     final pctLabel =
-        '${MoneyFormatter.formatDecimal(allInPct, maxFractionDigits: 1, showPlusSign: true)}%';
+        '${MoneyFormatter.formatDecimal(allInPct, maxFractionDigits: 2, showPlusSign: true)}%';
 
     final deployedPct = summary.deployedPercent;
     final cashPct = summary.totalMarketValueMinor > 0

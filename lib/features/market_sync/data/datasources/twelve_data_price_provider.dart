@@ -66,6 +66,7 @@ class TwelveDataPriceProvider implements PriceProvider {
       targets: targets,
       providerName: 'Twelve Data',
       backoff: _backoff,
+      shouldSkip: StockSymbolNormalizer.isIndonesianExchangeAsset,
       fetchAsset: (asset) => _dio.get<dynamic>(
         '/price',
         queryParameters: {

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/core/error/failures.dart';
 import 'package:moneymanager_mobile/core/error/result.dart';
 import 'package:moneymanager_mobile/core/theme/app_theme.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/app_tab_header.dart';
@@ -20,6 +21,7 @@ import 'package:moneymanager_mobile/features/categories/domain/entities/category
 import 'package:moneymanager_mobile/features/categories/domain/repositories/category_repository.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/screens/category_explorer_screen.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/widgets/category_rollup_header_card.dart';
+import 'package:moneymanager_mobile/features/categories/presentation/widgets/holding_summary_tile.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset_holding_summary.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset_position.dart';
@@ -36,7 +38,9 @@ import 'package:moneymanager_mobile/features/ledger/presentation/screens/fast_tr
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/home_shell.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/transaction_detail_screen.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/transactions_history_screen.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/asset_picker_field.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/category_picker_field.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/deposit_form_section.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/investment_trade_form_section.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_form_fields.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_transaction_tile.dart';
@@ -135,6 +139,22 @@ void main() {
         lines: const [
           CategorySplitAllocation(categoryId: 'c', amountMinor: 100),
         ],
+        occurredAt: DateTime.utc(2026),
+      ),
+    );
+    registerFallbackValue(
+      RecordDepositCommand(
+        accountId: 'a',
+        amountMinor: 100,
+        occurredAt: DateTime.utc(2026),
+      ),
+    );
+    registerFallbackValue(
+      RecordAccountTransferCommand(
+        fromAccountId: 'a',
+        toAccountId: 'b',
+        fromAmountMinor: 100,
+        toAmountMinor: 100,
         occurredAt: DateTime.utc(2026),
       ),
     );
@@ -800,6 +820,7 @@ void main() {
       find.widgetWithText(TextField, 'Unit Price'),
       '9500',
     );
+    await tester.ensureVisible(find.text('Record Buy Order'));
     await tester.tap(find.text('Record Buy Order'));
     await tester.pumpAndSettle();
 
@@ -918,6 +939,7 @@ void main() {
 
     await tester.ensureVisible(find.text('Record Buy Order'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Record Buy Order'));
     await tester.tap(find.text('Record Buy Order'));
     await tester.pumpAndSettle();
 
@@ -3695,7 +3717,7 @@ void main() {
     expect(find.text('Edit Asset'), findsNothing);
 
     // 2) Switch to + New Asset and enter duplicate ticker BBCA -> inline error + submit error.
-    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.tap(find.byType(AssetPickerField));
     await tester.pumpAndSettle();
     await tester.tap(find.text('+ New Asset (enter code & name)').last);
     await tester.pumpAndSettle();
@@ -3716,6 +3738,7 @@ void main() {
       '10',
     );
     await tester.enterText(find.byType(HeroMoneyInputField), '9500');
+    await tester.ensureVisible(find.text('Record Buy Order'));
     await tester.ensureVisible(find.text('Record Buy Order'));
     await tester.tap(find.text('Record Buy Order'));
     await tester.pumpAndSettle();
@@ -4315,5 +4338,1449 @@ void main() {
 
     expect(find.text('Available to sell: 0 BBCA'), findsOneWidget);
     expect(find.text('Max'), findsNothing);
+  });
+
+  testWidgets(
+      'InvestmentTradeFormSection supports Gold total-paid entry and Deposito principal mode with live code suggestion',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.utc(2026, 12, 18);
+
+    final account = Account(
+      id: 'acc-inv',
+      name: 'Multi Asset',
+      accountType: AccountType.investment,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final category = Category(
+      id: 'cat-alt',
+      name: 'Gold & Cash',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final createdGold = Asset(
+      id: 'asset-gold',
+      ticker: 'GOLD-ANTAM',
+      name: 'Antam',
+      assetClass: AssetClass.commodity,
+      currency: 'IDR',
+      priceSource: PriceSource.manual,
+      lastPrice: Decimal.fromInt(1600000),
+      isManualOverride: true,
+      unitLabel: 'g',
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    when(() => mockLedgerRepo.getAccountCashBalanceMinor('acc-inv'))
+        .thenAnswer((_) async => const Success(100000000));
+    when(
+      () => mockInvRepo.createAsset(
+        ticker: any(named: 'ticker'),
+        name: any(named: 'name'),
+        assetClass: any(named: 'assetClass'),
+        currency: any(named: 'currency'),
+        priceSource: any(named: 'priceSource'),
+        externalId: any(named: 'externalId'),
+        initialPrice: any(named: 'initialPrice'),
+        isManualOverride: any(named: 'isManualOverride'),
+        unitLabel: any(named: 'unitLabel'),
+        interestRateBps: any(named: 'interestRateBps'),
+        maturityDate: any(named: 'maturityDate'),
+      ),
+    ).thenAnswer((_) async => Success(createdGold));
+    when(() => mockLedgerRepo.recordAssetBuy(any())).thenAnswer(
+      (_) async => Success(
+        LedgerTransaction(
+          id: 'tx-gold',
+          txType: TransactionType.assetBuy,
+          occurredAt: now,
+          description: 'Buy Gold',
+          baseCurrency: 'IDR',
+          txCurrency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+          entries: const [],
+        ),
+      ),
+    );
+
+    var submitted = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: InvestmentTradeFormSection(
+                mode: InvestmentEntryMode.buy,
+                accounts: [account],
+                categories: [category],
+                assets: const [],
+                onSubmitted: () => submitted = true,
+                onError: (msg) => fail('Unexpected error: $msg'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Switch Asset Type to Gold / Commodity.
+    await tester.tap(find.byType(DropdownButtonFormField<AssetClass>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Gold / Commodity').last);
+    await tester.pumpAndSettle();
+
+    // Typing name live-suggests GOLD-ANTAM in the editable code field.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Asset Name'),
+      'Antam',
+    );
+    await tester.pump();
+    final codeField = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Asset Code / Ticker'),
+    );
+    expect(codeField.controller?.text, 'GOLD-ANTAM');
+
+    // Switch to Total Paid mode for 2.5 grams @ 4,000,000 -> 1,600,000 / g.
+    await tester.tap(find.text('Total Paid'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Weight (grams)'),
+      '2.5',
+    );
+    await tester.enterText(find.byType(HeroMoneyInputField), '4000000');
+    await tester.pump();
+
+    expect(find.textContaining('Implied Price / g: IDR 1,600,000'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Record Buy Order'));
+    await tester.ensureVisible(find.text('Record Buy Order'));
+    await tester.tap(find.text('Record Buy Order'));
+    await tester.pumpAndSettle();
+
+    expect(submitted, isTrue);
+    final capturedBuy =
+        verify(() => mockLedgerRepo.recordAssetBuy(captureAny()))
+            .captured
+            .single as RecordAssetBuyCommand;
+    expect(capturedBuy.units, Decimal.parse('2.5'));
+    expect(capturedBuy.unitPrice, Decimal.fromInt(1600000));
+    verify(
+      () => mockInvRepo.createAsset(
+        ticker: 'GOLD-ANTAM',
+        name: 'Antam',
+        assetClass: AssetClass.commodity,
+        currency: 'IDR',
+        priceSource: PriceSource.manual,
+        initialPrice: Decimal.fromInt(1600000),
+        isManualOverride: true,
+        unitLabel: 'g',
+      ),
+    ).called(1);
+
+    // Switch Asset Type to Deposito: hides units & submits principal as unitPrice=1.
+    submitted = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('deposito-scope'),
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              key: const ValueKey('deposito-scroll'),
+              padding: const EdgeInsets.all(16),
+              child: InvestmentTradeFormSection(
+                mode: InvestmentEntryMode.buy,
+                accounts: [account],
+                categories: [category],
+                assets: const [],
+                onSubmitted: () => submitted = true,
+                onError: (msg) => fail('Unexpected error: $msg'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<AssetClass>));
+    await tester.tap(find.byType(DropdownButtonFormField<AssetClass>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Deposito').last);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, 'Units / Shares'), findsNothing);
+    expect(find.text('Principal Amount'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Asset Name'),
+      'BCA 3 Bulan',
+    );
+    await tester.pump();
+    final depCodeField = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Asset Code / Ticker'),
+    );
+    expect(depCodeField.controller?.text, 'DEP-BCA-3');
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Rate (% p.a.)'),
+      '4.5',
+    );
+    await tester.enterText(find.byType(HeroMoneyInputField), '50000000');
+    await tester.ensureVisible(find.text('Record Deposito'));
+    await tester.tap(find.text('Record Deposito'));
+    await tester.pumpAndSettle();
+
+    expect(submitted, isTrue);
+    final capturedDepBuy =
+        verify(() => mockLedgerRepo.recordAssetBuy(captureAny()))
+            .captured
+            .single as RecordAssetBuyCommand;
+    expect(capturedDepBuy.units, Decimal.fromInt(50000000));
+    expect(capturedDepBuy.unitPrice, Decimal.one);
+    verify(
+      () => mockInvRepo.createAsset(
+        ticker: 'DEP-BCA-3',
+        name: 'BCA 3 Bulan',
+        assetClass: AssetClass.deposito,
+        currency: 'IDR',
+        priceSource: PriceSource.manual,
+        initialPrice: Decimal.one,
+        isManualOverride: true,
+        interestRateBps: 450,
+      ),
+    ).called(1);
+  });
+
+  testWidgets(
+      'ScopedHoldingsSectionList renders Gold weight units and Deposito cumulative interest yield',
+      (tester) async {
+    final now = DateTime.utc(2026, 12, 18);
+    final goldHolding = AssetHoldingSummary(
+      position: AssetPosition(
+        id: 'pos-gold',
+        accountId: 'acc-1',
+        categoryId: 'cat-1',
+        assetId: 'asset-gold',
+        unitsHeld: Decimal.parse('2.5'),
+        totalCostBasisMinor: 4000000,
+        realizedPlMinor: 0,
+        totalDividendsMinor: 0,
+        currency: 'IDR',
+        updatedAt: now,
+      ),
+      asset: Asset(
+        id: 'asset-gold',
+        ticker: 'GOLD-ANTAM',
+        name: 'Antam Gold',
+        assetClass: AssetClass.commodity,
+        currency: 'IDR',
+        priceSource: PriceSource.manual,
+        lastPrice: Decimal.fromInt(1700000),
+        isManualOverride: true,
+        unitLabel: 'g',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      accountName: 'Pegadaian & Bank',
+      categoryName: 'Gold & Cash',
+      uninvestedCashMinor: 0,
+      averageCostPerUnit: Decimal.fromInt(1600000),
+      currentMarketValueMinor: 4250000,
+      unrealizedPlMinor: 250000,
+      unrealizedPlPercent: Decimal.parse('6.25'),
+      baseCurrency: 'IDR',
+      currentMarketValueBaseMinor: 4250000,
+      totalCostBasisBaseMinor: 4000000,
+      unrealizedPlBaseMinor: 250000,
+      realizedPlBaseMinor: 0,
+      totalDividendsBaseMinor: 0,
+    );
+    final depositoHolding = AssetHoldingSummary(
+      position: AssetPosition(
+        id: 'pos-dep',
+        accountId: 'acc-1',
+        categoryId: 'cat-1',
+        assetId: 'asset-dep',
+        unitsHeld: Decimal.fromInt(50000000),
+        totalCostBasisMinor: 50000000,
+        realizedPlMinor: 0,
+        totalDividendsMinor: 160000,
+        currency: 'IDR',
+        updatedAt: now,
+      ),
+      asset: Asset(
+        id: 'asset-dep',
+        ticker: 'DEP-BCA',
+        name: 'BCA Deposito 3M',
+        assetClass: AssetClass.deposito,
+        currency: 'IDR',
+        priceSource: PriceSource.manual,
+        lastPrice: Decimal.one,
+        isManualOverride: true,
+        interestRateBps: 450,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      accountName: 'Pegadaian & Bank',
+      categoryName: 'Gold & Cash',
+      uninvestedCashMinor: 0,
+      averageCostPerUnit: Decimal.one,
+      currentMarketValueMinor: 50000000,
+      unrealizedPlMinor: 0,
+      unrealizedPlPercent: Decimal.zero,
+      baseCurrency: 'IDR',
+      currentMarketValueBaseMinor: 50000000,
+      totalCostBasisBaseMinor: 50000000,
+      unrealizedPlBaseMinor: 0,
+      realizedPlBaseMinor: 0,
+      totalDividendsBaseMinor: 160000,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: ScopedHoldingsSectionList(
+                holdings: [goldHolding, depositoHolding],
+                baseCurrency: 'IDR',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('GOLD-ANTAM'), findsOneWidget);
+    expect(find.text('2.5 g'), findsOneWidget);
+    expect(find.text('DEP-BCA'), findsOneWidget);
+    expect(find.text('4.5% p.a.'), findsOneWidget);
+    expect(find.text('Principal'), findsOneWidget);
+    expect(find.text('Fixed Par'), findsOneWidget);
+    expect(find.text('+160,000'), findsOneWidget);
+    expect(find.text('+0.32% yield'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Edit Asset dialog allows reclassifying a Stock to Deposito with interest rate metadata',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.utc(2026, 12, 18);
+
+    final account = Account(
+      id: 'acc-rdn',
+      name: 'Bank BCA',
+      accountType: AccountType.investment,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final category = Category(
+      id: 'cat-inv',
+      name: 'Low Risk',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final legacyStock = Asset(
+      id: 'asset-dep-legacy',
+      ticker: 'DEP-BCA',
+      name: 'BCA Deposito 3M',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.yahoo,
+      lastPrice: Decimal.one,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    when(() => mockLedgerRepo.getAccountCashBalanceMinor('acc-rdn'))
+        .thenAnswer((_) async => const Success(50000000));
+    when(
+      () => mockInvRepo.updateAsset(
+        assetId: any(named: 'assetId'),
+        ticker: any(named: 'ticker'),
+        name: any(named: 'name'),
+        assetClass: any(named: 'assetClass'),
+        currency: any(named: 'currency'),
+        unitLabel: any(named: 'unitLabel'),
+        interestRateBps: any(named: 'interestRateBps'),
+        maturityDate: any(named: 'maturityDate'),
+        clearUnitLabel: any(named: 'clearUnitLabel'),
+        clearInterestRateBps: any(named: 'clearInterestRateBps'),
+        clearMaturityDate: any(named: 'clearMaturityDate'),
+      ),
+    ).thenAnswer(
+      (_) async => Success(
+        Asset(
+          id: legacyStock.id,
+          ticker: legacyStock.ticker,
+          name: legacyStock.name,
+          assetClass: AssetClass.deposito,
+          currency: 'IDR',
+          priceSource: PriceSource.manual,
+          lastPrice: Decimal.one,
+          isManualOverride: true,
+          interestRateBps: 450,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: InvestmentTradeFormSection(
+                mode: InvestmentEntryMode.buy,
+                accounts: [account],
+                categories: [category],
+                assets: [legacyStock],
+                onSubmitted: () {},
+                onError: (msg) => fail('Unexpected error: $msg'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Edit asset name & code'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(DropdownButtonFormField<String>),
+      ).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Deposito').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Interest Rate (% p.a., optional)'),
+      '4.5',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    verify(
+      () => mockInvRepo.updateAsset(
+        assetId: 'asset-dep-legacy',
+        ticker: 'DEP-BCA',
+        name: 'BCA Deposito 3M',
+        assetClass: AssetClass.deposito,
+        interestRateBps: 450,
+        clearUnitLabel: true,
+        clearMaturityDate: true,
+      ),
+    ).called(1);
+    expect(find.text('Edit Asset'), findsNothing);
+  });
+
+  testWidgets(
+      'InvestmentTradeFormSection lets user set Market US / Global on new ETF bought from IDR account and convert cash impact',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.utc(2026, 12, 18);
+
+    final idrBroker = Account(
+      id: 'acc-idr',
+      name: 'Global IDR',
+      accountType: AccountType.investment,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final category = Category(
+      id: 'cat-us',
+      name: 'US ETFs',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final createdSpy = Asset(
+      id: 'asset-spy',
+      ticker: 'SPY',
+      name: 'SPDR S&P 500 ETF',
+      assetClass: AssetClass.etf,
+      currency: 'USD',
+      priceSource: PriceSource.yahoo,
+      lastPrice: Decimal.fromInt(700),
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    when(() => mockLedgerRepo.getAccountCashBalanceMinor('acc-idr'))
+        .thenAnswer((_) async => const Success(50000000));
+    when(
+      () => mockInvRepo.createAsset(
+        ticker: any(named: 'ticker'),
+        name: any(named: 'name'),
+        assetClass: any(named: 'assetClass'),
+        currency: any(named: 'currency'),
+        priceSource: any(named: 'priceSource'),
+        externalId: any(named: 'externalId'),
+        initialPrice: any(named: 'initialPrice'),
+        isManualOverride: any(named: 'isManualOverride'),
+        unitLabel: any(named: 'unitLabel'),
+        interestRateBps: any(named: 'interestRateBps'),
+        maturityDate: any(named: 'maturityDate'),
+      ),
+    ).thenAnswer((_) async => Success(createdSpy));
+    when(() => mockLedgerRepo.recordAssetBuy(any())).thenAnswer(
+      (_) async => Success(
+        LedgerTransaction(
+          id: 'tx-spy',
+          txType: TransactionType.assetBuy,
+          occurredAt: now,
+          description: 'Buy SPY',
+          baseCurrency: 'IDR',
+          txCurrency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+          entries: const [],
+        ),
+      ),
+    );
+
+    var submitted = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+          allFxRatesProvider.overrideWith(
+            (_) => Stream.value([
+              FxRate(
+                baseCurrency: 'USD',
+                quoteCurrency: 'IDR',
+                rate: Decimal.fromInt(16000),
+                source: FxRateSource.frankfurter,
+                fetchedAt: now,
+              ),
+            ]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: InvestmentTradeFormSection(
+                mode: InvestmentEntryMode.buy,
+                accounts: [idrBroker],
+                categories: [category],
+                assets: const [],
+                onSubmitted: () => submitted = true,
+                onError: (msg) => fail('Unexpected error: $msg'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Pick ETF + Market US / Global while Brokerage Account is IDR.
+    expect(find.text('Quote Currency'), findsNothing);
+    await tester.tap(find.byType(DropdownButtonFormField<AssetClass>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('ETF · Auto-synced').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(DropdownButtonFormField<AssetMarket>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('US / Global').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Asset Code / Ticker'),
+      'SPY',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Asset Name'),
+      'SPDR S&P 500 ETF',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Units / Shares'),
+      '2',
+    );
+    await tester.enterText(find.byType(HeroMoneyInputField), '700');
+    await tester.pump();
+
+    expect(
+      find.textContaining('Converted (USD → IDR @ 16,000): IDR 22,400,000'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Total Cash Impact: -IDR 22,400,000'),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.text('Record Buy Order'));
+    await tester.tap(find.text('Record Buy Order'));
+    await tester.pumpAndSettle();
+
+    expect(submitted, isTrue);
+    verify(
+      () => mockInvRepo.createAsset(
+        ticker: 'SPY',
+        name: 'SPDR S&P 500 ETF',
+        assetClass: AssetClass.etf,
+        currency: 'USD',
+        priceSource: PriceSource.yahoo,
+        initialPrice: Decimal.fromInt(700),
+      ),
+    ).called(1);
+  });
+
+  testWidgets(
+      'AssetPickerField searches assets cleanly and submitting a new asset does not flash duplicate ticker warning',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.utc(2026, 12, 18);
+
+    final account = Account(
+      id: 'acc-rdn',
+      name: 'Stockbit RDN',
+      accountType: AccountType.investment,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final category = Category(
+      id: 'cat-idx',
+      name: 'Portfolio',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final bbca = Asset(
+      id: 'asset-bbca',
+      ticker: 'BBCA',
+      name: 'Bank Central Asia',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.yahoo,
+      lastPrice: Decimal.fromInt(9500),
+      createdAt: now,
+      updatedAt: now,
+    );
+    final gold = Asset(
+      id: 'asset-gold',
+      ticker: 'GOLD-ANTAM',
+      name: 'Antam Gold',
+      assetClass: AssetClass.commodity,
+      currency: 'IDR',
+      priceSource: PriceSource.manual,
+      lastPrice: Decimal.fromInt(1600000),
+      unitLabel: 'g',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final tlkm = Asset(
+      id: 'asset-tlkm',
+      ticker: 'TLKM',
+      name: 'Telkom Indonesia',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.yahoo,
+      lastPrice: Decimal.fromInt(3000),
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    when(() => mockLedgerRepo.getAccountCashBalanceMinor('acc-rdn'))
+        .thenAnswer((_) async => const Success(50000000));
+
+    // Simulate stream emitting the created asset immediately during buy submit.
+    final assetsNotifier = ValueNotifier<List<Asset>>([bbca, gold]);
+    when(
+      () => mockInvRepo.createAsset(
+        ticker: any(named: 'ticker'),
+        name: any(named: 'name'),
+        assetClass: any(named: 'assetClass'),
+        currency: any(named: 'currency'),
+        priceSource: any(named: 'priceSource'),
+        externalId: any(named: 'externalId'),
+        initialPrice: any(named: 'initialPrice'),
+        isManualOverride: any(named: 'isManualOverride'),
+        unitLabel: any(named: 'unitLabel'),
+        interestRateBps: any(named: 'interestRateBps'),
+        maturityDate: any(named: 'maturityDate'),
+      ),
+    ).thenAnswer((_) async {
+      assetsNotifier.value = [bbca, gold, tlkm];
+      return Success(tlkm);
+    });
+    when(() => mockLedgerRepo.recordAssetBuy(any())).thenAnswer(
+      (_) async => const Err(ValidationFailure('Simulated cash check failure')),
+    );
+
+    String? errorMsg;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: ValueListenableBuilder<List<Asset>>(
+                valueListenable: assetsNotifier,
+                builder: (_, currentAssets, __) => InvestmentTradeFormSection(
+                  mode: InvestmentEntryMode.buy,
+                  accounts: [account],
+                  categories: [category],
+                  assets: currentAssets,
+                  onSubmitted: () {},
+                  onError: (msg) => errorMsg = msg,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1) Open searchable AssetPickerField and filter for Antam Gold.
+    await tester.tap(find.byType(AssetPickerField));
+    await tester.pumpAndSettle();
+    expect(find.text('Select Asset'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search (e.g. BBCA, Antam, Deposito)'),
+      'antam',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Antam Gold'), findsOneWidget);
+    expect(find.text('Bank Central Asia'), findsNothing);
+
+    await tester.tap(find.text('Antam Gold'));
+    await tester.pumpAndSettle();
+    expect(find.text('GOLD-ANTAM — Antam Gold'), findsOneWidget);
+
+    // 2) Switch to + New Asset, create TLKM -> no duplicate warning flash on rebuild.
+    await tester.tap(find.byType(AssetPickerField));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('+ New Asset (enter code & name)').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Asset Code / Ticker'),
+      'TLKM',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Asset Name'),
+      'Telkom Indonesia',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Units / Shares'),
+      '100',
+    );
+    await tester.enterText(find.byType(HeroMoneyInputField), '3000');
+
+    await tester.ensureVisible(find.text('Record Buy Order'));
+    await tester.tap(find.text('Record Buy Order'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Already inputted'), findsNothing);
+    expect(errorMsg, 'Simulated cash check failure');
+    expect(find.text('TLKM — Telkom Indonesia'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Edit Asset preserves existing investment currency when changing asset type without changing Market',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockInvRepo = _MockInvestmentRepository();
+    final now = DateTime.utc(2026, 12, 18);
+
+    final account = Account(
+      id: 'acc-sgd',
+      name: 'FSMOne SGD',
+      accountType: AccountType.investment,
+      currency: 'SGD',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final category = Category(
+      id: 'cat-intl',
+      name: 'Global Portfolio',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final sgxEtf = Asset(
+      id: 'asset-es3',
+      ticker: 'ES3.SI',
+      name: 'SPDR STI ETF',
+      assetClass: AssetClass.stock,
+      currency: 'SGD',
+      priceSource: PriceSource.yahoo,
+      lastPrice: Decimal.parse('3.65'),
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    when(() => mockLedgerRepo.getAccountCashBalanceMinor('acc-sgd'))
+        .thenAnswer((_) async => const Success(500000));
+    when(
+      () => mockInvRepo.updateAsset(
+        assetId: any(named: 'assetId'),
+        ticker: any(named: 'ticker'),
+        name: any(named: 'name'),
+        assetClass: any(named: 'assetClass'),
+        currency: any(named: 'currency'),
+        externalId: any(named: 'externalId'),
+        clearExternalId: any(named: 'clearExternalId'),
+        unitLabel: any(named: 'unitLabel'),
+        interestRateBps: any(named: 'interestRateBps'),
+        maturityDate: any(named: 'maturityDate'),
+        clearUnitLabel: any(named: 'clearUnitLabel'),
+        clearInterestRateBps: any(named: 'clearInterestRateBps'),
+        clearMaturityDate: any(named: 'clearMaturityDate'),
+      ),
+    ).thenAnswer((_) async => Success(sgxEtf));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          investmentRepositoryProvider.overrideWithValue(mockInvRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: InvestmentTradeFormSection(
+                mode: InvestmentEntryMode.buy,
+                accounts: [account],
+                categories: [category],
+                assets: [sgxEtf],
+                onSubmitted: () {},
+                onError: (msg) => fail('Unexpected error: $msg'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Edit asset name & code'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(DropdownButtonFormField<String>),
+      ).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ETF').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    verify(
+      () => mockInvRepo.updateAsset(
+        assetId: 'asset-es3',
+        ticker: 'ES3.SI',
+        name: 'SPDR STI ETF',
+        assetClass: AssetClass.etf,
+        currency: null,
+        clearExternalId: false,
+        clearUnitLabel: true,
+        clearInterestRateBps: true,
+        clearMaturityDate: true,
+      ),
+    ).called(1);
+  });
+
+  testWidgets(
+      'Root CategoryExplorerScreen in Investments workspace displays Realized + Yield combining realized P/L and dividends',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockMarketCache = _MockMarketCacheRepository();
+    when(
+      () => mockMarketCache.getSetting(
+        any(),
+        defaultValue: any(named: 'defaultValue'),
+      ),
+    ).thenAnswer((_) async => const Success(''));
+
+    final now = DateTime.utc(2026, 12, 19);
+    final portfolioCat = Category(
+      id: 'cat-port',
+      name: 'IDX Stocks',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final rollup = CategoryRollup(
+      category: portfolioCat,
+      baseCurrency: 'IDR',
+      uninvestedCashMinor: 500000,
+      uninvestedCashByCurrency: const {'IDR': 500000},
+      totalInvestedMinor: 2000000,
+      currentPortfolioValueMinor: 2200000,
+      unrealizedPlMinor: 200000,
+      unrealizedPlPercent: Decimal.fromInt(10),
+      realizedPlMinor: 125000,
+      totalDividendsMinor: 50000,
+      spentThisMonthMinor: 0,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          marketCacheRepositoryProvider.overrideWithValue(mockMarketCache),
+          activeWorkspaceProvider.overrideWith((_) => AppWorkspace.investments),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          rootCategoryRollupsProvider.overrideWith((_) => Stream.value([rollup])),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const CategoryExplorerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Realized + Yield'), findsOneWidget);
+    expect(find.text('Realized P/L'), findsNothing);
+    expect(find.text('+IDR 175,000'), findsOneWidget);
+  });
+
+  testWidgets(
+      'P/L percentages display up to two decimal places across Overview and Category views',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockMarketCache = _MockMarketCacheRepository();
+    when(
+      () => mockMarketCache.getSetting(
+        any(),
+        defaultValue: any(named: 'defaultValue'),
+      ),
+    ).thenAnswer((_) async => const Success(''));
+
+    final now = DateTime.utc(2026, 12, 19);
+    final portfolioCat = Category(
+      id: 'cat-2dp',
+      name: 'US ETFs',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final rollup = CategoryRollup(
+      category: portfolioCat,
+      baseCurrency: 'IDR',
+      uninvestedCashMinor: 0,
+      uninvestedCashByCurrency: const {},
+      totalInvestedMinor: 10000000,
+      currentPortfolioValueMinor: 11234000,
+      unrealizedPlMinor: 1234000,
+      unrealizedPlPercent: Decimal.parse('12.34'),
+      realizedPlMinor: 0,
+      totalDividendsMinor: 0,
+      spentThisMonthMinor: 0,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+          marketCacheRepositoryProvider.overrideWithValue(mockMarketCache),
+          activeWorkspaceProvider.overrideWith((_) => AppWorkspace.investments),
+          baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+          rootCategoryRollupsProvider.overrideWith((_) => Stream.value([rollup])),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  InvestmentPortfolioHeroCard(
+                    baseCurrency: 'IDR',
+                    buyingPowerMinor: 0,
+                    marketValueMinor: 11234000,
+                    investedCostBasisMinor: 10000000,
+                    totalPlMinor: 1234000,
+                    plPercent: Decimal.parse('12.34'),
+                  ),
+                  RootCategoryBreakdownList(
+                    rollups: [
+                      CategoryRollup(
+                        category: portfolioCat,
+                        baseCurrency: 'IDR',
+                        uninvestedCashMinor: 0,
+                        uninvestedCashByCurrency: const {},
+                        totalInvestedMinor: 10000000,
+                        currentPortfolioValueMinor: 9655000,
+                        unrealizedPlMinor: -345000,
+                        unrealizedPlPercent: Decimal.parse('-3.45'),
+                        realizedPlMinor: 0,
+                        totalDividendsMinor: 0,
+                        spentThisMonthMinor: 0,
+                      ),
+                    ],
+                    onSelectCategory: (_) {},
+                  ),
+                  CategoryRollupHeaderCard(rollup: rollup),
+                  const SizedBox(
+                    height: 360,
+                    child: CategoryExplorerScreen(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('+12.34% P/L'), findsOneWidget);
+    expect(find.text('-3.45% P/L'), findsOneWidget);
+    expect(find.textContaining('(+12.34%)'), findsOneWidget);
+    // Header card badge + CategoryExplorer root header + CategoryExplorer row badge
+    expect(find.text('+12.34%'), findsNWidgets(3));
+  });
+
+  testWidgets(
+      'Record forms expose Title and Memo (Optional) across Expense, Deposit, Transfer, and Trade and round-trip note on create/edit',
+      (tester) async {
+    final mockLedgerRepo = _MockLedgerRepository();
+    final mockDailyAnalytics = _MockDailyAnalyticsRepository();
+    final mockInvAnalytics = _MockInvestmentAnalyticsRepository();
+    final now = DateTime.utc(2026, 12, 19);
+
+    final dailyAccount = Account(
+      id: 'acc-cash',
+      name: 'BCA',
+      accountType: AccountType.daily,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final invAccount = Account(
+      id: 'acc-inv',
+      name: 'Nanovest',
+      accountType: AccountType.investment,
+      currency: 'IDR',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final expenseCat = Category(
+      id: 'cat-food',
+      name: 'Food',
+      categoryType: CategoryType.expense,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final invCat = Category(
+      id: 'cat-etf',
+      name: 'US ETFs',
+      categoryType: CategoryType.investment,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final asset = Asset(
+      id: 'asset-bbca',
+      ticker: 'BBCA',
+      name: 'Bank BCA',
+      assetClass: AssetClass.stock,
+      currency: 'IDR',
+      priceSource: PriceSource.yahoo,
+      lastPrice: Decimal.fromInt(9000),
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    RecordWithdrawalCommand? withdrawalCmd;
+    RecordDepositCommand? depositCmd;
+    RecordAccountTransferCommand? transferCmd;
+    RecordAssetBuyCommand? buyCmd;
+    UpdateTransactionCommand? updateCmd;
+
+    when(() => mockLedgerRepo.recordWithdrawal(any())).thenAnswer((inv) async {
+      withdrawalCmd = inv.positionalArguments.first as RecordWithdrawalCommand;
+      return Success(
+        LedgerTransaction(
+          id: 'tx-w1',
+          txType: TransactionType.withdrawal,
+          occurredAt: now,
+          description: withdrawalCmd!.description,
+          note: withdrawalCmd!.note,
+          baseCurrency: 'IDR',
+          txCurrency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+          entries: const [],
+        ),
+      );
+    });
+    when(() => mockLedgerRepo.recordDeposit(any())).thenAnswer((inv) async {
+      depositCmd = inv.positionalArguments.first as RecordDepositCommand;
+      return Success(
+        LedgerTransaction(
+          id: 'tx-d1',
+          txType: TransactionType.deposit,
+          occurredAt: now,
+          description: depositCmd!.description,
+          note: depositCmd!.note,
+          baseCurrency: 'IDR',
+          txCurrency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+          entries: const [],
+        ),
+      );
+    });
+    when(() => mockLedgerRepo.recordAccountTransfer(any())).thenAnswer(
+      (inv) async {
+        transferCmd =
+            inv.positionalArguments.first as RecordAccountTransferCommand;
+        return Success(
+          LedgerTransaction(
+            id: 'tx-t1',
+            txType: TransactionType.accountTransfer,
+            occurredAt: now,
+            description: transferCmd!.description,
+            note: transferCmd!.note,
+            baseCurrency: 'IDR',
+            txCurrency: 'IDR',
+            fxRateToBase: Decimal.one,
+            createdAt: now,
+            entries: const [],
+          ),
+        );
+      },
+    );
+    when(() => mockLedgerRepo.recordAssetBuy(any())).thenAnswer((inv) async {
+      buyCmd = inv.positionalArguments.first as RecordAssetBuyCommand;
+      return Success(
+        LedgerTransaction(
+          id: 'tx-b1',
+          txType: TransactionType.assetBuy,
+          occurredAt: now,
+          description: buyCmd!.description,
+          note: buyCmd!.note,
+          baseCurrency: 'IDR',
+          txCurrency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+          entries: const [],
+        ),
+      );
+    });
+    when(() => mockLedgerRepo.updateTransaction(any())).thenAnswer((inv) async {
+      updateCmd = inv.positionalArguments.first as UpdateTransactionCommand;
+      return Success(
+        LedgerTransaction(
+          id: updateCmd!.transactionId,
+          txType: TransactionType.withdrawal,
+          occurredAt: updateCmd!.occurredAt,
+          description: updateCmd!.description,
+          note: updateCmd!.note,
+          baseCurrency: 'IDR',
+          txCurrency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+          entries: const [],
+        ),
+      );
+    });
+    when(
+      () => mockDailyAnalytics.watchDailyAnalytics(
+        monthsBack: any(named: 'monthsBack'),
+        daysBack: any(named: 'daysBack'),
+        baseCurrency: any(named: 'baseCurrency'),
+      ),
+    ).thenAnswer((_) => const Stream.empty());
+    when(
+      () => mockInvAnalytics.watchInvestmentAnalytics(
+        monthsBack: any(named: 'monthsBack'),
+        daysBack: any(named: 'daysBack'),
+        baseCurrency: any(named: 'baseCurrency'),
+      ),
+    ).thenAnswer((_) => const Stream.empty());
+
+    final sharedOverrides = [
+      ledgerRepositoryProvider.overrideWithValue(mockLedgerRepo),
+      baseCurrencyProvider.overrideWith((_) => Stream.value('IDR')),
+      accountsWithBalancesProvider.overrideWith(
+        (_) => Stream.value([
+          AccountWithBalance(
+            account: dailyAccount,
+            cashBalanceMinor: 100000,
+          ),
+        ]),
+      ),
+      allCategoriesProvider.overrideWith((_) => Stream.value([expenseCat])),
+    ];
+
+    Widget wrap(Widget home) => ProviderScope(
+          overrides: sharedOverrides,
+          child: MaterialApp(theme: AppTheme.light(), home: home),
+        );
+
+    // 1) Expense create with Title + Memo.
+    await tester.pumpWidget(
+      wrap(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: SimpleCashFormSection(
+              isAdjustment: false,
+              accounts: [dailyAccount],
+              categories: [expenseCat],
+              quickCategories: const [],
+              onSubmitted: () {},
+              onError: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Amount'),
+      '35000',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title (e.g. Kopi Kenangan)'),
+      'Lunch',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Memo (Optional)'),
+      'Receipt #101 with team',
+    );
+    await tester.tap(find.text('Record Outflow'));
+    await tester.pumpAndSettle();
+
+    expect(withdrawalCmd?.description, 'Lunch');
+    expect(withdrawalCmd?.note, 'Receipt #101 with team');
+
+    // 2) Deposit create with Title + Memo.
+    await tester.pumpWidget(
+      wrap(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: DepositFormSection(
+              accounts: [dailyAccount],
+              submitLabel: 'Record Deposit',
+              onSubmitted: () {},
+              onError: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Amount'),
+      '5000000',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title (e.g. Salary / Bonus)'),
+      'December Salary',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Memo (Optional)'),
+      'Payroll batch B',
+    );
+    await tester.tap(find.text('Record Deposit'));
+    await tester.pumpAndSettle();
+
+    expect(depositCmd?.description, 'December Salary');
+    expect(depositCmd?.note, 'Payroll batch B');
+
+    // 3) Transfer create with Title + Memo.
+    await tester.pumpWidget(
+      wrap(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: TransferReallocationFormSection(
+              accounts: [dailyAccount, invAccount],
+              onSubmitted: () {},
+              onError: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Transfer Amount'),
+      '1000000',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title (e.g. Fund Brokerage)'),
+      'Top up Nanovest',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Memo (Optional)'),
+      'BI-FAST transfer',
+    );
+    await tester.ensureVisible(find.text('Record Neutral Transfer'));
+    await tester.tap(find.text('Record Neutral Transfer'));
+    await tester.pumpAndSettle();
+
+    expect(transferCmd?.description, 'Top up Nanovest');
+    expect(transferCmd?.note, 'BI-FAST transfer');
+
+    // 4) Investment Trade buy with Title + Memo.
+    await tester.pumpWidget(
+      wrap(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: InvestmentTradeFormSection(
+              mode: InvestmentEntryMode.buy,
+              accounts: [invAccount],
+              categories: [invCat],
+              assets: [asset],
+              onSubmitted: () {},
+              onError: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Units / Shares'),
+      '1',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Unit Price'),
+      '9000',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title / Description'),
+      'Buy BBCA',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Memo (Optional)'),
+      'Monthly DCA tranche',
+    );
+    await tester.ensureVisible(find.text('Record Buy Order'));
+    await tester.tap(find.text('Record Buy Order'));
+    await tester.pumpAndSettle();
+
+    expect(buyCmd?.description, 'Buy BBCA');
+    expect(buyCmd?.note, 'Monthly DCA tranche');
+
+    // 5) Edit prefills Memo and clears it to null when emptied; TransactionDetailScreen shows non-empty Memo.
+    final editableTx = LedgerTransaction(
+      id: 'tx-edit-memo',
+      txType: TransactionType.withdrawal,
+      occurredAt: now,
+      description: 'Dinner',
+      note: 'Old memo',
+      baseCurrency: 'IDR',
+      txCurrency: 'IDR',
+      fxRateToBase: Decimal.one,
+      createdAt: now,
+      entries: [
+        LedgerEntry(
+          id: 'e-1',
+          transactionId: 'tx-edit-memo',
+          accountId: dailyAccount.id,
+          categoryId: expenseCat.id,
+          entryRole: LedgerEntryRole.outflow,
+          amountMinor: -50000,
+          currency: 'IDR',
+          fxRateToBase: Decimal.one,
+          createdAt: now,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      wrap(TransactionDetailScreen(transaction: editableTx)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Old memo'), findsOneWidget);
+
+    await tester.pumpWidget(
+      wrap(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: SimpleCashFormSection(
+              isAdjustment: false,
+              accounts: [dailyAccount],
+              categories: [expenseCat],
+              quickCategories: const [],
+              initialTransaction: editableTx,
+              onSubmitted: () {},
+              onError: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.widgetWithText(TextField, 'Old memo'),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Memo (Optional)'),
+      '   ',
+    );
+    await tester.tap(find.text('Save Changes'));
+    await tester.pumpAndSettle();
+
+    expect(updateCmd?.note, isNull);
   });
 }

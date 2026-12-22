@@ -45,7 +45,9 @@ class MarketCacheRepositoryImpl implements MarketCacheRepository {
 
       for (final row in rows) {
         final asset = _mapAsset(row);
-        if (asset.priceSource == PriceSource.manual || asset.isManualOverride) {
+        if (asset.priceSource == PriceSource.manual ||
+            asset.isManualOverride ||
+            asset.isPrincipalBased) {
           manualCount++;
           continue;
         }
@@ -164,6 +166,7 @@ class MarketCacheRepositoryImpl implements MarketCacheRepository {
           entry.key: (
             price: entry.value.price,
             timestamp: entry.value.quotedAt,
+            currency: entry.value.currency,
           ),
       });
       return const Success(null);
@@ -224,6 +227,9 @@ class MarketCacheRepositoryImpl implements MarketCacheRepository {
       lastPrice: row.lastPrice,
       lastPriceAt: row.lastPriceAt,
       isManualOverride: row.isManualOverride,
+      unitLabel: row.unitLabel,
+      interestRateBps: row.interestRateBps,
+      maturityDate: row.maturityDate,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     );

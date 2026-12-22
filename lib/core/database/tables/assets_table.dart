@@ -39,6 +39,16 @@ class Assets extends Table {
   BoolColumn get isManualOverride =>
       boolean().withDefault(const Constant(false))();
 
+  /// Optional unit label override (e.g., `'g'`, `'oz'`, `'UP'`).
+  TextColumn get unitLabel => text().nullable()();
+
+  /// Optional annual interest rate in basis points (e.g., `450` = `4.50% p.a.`).
+  IntColumn get interestRateBps => integer().nullable()();
+
+  /// Optional maturity date (UTC epoch millis) for fixed-term instruments.
+  IntColumn get maturityDate =>
+      integer().nullable().map(const EpochMillisConverter())();
+
   IntColumn get createdAt => integer().map(const EpochMillisConverter())();
   IntColumn get updatedAt => integer().map(const EpochMillisConverter())();
 
@@ -48,7 +58,7 @@ class Assets extends Table {
   @override
   List<String> get customConstraints => [
         'UNIQUE (ticker)',
-        "CHECK (asset_class IN ('stock', 'etf', 'crypto', 'mutual_fund', 'bond', 'commodity', 'other'))",
+        "CHECK (asset_class IN ('stock', 'etf', 'crypto', 'mutual_fund', 'bond', 'commodity', 'deposito', 'other'))",
         "CHECK (price_source IN ('yahoo', 'finnhub', 'twelve_data', 'eodhd', 'coingecko', 'manual'))",
         'CHECK (length(trim(currency)) >= 3)',
       ];

@@ -386,7 +386,7 @@ class InvestmentPortfolioHeroCard extends StatelessWidget {
                 children: [
                   LedgerBadge(
                     label:
-                        '${MoneyFormatter.formatDecimal(plPercent, maxFractionDigits: 1, showPlusSign: true)}% P/L',
+                        '${MoneyFormatter.formatDecimal(plPercent, maxFractionDigits: 2, showPlusSign: true)}% P/L',
                     variant: isGain
                         ? LedgerBadgeVariant.gain
                         : LedgerBadgeVariant.loss,

@@ -47,6 +47,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
   String? _categoryId;
   final _amountCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
+  final _memoCtrl = TextEditingController();
   DateTime _selectedDate = DateTime.now();
   bool _busy = false;
 
@@ -71,6 +72,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
         );
       }
       _descCtrl.text = initial.description;
+      _memoCtrl.text = initial.note ?? '';
       _selectedDate = initial.occurredAt.toLocal();
     } else {
       _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
@@ -84,6 +86,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
   void dispose() {
     _amountCtrl.dispose();
     _descCtrl.dispose();
+    _memoCtrl.dispose();
     super.dispose();
   }
 
@@ -161,11 +164,12 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
           }),
         ),
         const SizedBox(height: AppSpacing.md),
-        TextField(
-          controller: _descCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Optional note (e.g. Kopi Kenangan)',
-          ),
+        RecordTitleAndMemoFields(
+          titleController: _descCtrl,
+          memoController: _memoCtrl,
+          titleLabel: widget.isAdjustment
+              ? 'Title (e.g. Monthly Reconcile)'
+              : 'Title (e.g. Kopi Kenangan)',
         ),
         const SizedBox(height: AppSpacing.lg),
         FilledButton(
@@ -200,6 +204,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
         ? normalizePickedDateToUtc(_selectedDate)
         : _selectedDate.toUtc();
 
+    final memo = normalizeOptionalMemo(_memoCtrl.text);
     setState(() => _busy = true);
     try {
       if (initial != null && !widget.isAdjustment) {
@@ -215,7 +220,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
                 ],
                 occurredAt: occurredAt,
                 description: _descCtrl.text.trim(),
-                note: initial.note,
+                note: memo,
               ),
             );
         res.fold(
@@ -235,6 +240,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
                 actualBalanceMinor: minor,
                 occurredAt: occurredAt,
                 description: _descCtrl.text.trim(),
+                note: memo,
               ),
             );
         res.fold(
@@ -253,6 +259,7 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
                 ],
                 occurredAt: occurredAt,
                 description: _descCtrl.text.trim(),
+                note: memo,
               ),
             );
         res.fold(

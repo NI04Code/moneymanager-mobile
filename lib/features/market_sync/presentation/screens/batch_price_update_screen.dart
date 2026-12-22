@@ -40,7 +40,7 @@ class _BatchPriceUpdateScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Batch Update Manual NAVs'),
+        title: const Text('Update Valuations'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.md),
@@ -60,8 +60,9 @@ class _BatchPriceUpdateScreenState
               ? assets
                   .where(
                     (a) =>
-                        a.priceSource == PriceSource.manual ||
-                        a.isManualOverride,
+                        (a.priceSource == PriceSource.manual ||
+                            a.isManualOverride) &&
+                        a.assetClass != AssetClass.deposito,
                   )
                   .toList(growable: false)
               : assets;
@@ -72,7 +73,7 @@ class _BatchPriceUpdateScreenState
                 padding: const EdgeInsets.all(AppSpacing.xl),
                 child: LedgerCard(
                   child: Text(
-                    'No manual/Reksadana assets found. Toggle "Manual Only" off to override auto-synced assets.',
+                    'No Gold / NAV / manual assets found. Toggle "Manual Only" off to view all assets.',
                     textAlign: TextAlign.center,
                     style: AppTypography.bodySm(color: colors.onSurfaceMuted),
                   ),
@@ -266,13 +267,17 @@ class _BatchAssetRow extends StatelessWidget {
               children: [
                 Text(
                   asset.ticker,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTypography.monoSm(
                     color: colors.onSurface,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
-                  '${asset.name} (${asset.currency})',
+                  asset.isWeightOrNav && asset.effectiveUnitLabel.isNotEmpty
+                      ? '${asset.name} (${asset.currency}/${asset.effectiveUnitLabel})'
+                      : '${asset.name} (${asset.currency})',
                   style: AppTypography.labelSm(color: colors.onSurfaceMuted),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

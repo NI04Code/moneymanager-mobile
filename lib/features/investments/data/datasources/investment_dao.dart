@@ -66,6 +66,74 @@ class InvestmentDao extends DatabaseAccessor<AppDatabase>
     return (update(assets)..where((t) => t.id.equals(id))).write(companion);
   }
 
+  Future<int> deleteAssetById(String id) {
+    return (delete(assets)..where((t) => t.id.equals(id))).go();
+  }
+
+  Stream<void> watchAssetUsageChanges() {
+    return watchTablesTrigger(this, {
+      assets,
+      assetLotsOrPositions,
+      assetTradeRecords,
+      attachedDatabase.recurringWorkflowSteps,
+    });
+  }
+
+  Future<Map<String, ({int positions, int trades, int recurring})>>
+      fetchAllAssetUsageCounts() async {
+    final rows = await customSelect(
+      '''
+      SELECT asset_id, COUNT(*) AS pos_cnt, 0 AS trade_cnt, 0 AS rec_cnt
+      FROM asset_lots_or_positions
+      GROUP BY asset_id
+      UNION ALL
+      SELECT asset_id, 0 AS pos_cnt, COUNT(*) AS trade_cnt, 0 AS rec_cnt
+      FROM asset_trade_records
+      GROUP BY asset_id
+      UNION ALL
+      SELECT asset_id, 0 AS pos_cnt, 0 AS trade_cnt, COUNT(*) AS rec_cnt
+      FROM recurring_workflow_steps
+      WHERE asset_id IS NOT NULL
+      GROUP BY asset_id
+      ''',
+    ).get();
+
+    final map = <String, ({int positions, int trades, int recurring})>{};
+    for (final row in rows) {
+      final assetId = row.read<String>('asset_id');
+      final prev = map[assetId] ?? (positions: 0, trades: 0, recurring: 0);
+      map[assetId] = (
+        positions: prev.positions + row.read<int>('pos_cnt'),
+        trades: prev.trades + row.read<int>('trade_cnt'),
+        recurring: prev.recurring + row.read<int>('rec_cnt'),
+      );
+    }
+    return map;
+  }
+
+  Future<({int positions, int trades, int recurring})> inspectAssetUsage(
+    String assetId,
+  ) async {
+    final row = await customSelect(
+      '''
+      SELECT
+        (SELECT COUNT(*) FROM asset_lots_or_positions WHERE asset_id = ?) AS pos_cnt,
+        (SELECT COUNT(*) FROM asset_trade_records WHERE asset_id = ?) AS trade_cnt,
+        (SELECT COUNT(*) FROM recurring_workflow_steps WHERE asset_id = ?) AS rec_cnt
+      ''',
+      variables: [
+        Variable.withString(assetId),
+        Variable.withString(assetId),
+        Variable.withString(assetId),
+      ],
+    ).getSingle();
+    return (
+      positions: row.read<int>('pos_cnt'),
+      trades: row.read<int>('trade_cnt'),
+      recurring: row.read<int>('rec_cnt'),
+    );
+  }
+
   Future<AssetPositionRow?> getPosition({
     required String accountId,
     required String categoryId,
@@ -146,6 +214,9 @@ class InvestmentDao extends DatabaseAccessor<AppDatabase>
         a.last_price AS asset_last_price,
         a.last_price_at AS asset_last_price_at,
         a.is_manual_override AS asset_is_manual_override,
+        a.unit_label AS asset_unit_label,
+        a.interest_rate_bps AS asset_interest_rate_bps,
+        a.maturity_date AS asset_maturity_date,
         a.created_at AS asset_created_at,
         a.updated_at AS asset_updated_at,
         acc.name AS account_name,
@@ -166,6 +237,7 @@ class InvestmentDao extends DatabaseAccessor<AppDatabase>
 
     return rows.map((r) {
       final lastPriceAtRaw = r.readNullable<int>('asset_last_price_at');
+      final maturityDateRaw = r.readNullable<int>('asset_maturity_date');
       final position = AssetPositionRow(
         id: r.read<String>('pos_id'),
         accountId: r.read<String>('pos_account_id'),
@@ -195,6 +267,11 @@ class InvestmentDao extends DatabaseAccessor<AppDatabase>
             ? null
             : DateTime.fromMillisecondsSinceEpoch(lastPriceAtRaw, isUtc: true),
         isManualOverride: r.read<int>('asset_is_manual_override') != 0,
+        unitLabel: r.readNullable<String>('asset_unit_label'),
+        interestRateBps: r.readNullable<int>('asset_interest_rate_bps'),
+        maturityDate: maturityDateRaw == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(maturityDateRaw, isUtc: true),
         createdAt: DateTime.fromMillisecondsSinceEpoch(
           r.read<int>('asset_created_at'),
           isUtc: true,

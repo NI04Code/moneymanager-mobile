@@ -97,11 +97,15 @@ class FinnhubPriceProvider implements PriceProvider {
         ? DateTime.fromMillisecondsSinceEpoch(rawTime * 1000, isUtc: true)
         : _now();
 
+    final rawSymbol = StockSymbolNormalizer.rawSymbol(asset);
+    final quoteCurrency =
+        rawSymbol.contains('.') ? asset.currency.trim().toUpperCase() : 'USD';
+
     return (
       quote: PriceQuote(
         assetId: asset.id,
         price: price,
-        currency: asset.currency.trim().toUpperCase(),
+        currency: quoteCurrency,
         quotedAt: quotedAt,
       ),
       failure: null,

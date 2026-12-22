@@ -7,8 +7,10 @@ import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/edit_asset_dialog.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/money_text.dart';
+import 'package:moneymanager_mobile/core/utils/decimal_math.dart';
 import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/core/utils/money_formatter.dart';
+import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset_holding_summary.dart';
 
 /// Account-grouped Scoped Holdings list styled after Stockbit's portfolio table.
@@ -215,17 +217,112 @@ class HoldingSummaryTile extends ConsumerWidget {
         : displayLast < displayAvg
             ? colors.loss
             : colors.onSurfaceMuted;
+    final isPrincipalTile = holding.asset.isPrincipalBased &&
+        (holding.asset.assetClass == AssetClass.deposito ||
+            holding.unrealizedPlMinor == 0);
+    final interestMinorResolved = _resolveMinor(
+      nativeMinor: holding.position.totalDividendsMinor,
+      baseMinor: holding.totalDividendsBaseMinor,
+      nativeCur: posCur,
+      targetCur: targetCur,
+      showPlusSign: true,
+    );
+    final yieldPct = DecimalMath.computeReturnPercent(
+      profitLossMinor: holding.position.totalDividendsMinor,
+      costBasisMinor: holding.investedPrincipalMinor,
+    );
+    final yieldColor = interestMinorResolved.minor > 0
+        ? colors.gain
+        : interestMinorResolved.minor < 0
+            ? colors.loss
+            : colors.onSurfaceMuted;
+
+    final rateBps = holding.asset.interestRateBps;
+    final principalSubLabel = rateBps != null
+        ? '${MoneyFormatter.formatDecimal(DecimalMath.rationalToDecimal(Decimal.fromInt(rateBps) / DecimalMath.hundred, scale: 2), maxFractionDigits: 2)}% p.a.'
+        : holding.asset.assetClass.displayLabel;
+    final unitsText = MoneyFormatter.formatDecimal(
+      holding.position.unitsHeld,
+      maxFractionDigits: 4,
+    );
+    final qtySubtitle = isPrincipalTile
+        ? principalSubLabel
+        : (holding.asset.isWeightOrNav &&
+                holding.asset.effectiveUnitLabel.isNotEmpty
+            ? '$unitsText ${holding.asset.effectiveUnitLabel}'
+            : unitsText);
+    final showUnitLabelField =
+        holding.asset.archetype == InvestmentEntryArchetype.unitManual;
+    final showRateAndMaturity =
+        holding.asset.assetClass == AssetClass.deposito ||
+            holding.asset.assetClass == AssetClass.bond;
 
     return InkWell(
       onTap: () => showEditAssetDialog(
         context,
         initialTicker: holding.asset.ticker,
         initialName: holding.asset.name,
+        initialAssetClassValue: holding.asset.assetClass.dbValue,
+        assetClassOptions: AssetClass.editOptions,
+        initialMarketValue: holding.asset.inferredMarket.dbValue,
+        marketOptions: AssetMarket.editOptions,
+        showMarketSelector: holding.asset.assetClass.supportsMarketSelection,
+        showUnitLabelField: showUnitLabelField,
+        showRateAndMaturityFields: showRateAndMaturity,
+        initialUnitLabel: holding.asset.unitLabel ??
+            (holding.asset.effectiveUnitLabel.isEmpty
+                ? null
+                : holding.asset.effectiveUnitLabel),
+        initialInterestRateBps: holding.asset.interestRateBps,
+        initialMaturityDate: holding.asset.maturityDate,
         onSave: ({required ticker, required name}) async {
           final res = await ref.read(investmentRepositoryProvider).updateAsset(
                 assetId: holding.asset.id,
                 ticker: ticker,
                 name: name,
+              );
+          return res.fold(
+            onSuccess: (_) => null,
+            onFailure: (f) => f.message,
+          );
+        },
+        onSaveWithMetadata: ({
+          required ticker,
+          required name,
+          assetClassValue,
+          marketValue,
+          unitLabel,
+          interestRateBps,
+          maturityDate,
+          clearUnitLabel = false,
+          clearInterestRateBps = false,
+          clearMaturityDate = false,
+        }) async {
+          final nextClass = assetClassValue == null
+              ? holding.asset.assetClass
+              : AssetClass.fromDb(assetClassValue);
+          final pickedMarket = nextClass.supportsMarketSelection &&
+                  marketValue != null
+              ? AssetMarket.fromDb(marketValue)
+              : null;
+          final normalizedTicker = pickedMarket == null
+              ? ticker
+              : pickedMarket.normalizeTicker(ticker);
+          final res = await ref.read(investmentRepositoryProvider).updateAsset(
+                assetId: holding.asset.id,
+                ticker: normalizedTicker,
+                name: name,
+                assetClass: assetClassValue == null
+                    ? null
+                    : nextClass,
+                currency: pickedMarket?.defaultCurrency,
+                clearExternalId: pickedMarket != null,
+                unitLabel: unitLabel,
+                interestRateBps: interestRateBps,
+                maturityDate: maturityDate,
+                clearUnitLabel: clearUnitLabel,
+                clearInterestRateBps: clearInterestRateBps,
+                clearMaturityDate: clearMaturityDate,
               );
           return res.fold(
             onSuccess: (_) => null,
@@ -245,21 +342,21 @@ class HoldingSummaryTile extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  holding.asset.ticker,
-                  style: AppTypography.monoSm(
-                    color: colors.onSurface,
-                    fontWeight: FontWeight.w700,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    holding.asset.ticker,
+                    style: AppTypography.monoSm(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    maxLines: 1,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  MoneyFormatter.formatDecimal(
-                    holding.position.unitsHeld,
-                    maxFractionDigits: 4,
-                  ),
+                  qtySubtitle,
                   style: AppTypography.bodySm(
                     color: colors.onSurfaceMuted,
                     tabular: true,
@@ -273,30 +370,39 @@ class HoldingSummaryTile extends ConsumerWidget {
           _RightMetricCell(
             flex: 25,
             top: invested.text,
-            bottom: MoneyFormatter.formatDecimal(
-              displayAvg,
-              maxFractionDigits: 2,
-            ),
+            bottom: isPrincipalTile
+                ? 'Principal'
+                : MoneyFormatter.formatDecimal(
+                    displayAvg,
+                    maxFractionDigits: 2,
+                  ),
             topColor: colors.onSurface,
             bottomColor: colors.onSurfaceMuted,
           ),
           _RightMetricCell(
             flex: 26,
             top: market.text,
-            bottom: MoneyFormatter.formatDecimal(
-              displayLast,
-              maxFractionDigits: 2,
-            ),
+            bottom: isPrincipalTile
+                ? (holding.asset.maturityDate != null
+                    ? MaterialLocalizations.of(context).formatCompactDate(
+                        holding.asset.maturityDate!.toLocal(),
+                      )
+                    : 'Fixed Par')
+                : MoneyFormatter.formatDecimal(
+                    displayLast,
+                    maxFractionDigits: 2,
+                  ),
             topColor: colors.onSurface,
-            bottomColor: priceColor,
+            bottomColor: isPrincipalTile ? colors.onSurfaceMuted : priceColor,
           ),
           _RightMetricCell(
             flex: 25,
-            top: pl.text,
-            bottom:
-                '${MoneyFormatter.formatDecimal(holding.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}%',
-            topColor: plColor,
-            bottomColor: plColor,
+            top: isPrincipalTile ? interestMinorResolved.text : pl.text,
+            bottom: isPrincipalTile
+                ? '${MoneyFormatter.formatDecimal(yieldPct, maxFractionDigits: 2, showPlusSign: true)}% yield'
+                : '${MoneyFormatter.formatDecimal(holding.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}%',
+            topColor: isPrincipalTile ? yieldColor : plColor,
+            bottomColor: isPrincipalTile ? yieldColor : plColor,
           ),
         ],
       ),

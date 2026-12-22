@@ -187,7 +187,7 @@ void main() {
   test('supports monthly_budget_cap and schema v3 workspace/nullable category rules',
       () async {
     final now = DateTime.now().toUtc();
-    expect(db.schemaVersion, 8);
+    expect(db.schemaVersion, 9);
 
     await db.into(db.categories).insert(
           CategoriesCompanion.insert(
@@ -1069,6 +1069,143 @@ void main() {
             updatedAt: ts,
           ),
         );
+
+    final fkViolations =
+        await migratedDb.customSelect('PRAGMA foreign_key_check;').get();
+    expect(fkViolations, isEmpty);
+  });
+
+  test(
+      'upgrading existing populated v8 SQLite database to v9 adds deposito & asset metadata cleanly',
+      () async {
+    final nowMs = DateTime.utc(2026, 12, 17).millisecondsSinceEpoch;
+    final raw = sqlite3.openInMemory();
+    raw.execute('''
+      PRAGMA foreign_keys = OFF;
+      CREATE TABLE accounts (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        account_type TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE categories (
+        id TEXT NOT NULL PRIMARY KEY,
+        parent_id TEXT NULL,
+        name TEXT NOT NULL,
+        category_type TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 0,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        monthly_budget_cap INTEGER NULL,
+        budget_cap_currency TEXT NOT NULL DEFAULT 'IDR',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE assets (
+        id TEXT NOT NULL PRIMARY KEY,
+        ticker TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        asset_class TEXT NOT NULL CHECK (asset_class IN (
+          'stock', 'etf', 'crypto', 'mutual_fund', 'bond', 'commodity', 'other'
+        )),
+        currency TEXT NOT NULL,
+        price_source TEXT NOT NULL CHECK (price_source IN (
+          'yahoo', 'finnhub', 'twelve_data', 'eodhd', 'coingecko', 'manual'
+        )),
+        external_id TEXT NULL,
+        last_price TEXT NOT NULL DEFAULT '0',
+        last_price_at INTEGER NULL,
+        is_manual_override INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE transactions (
+        id TEXT NOT NULL PRIMARY KEY,
+        tx_type TEXT NOT NULL,
+        occurred_at INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        note TEXT NULL,
+        base_currency TEXT NOT NULL,
+        tx_currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        external_ref TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE ledger_entries (
+        id TEXT NOT NULL PRIMARY KEY,
+        transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        entry_role TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        memo TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE asset_lots_or_positions (
+        id TEXT NOT NULL PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE RESTRICT,
+        currency TEXT NOT NULL,
+        units_held TEXT NOT NULL DEFAULT '0',
+        total_cost_basis_minor INTEGER NOT NULL DEFAULT 0,
+        realized_pl_minor INTEGER NOT NULL DEFAULT 0,
+        total_dividends_minor INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO accounts VALUES ('a-inv', 'Bank BCA', 'investment', 'IDR', NULL, NULL, 0, 0, $nowMs, $nowMs);
+      INSERT INTO categories VALUES ('c-inv', NULL, 'Low Risk', 'investment', 0, NULL, NULL, 0, 0, NULL, 'IDR', $nowMs, $nowMs);
+      INSERT INTO assets VALUES ('asset-gold-v8', 'ANTAM', 'Antam Gold', 'commodity', 'IDR', 'manual', NULL, '1600000', $nowMs, 1, $nowMs, $nowMs);
+      INSERT INTO transactions VALUES ('tx-1', 'asset_buy', $nowMs, 'Gold', NULL, 'IDR', 'IDR', '1', NULL, $nowMs);
+      INSERT INTO ledger_entries VALUES ('le-1', 'tx-1', 'a-inv', 'c-inv', 'asset_buy_cash_out', -4000000, 'IDR', '1', NULL, $nowMs);
+      INSERT INTO asset_lots_or_positions VALUES ('pos-1', 'a-inv', 'c-inv', 'asset-gold-v8', 'IDR', '2.5', 4000000, 0, 0, $nowMs);
+      PRAGMA user_version = 8;
+    ''');
+
+    final migratedDb = AppDatabase(NativeDatabase.opened(raw));
+    addTearDown(() async => migratedDb.close());
+
+    final assets = await migratedDb.select(migratedDb.assets).get();
+    expect(assets.length, 1);
+    expect(assets.single.ticker, 'ANTAM');
+    expect(assets.single.unitLabel, isNull);
+    expect((await migratedDb.select(migratedDb.assetLotsOrPositions).get()).length, 1);
+
+    final ts = DateTime.utc(2026, 12, 18);
+    final maturity = DateTime.utc(2027, 3, 18);
+    await migratedDb.into(migratedDb.assets).insert(
+          AssetsCompanion.insert(
+            id: 'asset-dep',
+            ticker: 'DEP-BCA-3M',
+            name: 'BCA Deposito 3M',
+            assetClass: 'deposito',
+            currency: 'IDR',
+            priceSource: 'manual',
+            lastPrice: Value(Decimal.one),
+            isManualOverride: const Value(true),
+            unitLabel: const Value(null),
+            interestRateBps: const Value(450),
+            maturityDate: Value(maturity),
+            createdAt: ts,
+            updatedAt: ts,
+          ),
+        );
+
+    final dep = (await migratedDb.select(migratedDb.assets).get())
+        .firstWhere((a) => a.id == 'asset-dep');
+    expect(dep.assetClass, 'deposito');
+    expect(dep.interestRateBps, 450);
+    expect(dep.maturityDate, maturity);
 
     final fkViolations =
         await migratedDb.customSelect('PRAGMA foreign_key_check;').get();

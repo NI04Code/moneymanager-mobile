@@ -28,8 +28,12 @@ class AssetPlSection extends StatelessWidget {
         costBasisMinor: holdingsTotal,
       );
       highConcentration = topPct >= Decimal.fromInt(40);
+      final rawTicker = items.first.ticker;
+      final compactTicker = rawTicker.length > 10
+          ? '${rawTicker.substring(0, 10)}…'
+          : rawTicker;
       topWeightLabel =
-          'Top 1: ${items.first.ticker} (${MoneyFormatter.formatDecimal(topPct, maxFractionDigits: 1)}%)';
+          'Top 1: $compactTicker (${MoneyFormatter.formatDecimal(topPct, maxFractionDigits: 1)}%)';
     }
 
     return Column(
@@ -42,14 +46,18 @@ class AssetPlSection extends StatelessWidget {
               'P&L by Asset',
               style: AppTypography.labelLg(color: colors.onSurfaceMuted),
             ),
-            if (topWeightLabel != null)
-              LedgerBadge(
-                label: topWeightLabel,
-                variant: highConcentration
-                    ? LedgerBadgeVariant.warning
-                    : LedgerBadgeVariant.neutral,
-                tabular: true,
+            if (topWeightLabel != null) ...[
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: LedgerBadge(
+                  label: topWeightLabel,
+                  variant: highConcentration
+                      ? LedgerBadgeVariant.warning
+                      : LedgerBadgeVariant.neutral,
+                  tabular: true,
+                ),
               ),
+            ],
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -117,11 +125,15 @@ class _AssetPlTile extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      item.ticker,
-                      style: AppTypography.bodyMd(
-                        color: colors.onSurface,
-                        fontWeight: FontWeight.w600,
+                    Flexible(
+                      child: Text(
+                        item.ticker,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodyMd(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     if (weightPct != null) ...[
@@ -149,7 +161,7 @@ class _AssetPlTile extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           LedgerBadge(
             label:
-                '${MoneyFormatter.formatDecimal(item.returnPercent, maxFractionDigits: 1, showPlusSign: true)}%',
+                '${MoneyFormatter.formatDecimal(item.returnPercent, maxFractionDigits: 2, showPlusSign: true)}%',
             variant: isGain ? LedgerBadgeVariant.gain : LedgerBadgeVariant.loss,
             tabular: true,
           ),

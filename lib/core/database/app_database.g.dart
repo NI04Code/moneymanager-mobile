@@ -1252,6 +1252,23 @@ class $AssetsTable extends Assets with TableInfo<$AssetsTable, AssetRow> {
       defaultConstraints: GeneratedColumn.constraintIsAlways(
           'CHECK ("is_manual_override" IN (0, 1))'),
       defaultValue: const Constant(false));
+  static const VerificationMeta _unitLabelMeta =
+      const VerificationMeta('unitLabel');
+  @override
+  late final GeneratedColumn<String> unitLabel = GeneratedColumn<String>(
+      'unit_label', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _interestRateBpsMeta =
+      const VerificationMeta('interestRateBps');
+  @override
+  late final GeneratedColumn<int> interestRateBps = GeneratedColumn<int>(
+      'interest_rate_bps', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, int> maturityDate =
+      GeneratedColumn<int>('maturity_date', aliasedName, true,
+              type: DriftSqlType.int, requiredDuringInsert: false)
+          .withConverter<DateTime?>($AssetsTable.$convertermaturityDaten);
   @override
   late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
       GeneratedColumn<int>('created_at', aliasedName, false,
@@ -1274,6 +1291,9 @@ class $AssetsTable extends Assets with TableInfo<$AssetsTable, AssetRow> {
         lastPrice,
         lastPriceAt,
         isManualOverride,
+        unitLabel,
+        interestRateBps,
+        maturityDate,
         createdAt,
         updatedAt
       ];
@@ -1338,6 +1358,16 @@ class $AssetsTable extends Assets with TableInfo<$AssetsTable, AssetRow> {
           isManualOverride.isAcceptableOrUnknown(
               data['is_manual_override']!, _isManualOverrideMeta));
     }
+    if (data.containsKey('unit_label')) {
+      context.handle(_unitLabelMeta,
+          unitLabel.isAcceptableOrUnknown(data['unit_label']!, _unitLabelMeta));
+    }
+    if (data.containsKey('interest_rate_bps')) {
+      context.handle(
+          _interestRateBpsMeta,
+          interestRateBps.isAcceptableOrUnknown(
+              data['interest_rate_bps']!, _interestRateBpsMeta));
+    }
     return context;
   }
 
@@ -1369,6 +1399,13 @@ class $AssetsTable extends Assets with TableInfo<$AssetsTable, AssetRow> {
           .read(DriftSqlType.int, data['${effectivePrefix}last_price_at'])),
       isManualOverride: attachedDatabase.typeMapping.read(
           DriftSqlType.bool, data['${effectivePrefix}is_manual_override'])!,
+      unitLabel: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}unit_label']),
+      interestRateBps: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}interest_rate_bps']),
+      maturityDate: $AssetsTable.$convertermaturityDaten.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}maturity_date'])),
       createdAt: $AssetsTable.$convertercreatedAt.fromSql(attachedDatabase
           .typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
@@ -1389,6 +1426,10 @@ class $AssetsTable extends Assets with TableInfo<$AssetsTable, AssetRow> {
       const EpochMillisConverter();
   static TypeConverter<DateTime?, int?> $converterlastPriceAtn =
       NullAwareTypeConverter.wrap($converterlastPriceAt);
+  static TypeConverter<DateTime, int> $convertermaturityDate =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime?, int?> $convertermaturityDaten =
+      NullAwareTypeConverter.wrap($convertermaturityDate);
   static TypeConverter<DateTime, int> $convertercreatedAt =
       const EpochMillisConverter();
   static TypeConverter<DateTime, int> $converterupdatedAt =
@@ -1406,7 +1447,7 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
   /// Quote currency of [lastPrice] (e.g., 'IDR', 'USD').
   final String currency;
 
-  /// One of: 'yahoo', 'coingecko', 'manual'.
+  /// One of: 'yahoo', 'finnhub', 'twelve_data', 'eodhd', 'coingecko', 'manual'.
   final String priceSource;
 
   /// Provider-specific identifier (e.g., CoinGecko id `'bitcoin'`, Yahoo symbol `'BBCA.JK'`).
@@ -1420,6 +1461,15 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
 
   /// When true, automatic background sync skips overwriting this asset's price.
   final bool isManualOverride;
+
+  /// Optional unit label override (e.g., `'g'`, `'oz'`, `'UP'`).
+  final String? unitLabel;
+
+  /// Optional annual interest rate in basis points (e.g., `450` = `4.50% p.a.`).
+  final int? interestRateBps;
+
+  /// Optional maturity date (UTC epoch millis) for fixed-term instruments.
+  final DateTime? maturityDate;
   final DateTime createdAt;
   final DateTime updatedAt;
   const AssetRow(
@@ -1433,6 +1483,9 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
       required this.lastPrice,
       this.lastPriceAt,
       required this.isManualOverride,
+      this.unitLabel,
+      this.interestRateBps,
+      this.maturityDate,
       required this.createdAt,
       required this.updatedAt});
   @override
@@ -1456,6 +1509,16 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
           Variable<int>($AssetsTable.$converterlastPriceAtn.toSql(lastPriceAt));
     }
     map['is_manual_override'] = Variable<bool>(isManualOverride);
+    if (!nullToAbsent || unitLabel != null) {
+      map['unit_label'] = Variable<String>(unitLabel);
+    }
+    if (!nullToAbsent || interestRateBps != null) {
+      map['interest_rate_bps'] = Variable<int>(interestRateBps);
+    }
+    if (!nullToAbsent || maturityDate != null) {
+      map['maturity_date'] = Variable<int>(
+          $AssetsTable.$convertermaturityDaten.toSql(maturityDate));
+    }
     {
       map['created_at'] =
           Variable<int>($AssetsTable.$convertercreatedAt.toSql(createdAt));
@@ -1483,6 +1546,15 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
           ? const Value.absent()
           : Value(lastPriceAt),
       isManualOverride: Value(isManualOverride),
+      unitLabel: unitLabel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(unitLabel),
+      interestRateBps: interestRateBps == null && nullToAbsent
+          ? const Value.absent()
+          : Value(interestRateBps),
+      maturityDate: maturityDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maturityDate),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -1502,6 +1574,9 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
       lastPrice: serializer.fromJson<Decimal>(json['lastPrice']),
       lastPriceAt: serializer.fromJson<DateTime?>(json['lastPriceAt']),
       isManualOverride: serializer.fromJson<bool>(json['isManualOverride']),
+      unitLabel: serializer.fromJson<String?>(json['unitLabel']),
+      interestRateBps: serializer.fromJson<int?>(json['interestRateBps']),
+      maturityDate: serializer.fromJson<DateTime?>(json['maturityDate']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -1520,6 +1595,9 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
       'lastPrice': serializer.toJson<Decimal>(lastPrice),
       'lastPriceAt': serializer.toJson<DateTime?>(lastPriceAt),
       'isManualOverride': serializer.toJson<bool>(isManualOverride),
+      'unitLabel': serializer.toJson<String?>(unitLabel),
+      'interestRateBps': serializer.toJson<int?>(interestRateBps),
+      'maturityDate': serializer.toJson<DateTime?>(maturityDate),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -1536,6 +1614,9 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
           Decimal? lastPrice,
           Value<DateTime?> lastPriceAt = const Value.absent(),
           bool? isManualOverride,
+          Value<String?> unitLabel = const Value.absent(),
+          Value<int?> interestRateBps = const Value.absent(),
+          Value<DateTime?> maturityDate = const Value.absent(),
           DateTime? createdAt,
           DateTime? updatedAt}) =>
       AssetRow(
@@ -1549,6 +1630,12 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
         lastPrice: lastPrice ?? this.lastPrice,
         lastPriceAt: lastPriceAt.present ? lastPriceAt.value : this.lastPriceAt,
         isManualOverride: isManualOverride ?? this.isManualOverride,
+        unitLabel: unitLabel.present ? unitLabel.value : this.unitLabel,
+        interestRateBps: interestRateBps.present
+            ? interestRateBps.value
+            : this.interestRateBps,
+        maturityDate:
+            maturityDate.present ? maturityDate.value : this.maturityDate,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
       );
@@ -1570,6 +1657,13 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
       isManualOverride: data.isManualOverride.present
           ? data.isManualOverride.value
           : this.isManualOverride,
+      unitLabel: data.unitLabel.present ? data.unitLabel.value : this.unitLabel,
+      interestRateBps: data.interestRateBps.present
+          ? data.interestRateBps.value
+          : this.interestRateBps,
+      maturityDate: data.maturityDate.present
+          ? data.maturityDate.value
+          : this.maturityDate,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -1588,6 +1682,9 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
           ..write('lastPrice: $lastPrice, ')
           ..write('lastPriceAt: $lastPriceAt, ')
           ..write('isManualOverride: $isManualOverride, ')
+          ..write('unitLabel: $unitLabel, ')
+          ..write('interestRateBps: $interestRateBps, ')
+          ..write('maturityDate: $maturityDate, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -1606,6 +1703,9 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
       lastPrice,
       lastPriceAt,
       isManualOverride,
+      unitLabel,
+      interestRateBps,
+      maturityDate,
       createdAt,
       updatedAt);
   @override
@@ -1622,6 +1722,9 @@ class AssetRow extends DataClass implements Insertable<AssetRow> {
           other.lastPrice == this.lastPrice &&
           other.lastPriceAt == this.lastPriceAt &&
           other.isManualOverride == this.isManualOverride &&
+          other.unitLabel == this.unitLabel &&
+          other.interestRateBps == this.interestRateBps &&
+          other.maturityDate == this.maturityDate &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -1637,6 +1740,9 @@ class AssetsCompanion extends UpdateCompanion<AssetRow> {
   final Value<Decimal> lastPrice;
   final Value<DateTime?> lastPriceAt;
   final Value<bool> isManualOverride;
+  final Value<String?> unitLabel;
+  final Value<int?> interestRateBps;
+  final Value<DateTime?> maturityDate;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -1651,6 +1757,9 @@ class AssetsCompanion extends UpdateCompanion<AssetRow> {
     this.lastPrice = const Value.absent(),
     this.lastPriceAt = const Value.absent(),
     this.isManualOverride = const Value.absent(),
+    this.unitLabel = const Value.absent(),
+    this.interestRateBps = const Value.absent(),
+    this.maturityDate = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1666,6 +1775,9 @@ class AssetsCompanion extends UpdateCompanion<AssetRow> {
     this.lastPrice = const Value.absent(),
     this.lastPriceAt = const Value.absent(),
     this.isManualOverride = const Value.absent(),
+    this.unitLabel = const Value.absent(),
+    this.interestRateBps = const Value.absent(),
+    this.maturityDate = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -1688,6 +1800,9 @@ class AssetsCompanion extends UpdateCompanion<AssetRow> {
     Expression<String>? lastPrice,
     Expression<int>? lastPriceAt,
     Expression<bool>? isManualOverride,
+    Expression<String>? unitLabel,
+    Expression<int>? interestRateBps,
+    Expression<int>? maturityDate,
     Expression<int>? createdAt,
     Expression<int>? updatedAt,
     Expression<int>? rowid,
@@ -1703,6 +1818,9 @@ class AssetsCompanion extends UpdateCompanion<AssetRow> {
       if (lastPrice != null) 'last_price': lastPrice,
       if (lastPriceAt != null) 'last_price_at': lastPriceAt,
       if (isManualOverride != null) 'is_manual_override': isManualOverride,
+      if (unitLabel != null) 'unit_label': unitLabel,
+      if (interestRateBps != null) 'interest_rate_bps': interestRateBps,
+      if (maturityDate != null) 'maturity_date': maturityDate,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -1720,6 +1838,9 @@ class AssetsCompanion extends UpdateCompanion<AssetRow> {
       Value<Decimal>? lastPrice,
       Value<DateTime?>? lastPriceAt,
       Value<bool>? isManualOverride,
+      Value<String?>? unitLabel,
+      Value<int?>? interestRateBps,
+      Value<DateTime?>? maturityDate,
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
       Value<int>? rowid}) {
@@ -1734,6 +1855,9 @@ class AssetsCompanion extends UpdateCompanion<AssetRow> {
       lastPrice: lastPrice ?? this.lastPrice,
       lastPriceAt: lastPriceAt ?? this.lastPriceAt,
       isManualOverride: isManualOverride ?? this.isManualOverride,
+      unitLabel: unitLabel ?? this.unitLabel,
+      interestRateBps: interestRateBps ?? this.interestRateBps,
+      maturityDate: maturityDate ?? this.maturityDate,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1775,6 +1899,16 @@ class AssetsCompanion extends UpdateCompanion<AssetRow> {
     if (isManualOverride.present) {
       map['is_manual_override'] = Variable<bool>(isManualOverride.value);
     }
+    if (unitLabel.present) {
+      map['unit_label'] = Variable<String>(unitLabel.value);
+    }
+    if (interestRateBps.present) {
+      map['interest_rate_bps'] = Variable<int>(interestRateBps.value);
+    }
+    if (maturityDate.present) {
+      map['maturity_date'] = Variable<int>(
+          $AssetsTable.$convertermaturityDaten.toSql(maturityDate.value));
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<int>(
           $AssetsTable.$convertercreatedAt.toSql(createdAt.value));
@@ -1802,6 +1936,9 @@ class AssetsCompanion extends UpdateCompanion<AssetRow> {
           ..write('lastPrice: $lastPrice, ')
           ..write('lastPriceAt: $lastPriceAt, ')
           ..write('isManualOverride: $isManualOverride, ')
+          ..write('unitLabel: $unitLabel, ')
+          ..write('interestRateBps: $interestRateBps, ')
+          ..write('maturityDate: $maturityDate, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -7753,6 +7890,9 @@ typedef $$AssetsTableCreateCompanionBuilder = AssetsCompanion Function({
   Value<Decimal> lastPrice,
   Value<DateTime?> lastPriceAt,
   Value<bool> isManualOverride,
+  Value<String?> unitLabel,
+  Value<int?> interestRateBps,
+  Value<DateTime?> maturityDate,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -7768,6 +7908,9 @@ typedef $$AssetsTableUpdateCompanionBuilder = AssetsCompanion Function({
   Value<Decimal> lastPrice,
   Value<DateTime?> lastPriceAt,
   Value<bool> isManualOverride,
+  Value<String?> unitLabel,
+  Value<int?> interestRateBps,
+  Value<DateTime?> maturityDate,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -7816,6 +7959,18 @@ class $$AssetsTableFilterComposer
   ColumnFilters<bool> get isManualOverride => $composableBuilder(
       column: $table.isManualOverride,
       builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get unitLabel => $composableBuilder(
+      column: $table.unitLabel, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get interestRateBps => $composableBuilder(
+      column: $table.interestRateBps,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get maturityDate =>
+      $composableBuilder(
+          column: $table.maturityDate,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
 
   ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
       $composableBuilder(
@@ -7868,6 +8023,17 @@ class $$AssetsTableOrderingComposer
       column: $table.isManualOverride,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get unitLabel => $composableBuilder(
+      column: $table.unitLabel, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get interestRateBps => $composableBuilder(
+      column: $table.interestRateBps,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get maturityDate => $composableBuilder(
+      column: $table.maturityDate,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<int> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
 
@@ -7915,6 +8081,16 @@ class $$AssetsTableAnnotationComposer
   GeneratedColumn<bool> get isManualOverride => $composableBuilder(
       column: $table.isManualOverride, builder: (column) => column);
 
+  GeneratedColumn<String> get unitLabel =>
+      $composableBuilder(column: $table.unitLabel, builder: (column) => column);
+
+  GeneratedColumn<int> get interestRateBps => $composableBuilder(
+      column: $table.interestRateBps, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime?, int> get maturityDate =>
+      $composableBuilder(
+          column: $table.maturityDate, builder: (column) => column);
+
   GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -7955,6 +8131,9 @@ class $$AssetsTableTableManager extends RootTableManager<
             Value<Decimal> lastPrice = const Value.absent(),
             Value<DateTime?> lastPriceAt = const Value.absent(),
             Value<bool> isManualOverride = const Value.absent(),
+            Value<String?> unitLabel = const Value.absent(),
+            Value<int?> interestRateBps = const Value.absent(),
+            Value<DateTime?> maturityDate = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
@@ -7970,6 +8149,9 @@ class $$AssetsTableTableManager extends RootTableManager<
             lastPrice: lastPrice,
             lastPriceAt: lastPriceAt,
             isManualOverride: isManualOverride,
+            unitLabel: unitLabel,
+            interestRateBps: interestRateBps,
+            maturityDate: maturityDate,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -7985,6 +8167,9 @@ class $$AssetsTableTableManager extends RootTableManager<
             Value<Decimal> lastPrice = const Value.absent(),
             Value<DateTime?> lastPriceAt = const Value.absent(),
             Value<bool> isManualOverride = const Value.absent(),
+            Value<String?> unitLabel = const Value.absent(),
+            Value<int?> interestRateBps = const Value.absent(),
+            Value<DateTime?> maturityDate = const Value.absent(),
             required DateTime createdAt,
             required DateTime updatedAt,
             Value<int> rowid = const Value.absent(),
@@ -8000,6 +8185,9 @@ class $$AssetsTableTableManager extends RootTableManager<
             lastPrice: lastPrice,
             lastPriceAt: lastPriceAt,
             isManualOverride: isManualOverride,
+            unitLabel: unitLabel,
+            interestRateBps: interestRateBps,
+            maturityDate: maturityDate,
             createdAt: createdAt,
             updatedAt: updatedAt,
             rowid: rowid,

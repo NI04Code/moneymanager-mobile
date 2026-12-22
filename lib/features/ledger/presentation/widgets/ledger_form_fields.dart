@@ -383,3 +383,52 @@ class _DecimalInputFieldState extends State<DecimalInputField> {
     );
   }
 }
+
+/// Normalizes an optional transaction memo input to `null` when empty.
+String? normalizeOptionalMemo(String raw) {
+  final trimmed = raw.trim();
+  return trimmed.isEmpty ? null : trimmed;
+}
+
+/// Shared Title (transaction `description`) and optional long-form Memo
+/// (transaction `note`) input pair for all Record add/edit forms.
+class RecordTitleAndMemoFields extends StatelessWidget {
+  const RecordTitleAndMemoFields({
+    super.key,
+    required this.titleController,
+    required this.memoController,
+    required this.titleLabel,
+  });
+
+  final TextEditingController titleController;
+  final TextEditingController memoController;
+  final String titleLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: titleController,
+          decoration: InputDecoration(
+            labelText: titleLabel,
+            hintText: 'Shown as title in Record History',
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: memoController,
+          minLines: 2,
+          maxLines: 4,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Memo (Optional)',
+            hintText: 'Extra details, receipt ref, or rationale',
+            alignLabelWithHint: true,
+          ),
+        ),
+      ],
+    );
+  }
+}

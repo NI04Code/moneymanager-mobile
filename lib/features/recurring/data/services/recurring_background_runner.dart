@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:moneymanager_mobile/core/database/app_database.dart';
 import 'package:moneymanager_mobile/core/database/database_connection.dart';
 import 'package:moneymanager_mobile/core/utils/id_generator.dart';
+import 'package:moneymanager_mobile/features/backup/data/services/cloud_backup_auto_sync_runner.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/repositories/market_cache_repository_impl.dart';
 import 'package:moneymanager_mobile/features/recurring/data/repositories/recurring_repository_impl.dart';
 import 'package:moneymanager_mobile/features/recurring/data/services/local_recurring_notification_service.dart';
@@ -16,7 +17,7 @@ import 'package:moneymanager_mobile/features/recurring/domain/repositories/recur
 import 'package:moneymanager_mobile/features/recurring/domain/repositories/trusted_clock_service.dart';
 
 const String _backgroundWorkerChannelName =
-    'com.example.moneymanager_mobile/background_worker';
+    'com.nishdev.movest/background_worker';
 
 @pragma('vm:entry-point')
 Future<void> recurringBackgroundEntrypoint() async {
@@ -48,7 +49,7 @@ class RecurringRunReport {
 
 class RecurringBackgroundRunner {
   static const String periodicTaskUniqueName =
-      'com.example.moneymanager_mobile.recurring_check';
+      'com.nishdev.movest.recurring_check';
 
   static const MethodChannel _channel =
       MethodChannel(_backgroundWorkerChannelName);
@@ -168,6 +169,7 @@ class RecurringBackgroundRunner {
         recurringRepository: recurringRepo,
         notificationService: notifications,
       );
+      await CloudBackupAutoSyncRunner.runIfDueInBackgroundIsolate(db);
       return true;
     } catch (_) {
       return true;

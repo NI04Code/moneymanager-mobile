@@ -86,15 +86,18 @@ class MarketCacheDao extends DatabaseAccessor<AppDatabase>
   }
 
   Future<void> saveAssetPricesBatch(
-    Map<String, ({Decimal price, DateTime timestamp})> updates,
+    Map<String, ({Decimal price, DateTime timestamp, String? currency})> updates,
   ) {
     return transaction(() async {
       final now = DateTime.now().toUtc();
       for (final entry in updates.entries) {
+        final ccy = entry.value.currency?.trim().toUpperCase();
+        final validCcy = ccy != null && ccy.length >= 3 && ccy.length <= 6;
         await (update(assets)..where((t) => t.id.equals(entry.key))).write(
           AssetsCompanion(
             lastPrice: Value(entry.value.price),
             lastPriceAt: Value(entry.value.timestamp.toUtc()),
+            currency: validCcy ? Value(ccy) : const Value.absent(),
             updatedAt: Value(now),
           ),
         );

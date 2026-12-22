@@ -46,7 +46,8 @@ class PriceSyncService {
   final StreamController<MarketSyncSummary> _statusController =
       StreamController<MarketSyncSummary>.broadcast();
   StreamSubscription<bool>? _connectivitySub;
-  bool _isSyncing = false;
+  Future<MarketSyncSummary>? _inFlightSync;
+  bool _inFlightForce = false;
   MarketSyncSummary _latestSummary =
       const MarketSyncSummary(state: MarketSyncState.idle);
 
@@ -71,11 +72,34 @@ class PriceSyncService {
   }
 
   /// Syncs only assets and FX rates whose cached values are older than
-  /// [staleAfter], unless [force] is true. Never throws.
+  /// [staleAfter], unless [force] is true. Concurrent callers coalesce onto
+  /// the active sync so refreshes never overlap or jitter UI streams.
   Future<MarketSyncSummary> syncIfStale({bool force = false}) async {
-    if (_isSyncing) return _latestSummary;
-    _isSyncing = true;
+    final active = _inFlightSync;
+    if (active != null) {
+      if (!force || _inFlightForce) {
+        return active;
+      }
+      await active;
+      if (_inFlightSync != null) {
+        return _inFlightSync!;
+      }
+    }
 
+    _inFlightForce = force;
+    final future = _runSync(force: force);
+    _inFlightSync = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightSync, future)) {
+        _inFlightSync = null;
+        _inFlightForce = false;
+      }
+    }
+  }
+
+  Future<MarketSyncSummary> _runSync({required bool force}) async {
     try {
       final online = await _connectivity.isOnline;
       if (!online) {
@@ -100,13 +124,22 @@ class PriceSyncService {
       var skippedManualCount = 0;
       var fxPairsUpdated = 0;
 
-      // 1. Sync stale asset prices grouped by pluggable PriceProvider.
-      final assetsResult = await _cache.getAutoSyncAssets(
-        maxAge: staleAfter,
-        force: force,
-        now: now,
-      );
+      // 1. Load sync metadata concurrently before firing network calls.
+      late final Result<({List<Asset> syncCandidates, int manualCount}), Failure>
+          assetsResult;
+      late final Result<DateTime?, Failure> lastFxRes;
+      late final Result<String, Failure> baseRes;
+      late final Result<Set<String>, Failure> activeRes;
+      await Future.wait([
+        _cache
+            .getAutoSyncAssets(maxAge: staleAfter, force: force, now: now)
+            .then((v) => assetsResult = v),
+        _cache.getLastFxSyncAt().then((v) => lastFxRes = v),
+        _cache.getBaseCurrency().then((v) => baseRes = v),
+        _cache.getActiveCurrencies().then((v) => activeRes = v),
+      ]);
 
+      final grouped = <PriceSource, List<Asset>>{};
       switch (assetsResult) {
         case Err(:final failure):
           failures.add(failure);
@@ -116,39 +149,12 @@ class PriceSyncService {
             value.syncCandidates,
             force: force,
           );
-          final grouped = <PriceSource, List<Asset>>{};
           for (final asset in candidates) {
             grouped.putIfAbsent(asset.priceSource, () => []).add(asset);
           }
-
-          for (final entry in grouped.entries) {
-            final provider = _providersBySource[entry.key];
-            if (provider == null) continue;
-
-            final quoteResult = await provider.fetchLatestPrices(entry.value);
-            switch (quoteResult) {
-              case Err(:final failure):
-                failures.add(failure);
-              case Success(:final value):
-                if (value.isNotEmpty) {
-                  final saveRes = await _cache.savePriceQuotes(value);
-                  switch (saveRes) {
-                    case Err(:final failure):
-                      failures.add(failure);
-                    case Success():
-                      pricesUpdated += value.length;
-                  }
-                }
-            }
-          }
       }
 
-      // 2. Sync FX rates when stale, forced, or when any active currency pair
-      // is missing from the local cache.
-      final lastFxRes = await _cache.getLastFxSyncAt();
       final lastFxAt = lastFxRes.valueOrNull;
-      final baseRes = await _cache.getBaseCurrency();
-      final activeRes = await _cache.getActiveCurrencies();
       final baseCurrency = baseRes.valueOrNull ?? 'IDR';
       final activeCurrencies = activeRes.valueOrNull ?? <String>{};
       final quotesNeeded = activeCurrencies
@@ -156,23 +162,27 @@ class PriceSyncService {
           .where((c) => c != baseCurrency.toUpperCase())
           .toSet();
 
+      final cachedRatesList = await _cache.watchAllFxRates().first;
+      final cachedTable = FxRateTable(
+        cachedRatesList
+            .map(
+              (r) => (
+                base: r.baseCurrency,
+                quote: r.quoteCurrency,
+                rate: r.rate,
+              ),
+            )
+            .toList(growable: false),
+      );
+
       var hasMissingPair = false;
       if (quotesNeeded.isNotEmpty) {
-        final fxRatesList = await _cache.watchAllFxRates().first;
-        final cachedTable = FxRateTable(
-          fxRatesList
-              .map(
-                (r) => (
-                  base: r.baseCurrency,
-                  quote: r.quoteCurrency,
-                  rate: r.rate,
-                ),
-              )
-              .toList(growable: false),
-        );
         hasMissingPair = quotesNeeded.any(
           (q) =>
-              cachedTable.resolveRate(fromCurrency: baseCurrency, toCurrency: q) ==
+              cachedTable.resolveRate(
+                fromCurrency: baseCurrency,
+                toCurrency: q,
+              ) ==
               null,
         );
       }
@@ -182,12 +192,65 @@ class PriceSyncService {
           now.difference(lastFxAt) >= staleAfter ||
           hasMissingPair;
 
-      if (isFxStale && quotesNeeded.isNotEmpty) {
-        final fxRes = await _fxProvider.fetchRates(
-          baseCurrency: baseCurrency,
-          quoteCurrencies: quotesNeeded,
-        );
-        switch (fxRes) {
+      // 2. Fetch all price provider groups and FX rates concurrently, then
+      // persist in single batched commits to avoid cascading stream rebuilds.
+      final mergedQuotes = <String, PriceQuote>{};
+      Result<Map<String, Decimal>, Failure>? fxRes;
+
+      final networkJobs = <Future<void>>[
+        for (final entry in grouped.entries)
+          if (_providersBySource[entry.key] != null)
+            _providersBySource[entry.key]!
+                .fetchLatestPrices(entry.value)
+                .then((quoteResult) {
+              switch (quoteResult) {
+                case Err(:final failure):
+                  failures.add(failure);
+                case Success(:final value):
+                  mergedQuotes.addAll(value);
+              }
+            }),
+        if (isFxStale && quotesNeeded.isNotEmpty)
+          _fxProvider
+              .fetchRates(
+                baseCurrency: baseCurrency,
+                quoteCurrencies: quotesNeeded,
+              )
+              .then((res) => fxRes = res),
+      ];
+      if (networkJobs.isNotEmpty) {
+        await Future.wait(networkJobs);
+      }
+
+      if (mergedQuotes.isNotEmpty) {
+        final saveRes = await _cache.savePriceQuotes(mergedQuotes);
+        switch (saveRes) {
+          case Err(:final failure):
+            failures.add(failure);
+          case Success():
+            pricesUpdated = mergedQuotes.length;
+        }
+      }
+
+      final fetchedFxCurrencies = <String>{
+        if (fxRes?.valueOrNull != null)
+          ...fxRes!.valueOrNull!.keys.map((k) => k.toUpperCase()),
+      };
+      final newlyDiscoveredForeign = <String>{
+        for (final q in mergedQuotes.values)
+          if (q.currency.trim().length >= 3 &&
+              q.currency.trim().toUpperCase() != baseCurrency.toUpperCase() &&
+              !fetchedFxCurrencies.contains(q.currency.trim().toUpperCase()) &&
+              cachedTable.resolveRate(
+                    fromCurrency: baseCurrency,
+                    toCurrency: q.currency.trim().toUpperCase(),
+                  ) ==
+                  null)
+            q.currency.trim().toUpperCase(),
+      };
+
+      if (fxRes != null) {
+        switch (fxRes!) {
           case Err(:final failure):
             failures.add(failure);
           case Success(:final value):
@@ -202,7 +265,33 @@ class PriceSyncService {
                 case Err(:final failure):
                   failures.add(failure);
                 case Success():
-                  fxPairsUpdated = value.length;
+                  fxPairsUpdated += value.length;
+              }
+            }
+        }
+      }
+
+      if (newlyDiscoveredForeign.isNotEmpty) {
+        final extraFx = await _fxProvider.fetchRates(
+          baseCurrency: baseCurrency,
+          quoteCurrencies: newlyDiscoveredForeign,
+        );
+        switch (extraFx) {
+          case Err(:final failure):
+            failures.add(failure);
+          case Success(:final value):
+            if (value.isNotEmpty) {
+              final saveExtra = await _cache.saveFxRates(
+                baseCurrency: baseCurrency,
+                rates: value,
+                source: FxRateSource.frankfurter,
+                fetchedAt: now,
+              );
+              switch (saveExtra) {
+                case Err(:final failure):
+                  failures.add(failure);
+                case Success():
+                  fxPairsUpdated += value.length;
               }
             }
         }
@@ -229,8 +318,6 @@ class PriceSyncService {
       );
       _emit(summary);
       return summary;
-    } finally {
-      _isSyncing = false;
     }
   }
 

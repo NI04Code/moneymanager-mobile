@@ -38,6 +38,7 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
   String? _accountId;
   final _amountCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
+  final _memoCtrl = TextEditingController();
   DateTime _selectedDate = DateTime.now();
   bool _busy = false;
 
@@ -60,6 +61,7 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
         );
       }
       _descCtrl.text = initial.description;
+      _memoCtrl.text = initial.note ?? '';
       _selectedDate = initial.occurredAt.toLocal();
     } else {
       _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
@@ -70,6 +72,7 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
   void dispose() {
     _amountCtrl.dispose();
     _descCtrl.dispose();
+    _memoCtrl.dispose();
     super.dispose();
   }
 
@@ -126,11 +129,10 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
           }),
         ),
         const SizedBox(height: AppSpacing.md),
-        TextField(
-          controller: _descCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Source Note (e.g. Salary / Bonus)',
-          ),
+        RecordTitleAndMemoFields(
+          titleController: _descCtrl,
+          memoController: _memoCtrl,
+          titleLabel: 'Title (e.g. Salary / Bonus)',
         ),
         const SizedBox(height: AppSpacing.lg),
         FilledButton(
@@ -165,6 +167,7 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
         ? normalizePickedDateToUtc(_selectedDate)
         : _selectedDate.toUtc();
 
+    final memo = normalizeOptionalMemo(_memoCtrl.text);
     setState(() => _busy = true);
     try {
       if (initial != null) {
@@ -185,7 +188,7 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
                       ],
                 occurredAt: occurredAt,
                 description: _descCtrl.text.trim(),
-                note: initial.note,
+                note: memo,
               ),
             );
         res.fold(
@@ -202,6 +205,7 @@ class _DepositFormSectionState extends ConsumerState<DepositFormSection> {
                 amountMinor: minor,
                 occurredAt: occurredAt,
                 description: _descCtrl.text.trim(),
+                note: memo,
               ),
             );
         res.fold(

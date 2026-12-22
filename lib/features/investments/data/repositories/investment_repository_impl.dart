@@ -36,6 +36,77 @@ class InvestmentRepositoryImpl implements InvestmentRepository {
   }
 
   @override
+  Stream<Map<String, AssetDeletionImpact>> watchAllDeletionImpacts() {
+    return _dao.watchAssetUsageChanges().asyncMap((_) async {
+      final raw = await _dao.fetchAllAssetUsageCounts();
+      return {
+        for (final entry in raw.entries)
+          entry.key: AssetDeletionImpact(
+            assetId: entry.key,
+            positionCount: entry.value.positions,
+            tradeRecordCount: entry.value.trades,
+            recurringStepCount: entry.value.recurring,
+          ),
+      };
+    });
+  }
+
+  @override
+  Future<Result<AssetDeletionImpact, Failure>> getDeletionImpact(
+    String assetId,
+  ) async {
+    try {
+      final existing = await _dao.getAssetById(assetId);
+      if (existing == null) {
+        return Err(NotFoundFailure('Asset "$assetId" not found.'));
+      }
+      final usage = await _dao.inspectAssetUsage(assetId);
+      return Success(
+        AssetDeletionImpact(
+          assetId: assetId,
+          positionCount: usage.positions,
+          tradeRecordCount: usage.trades,
+          recurringStepCount: usage.recurring,
+        ),
+      );
+    } catch (e) {
+      return Err(
+        DatabaseFailure('Failed to inspect asset usage: $e', cause: e),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void, Failure>> deleteAsset(String assetId) async {
+    try {
+      return await _dao.attachedDatabase.transaction(() async {
+        final existing = await _dao.getAssetById(assetId);
+        if (existing == null) {
+          return Err(NotFoundFailure('Asset "$assetId" not found.'));
+        }
+        final usage = await _dao.inspectAssetUsage(assetId);
+        final impact = AssetDeletionImpact(
+          assetId: assetId,
+          positionCount: usage.positions,
+          tradeRecordCount: usage.trades,
+          recurringStepCount: usage.recurring,
+        );
+        if (impact.isInUse) {
+          return Err(
+            ValidationFailure(
+              'Cannot delete "${existing.ticker}" because it is already used by ${impact.describeUsage()}.',
+            ),
+          );
+        }
+        await _dao.deleteAssetById(assetId);
+        return const Success(null);
+      });
+    } catch (e) {
+      return Err(DatabaseFailure('Failed to delete asset: $e', cause: e));
+    }
+  }
+
+  @override
   Future<Result<Asset, Failure>> createAsset({
     required String ticker,
     required String name,
@@ -45,18 +116,38 @@ class InvestmentRepositoryImpl implements InvestmentRepository {
     String? externalId,
     Decimal? initialPrice,
     bool isManualOverride = false,
+    String? unitLabel,
+    int? interestRateBps,
+    DateTime? maturityDate,
   }) async {
     final normalizedTicker = ticker.trim().toUpperCase();
     final trimmedName = name.trim();
     final normalizedCurrency = currency.trim().toUpperCase();
+    final trimmedUnitLabel = unitLabel?.trim();
+    final cleanUnitLabel =
+        trimmedUnitLabel == null || trimmedUnitLabel.isEmpty
+            ? null
+            : trimmedUnitLabel;
     if (normalizedTicker.isEmpty || trimmedName.isEmpty) {
       return const Err(
         ValidationFailure('Asset ticker and name cannot be empty.'),
       );
     }
+    if (normalizedTicker.length > Asset.maxTickerLength) {
+      return const Err(
+        ValidationFailure(
+          'Asset code must be ${Asset.maxTickerLength} characters or fewer.',
+        ),
+      );
+    }
     if (initialPrice != null && initialPrice < Decimal.zero) {
       return const Err(
         ValidationFailure('Initial asset price cannot be negative.'),
+      );
+    }
+    if (interestRateBps != null && interestRateBps < 0) {
+      return const Err(
+        ValidationFailure('Interest rate cannot be negative.'),
       );
     }
 
@@ -84,6 +175,9 @@ class InvestmentRepositoryImpl implements InvestmentRepository {
           lastPrice: Value(initialPrice ?? Decimal.zero),
           lastPriceAt: Value(initialPrice != null ? now : null),
           isManualOverride: Value(isManualOverride),
+          unitLabel: Value(cleanUnitLabel),
+          interestRateBps: Value(interestRateBps),
+          maturityDate: Value(maturityDate?.toUtc()),
           createdAt: now,
           updatedAt: now,
         ),
@@ -100,22 +194,56 @@ class InvestmentRepositoryImpl implements InvestmentRepository {
     required String assetId,
     required String ticker,
     required String name,
+    AssetClass? assetClass,
+    String? currency,
+    String? externalId,
+    bool clearExternalId = false,
+    String? unitLabel,
+    int? interestRateBps,
+    DateTime? maturityDate,
+    bool clearUnitLabel = false,
+    bool clearInterestRateBps = false,
+    bool clearMaturityDate = false,
   }) async {
     final normalizedTicker = ticker.trim().toUpperCase();
     final trimmedName = name.trim();
+    final normalizedCurrency = currency?.trim().toUpperCase();
+    final trimmedExternalId = externalId?.trim();
+    final cleanExternalId =
+        trimmedExternalId == null || trimmedExternalId.isEmpty
+            ? null
+            : trimmedExternalId.toUpperCase();
+    final trimmedUnitLabel = unitLabel?.trim();
+    final cleanUnitLabel =
+        trimmedUnitLabel == null || trimmedUnitLabel.isEmpty
+            ? null
+            : trimmedUnitLabel;
     if (normalizedTicker.isEmpty || trimmedName.isEmpty) {
       return const Err(
         ValidationFailure('Asset code and name cannot be empty.'),
       );
     }
-    if (normalizedTicker.length > 32) {
+    if (normalizedTicker.length > Asset.maxTickerLength) {
       return const Err(
-        ValidationFailure('Asset code must be 32 characters or fewer.'),
+        ValidationFailure(
+          'Asset code must be ${Asset.maxTickerLength} characters or fewer.',
+        ),
       );
     }
     if (trimmedName.length > 120) {
       return const Err(
         ValidationFailure('Asset name must be 120 characters or fewer.'),
+      );
+    }
+    if (normalizedCurrency != null &&
+        (normalizedCurrency.length < 3 || normalizedCurrency.length > 6)) {
+      return const Err(
+        ValidationFailure('Currency must be a valid 3–6 character ISO code.'),
+      );
+    }
+    if (interestRateBps != null && interestRateBps < 0) {
+      return const Err(
+        ValidationFailure('Interest rate cannot be negative.'),
       );
     }
 
@@ -134,12 +262,99 @@ class InvestmentRepositoryImpl implements InvestmentRepository {
         );
       }
 
+      final classChanged =
+          assetClass != null && assetClass.dbValue != current.assetClass;
+      final oldCurrency = current.currency.toUpperCase();
+      final currencyChanged =
+          normalizedCurrency != null && normalizedCurrency != oldCurrency;
+      final tickerChanged = normalizedTicker != current.ticker.toUpperCase();
+      final externalIdChanged = clearExternalId
+          ? current.externalId != null
+          : (cleanExternalId != null &&
+              cleanExternalId != current.externalId?.toUpperCase());
+      final effectiveManual = classChanged
+          ? assetClass.isManualValuationByDefault
+          : current.isManualOverride;
+      final shouldResetStaleness = !effectiveManual &&
+          (classChanged ||
+              currencyChanged ||
+              tickerChanged ||
+              externalIdChanged);
+
+      // Convert cached unit price across currencies rather than relabeling an
+      // IDR price as USD (or vice versa); clear to 0 when FX is unavailable.
+      Decimal? updatedLastPrice;
+      if (normalizedCurrency != null &&
+          normalizedCurrency != oldCurrency &&
+          current.lastPrice > Decimal.zero) {
+        final fxRows = await _dao.fetchAllFxRates();
+        final fxTable = FxRateTable(
+          fxRows
+              .map(
+                (r) => (
+                  base: r.baseCurrency,
+                  quote: r.quoteCurrency,
+                  rate: r.rate,
+                ),
+              )
+              .toList(growable: false),
+        );
+        final rate = fxTable.resolveRate(
+          fromCurrency: oldCurrency,
+          toCurrency: normalizedCurrency,
+        );
+        updatedLastPrice = rate == null
+            ? Decimal.zero
+            : (current.lastPrice * rate).round(scale: 8);
+      } else if (!effectiveManual &&
+          (tickerChanged || externalIdChanged) &&
+          current.lastPrice > Decimal.zero) {
+        updatedLastPrice = Decimal.zero;
+      }
+
       final now = DateTime.now().toUtc();
       await _dao.updateAssetById(
         assetId,
         AssetsCompanion(
           ticker: Value(normalizedTicker),
           name: Value(trimmedName),
+          assetClass:
+              classChanged ? Value(assetClass.dbValue) : const Value.absent(),
+          currency: currencyChanged
+              ? Value(normalizedCurrency)
+              : const Value.absent(),
+          externalId: clearExternalId
+              ? const Value(null)
+              : (cleanExternalId != null
+                  ? Value(cleanExternalId)
+                  : const Value.absent()),
+          priceSource: classChanged
+              ? Value(assetClass.defaultPriceSource.dbValue)
+              : const Value.absent(),
+          isManualOverride: classChanged
+              ? Value(assetClass.isManualValuationByDefault)
+              : const Value.absent(),
+          lastPrice: updatedLastPrice != null
+              ? Value(updatedLastPrice)
+              : const Value.absent(),
+          lastPriceAt: shouldResetStaleness
+              ? const Value(null)
+              : const Value.absent(),
+          unitLabel: clearUnitLabel
+              ? const Value(null)
+              : (cleanUnitLabel != null
+                  ? Value(cleanUnitLabel)
+                  : const Value.absent()),
+          interestRateBps: clearInterestRateBps
+              ? const Value(null)
+              : (interestRateBps != null
+                  ? Value(interestRateBps)
+                  : const Value.absent()),
+          maturityDate: clearMaturityDate
+              ? const Value(null)
+              : (maturityDate != null
+                  ? Value(maturityDate.toUtc())
+                  : const Value.absent()),
           updatedAt: Value(now),
         ),
       );
@@ -367,6 +582,9 @@ class InvestmentRepositoryImpl implements InvestmentRepository {
       lastPrice: row.lastPrice,
       lastPriceAt: row.lastPriceAt,
       isManualOverride: row.isManualOverride,
+      unitLabel: row.unitLabel,
+      interestRateBps: row.interestRateBps,
+      maturityDate: row.maturityDate,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     );

@@ -43,7 +43,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration {
@@ -78,8 +78,122 @@ class AppDatabase extends _$AppDatabase {
         if (from < 8) {
           await _migrateToStockProvidersV8(m);
         }
+        if (from < 9) {
+          await _migrateToNonExchangeAssetsV9(m);
+        }
       },
     );
+  }
+
+  Future<void> _migrateToNonExchangeAssetsV9(Migrator m) async {
+    final assetMaster = await customSelect(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'assets';",
+    ).getSingleOrNull();
+    if (assetMaster == null) {
+      await m.createTable(assets);
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_assets_source_staleness '
+        'ON assets (price_source, is_manual_override, last_price_at);',
+      );
+      return;
+    }
+    final assetSql = (assetMaster.read<String?>('sql') ?? '').toLowerCase();
+    final cols = await customSelect("PRAGMA table_info('assets');").get();
+    final colNames = cols.map((r) => r.read<String>('name')).toSet();
+
+    final needsRebuild = !assetSql.contains("'deposito'") ||
+        !colNames.contains('unit_label') ||
+        !colNames.contains('interest_rate_bps') ||
+        !colNames.contains('maturity_date');
+    if (!needsRebuild) return;
+
+    await _dropIntegrityTriggers();
+
+    final extIdExpr = colNames.contains('external_id') ? 'external_id' : 'NULL';
+    final lastPriceAtExpr =
+        colNames.contains('last_price_at') ? 'last_price_at' : 'NULL';
+    final manualExpr = colNames.contains('is_manual_override')
+        ? 'COALESCE(is_manual_override, 0)'
+        : '0';
+    final unitLabelExpr =
+        colNames.contains('unit_label') ? 'unit_label' : 'NULL';
+    final rateBpsExpr =
+        colNames.contains('interest_rate_bps') ? 'interest_rate_bps' : 'NULL';
+    final maturityExpr =
+        colNames.contains('maturity_date') ? 'maturity_date' : 'NULL';
+
+    await customStatement('DROP TABLE IF EXISTS assets_migrated;');
+    await customStatement('''
+      CREATE TABLE assets_migrated (
+        id TEXT NOT NULL PRIMARY KEY,
+        ticker TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+        asset_class TEXT NOT NULL CHECK (asset_class IN (
+          'stock', 'etf', 'crypto', 'mutual_fund', 'bond', 'commodity', 'deposito', 'other'
+        )),
+        currency TEXT NOT NULL CHECK (length(trim(currency)) >= 3 AND length(currency) BETWEEN 3 AND 6),
+        price_source TEXT NOT NULL CHECK (price_source IN (
+          'yahoo', 'finnhub', 'twelve_data', 'eodhd', 'coingecko', 'manual'
+        )),
+        external_id TEXT NULL,
+        last_price TEXT NOT NULL DEFAULT '0',
+        last_price_at INTEGER NULL,
+        is_manual_override INTEGER NOT NULL DEFAULT 0,
+        unit_label TEXT NULL,
+        interest_rate_bps INTEGER NULL,
+        maturity_date INTEGER NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    ''');
+    await customStatement('''
+      INSERT INTO assets_migrated (
+        id, ticker, name, asset_class, currency, price_source,
+        external_id, last_price, last_price_at, is_manual_override,
+        unit_label, interest_rate_bps, maturity_date,
+        created_at, updated_at
+      )
+      SELECT
+        id,
+        UPPER(trim(ticker)),
+        CASE
+          WHEN length(trim(name)) = 0 THEN UPPER(trim(ticker))
+          ELSE substr(trim(name), 1, 120)
+        END,
+        CASE
+          WHEN lower(trim(asset_class)) IN (
+            'stock', 'etf', 'crypto', 'mutual_fund', 'bond', 'commodity', 'deposito', 'other'
+          ) THEN lower(trim(asset_class))
+          ELSE 'other'
+        END,
+        CASE
+          WHEN length(trim(currency)) < 3 THEN 'IDR'
+          ELSE upper(substr(trim(currency), 1, 6))
+        END,
+        CASE
+          WHEN lower(trim(price_source)) IN (
+            'yahoo', 'finnhub', 'twelve_data', 'eodhd', 'coingecko', 'manual'
+          ) THEN lower(trim(price_source))
+          ELSE 'yahoo'
+        END,
+        $extIdExpr,
+        COALESCE(NULLIF(trim(last_price), ''), '0'),
+        $lastPriceAtExpr,
+        $manualExpr,
+        $unitLabelExpr,
+        $rateBpsExpr,
+        $maturityExpr,
+        created_at,
+        updated_at
+      FROM assets;
+    ''');
+    await customStatement('DROP TABLE assets;');
+    await customStatement('ALTER TABLE assets_migrated RENAME TO assets;');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_assets_source_staleness '
+      'ON assets (price_source, is_manual_override, last_price_at);',
+    );
+    await _createIntegrityTriggers();
   }
 
   Future<void> _migrateToStockProvidersV8(Migrator m) async {

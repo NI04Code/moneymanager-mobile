@@ -138,6 +138,7 @@ class CategoryExplorerScreen extends ConsumerWidget {
                 ),
                 children: [
                   rollupAsync.when(
+                    skipLoadingOnReload: true,
                     loading: () => const Center(
                       child: Padding(
                         padding: EdgeInsets.all(AppSpacing.xl),
@@ -154,6 +155,7 @@ class CategoryExplorerScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpacing.section),
                   childrenAsync.when(
+                    skipLoadingOnReload: true,
                     loading: () => const SizedBox.shrink(),
                     error: (e, _) => Text('Error: $e'),
                     data: (children) => Column(
@@ -181,6 +183,7 @@ class CategoryExplorerScreen extends ConsumerWidget {
                       (holdingsAsync.valueOrNull?.isNotEmpty ?? false)) ...[
                     const SizedBox(height: AppSpacing.section),
                     holdingsAsync.when(
+                      skipLoadingOnReload: true,
                       loading: () => const SizedBox.shrink(),
                       error: (e, _) => Text('Error: $e'),
                       data: (holdings) => Column(
@@ -213,6 +216,7 @@ class CategoryExplorerScreen extends ConsumerWidget {
                   ],
                   const SizedBox(height: AppSpacing.section),
                   monthlyTxAsync.when(
+                    skipLoadingOnReload: true,
                     loading: () => const SizedBox.shrink(),
                     error: (e, _) => Text('Error: $e'),
                     data: (entries) => Column(
@@ -378,6 +382,7 @@ class _RootExplorerView extends ConsumerWidget {
               ),
             Expanded(
               child: rootsAsync.when(
+                skipLoadingOnReload: true,
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Error: $e')),
                 data: (roots) {
@@ -474,12 +479,12 @@ class _RootInvestmentSummaryCard extends StatelessWidget {
     var buyingPower = 0;
     var costBasis = 0;
     var marketValue = 0;
-    var realizedPl = 0;
+    var realizedPlusYield = 0;
     for (final r in rollups) {
       buyingPower += r.uninvestedCashMinor;
       costBasis += r.totalInvestedMinor;
       marketValue += r.currentPortfolioValueMinor;
-      realizedPl += r.realizedPlMinor;
+      realizedPlusYield += r.realizedPlMinor + r.totalDividendsMinor;
     }
     final unrealizedPl = marketValue - costBasis;
     final plPct = DecimalMath.computeReturnPercent(
@@ -502,7 +507,7 @@ class _RootInvestmentSummaryCard extends StatelessWidget {
               if (costBasis > 0)
                 LedgerBadge(
                   label:
-                      '${MoneyFormatter.formatDecimal(plPct, maxFractionDigits: 1, showPlusSign: true)}%',
+                      '${MoneyFormatter.formatDecimal(plPct, maxFractionDigits: 2, showPlusSign: true)}%',
                   variant: unrealizedPl >= 0
                       ? LedgerBadgeVariant.gain
                       : LedgerBadgeVariant.loss,
@@ -567,14 +572,14 @@ class _RootInvestmentSummaryCard extends StatelessWidget {
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: _PairStat(
-                        label: 'Realized P/L',
+                        label: 'Realized + Yield',
                         value: MoneyFormatter.formatMinorUnits(
-                          realizedPl,
+                          realizedPlusYield,
                           baseCurrency,
                           showPlusSign: true,
                         ),
                         valueColor:
-                            realizedPl >= 0 ? colors.gain : colors.loss,
+                            realizedPlusYield >= 0 ? colors.gain : colors.loss,
                       ),
                     ),
                   ],
@@ -1028,7 +1033,7 @@ class _CategoryFolderRow extends StatelessWidget {
                         const SizedBox(height: AppSpacing.xs),
                         LedgerBadge(
                           label:
-                              '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}%',
+                              '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}%',
                           variant: isGain
                               ? LedgerBadgeVariant.gain
                               : LedgerBadgeVariant.loss,

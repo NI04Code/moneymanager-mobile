@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
@@ -14,6 +15,8 @@ import 'package:moneymanager_mobile/features/categories/domain/entities/category
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_commands.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/asset_picker_field.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/category_picker_field.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_form_fields.dart';
 
@@ -42,6 +45,7 @@ class InvestmentTradeFormSection extends ConsumerStatefulWidget {
     required this.assets,
     this.initialTransaction,
     this.initialTradeDetail,
+    this.onAssetClassChanged,
     required this.onSubmitted,
     this.onUpdated,
     required this.onError,
@@ -53,6 +57,7 @@ class InvestmentTradeFormSection extends ConsumerStatefulWidget {
   final List<Asset> assets;
   final LedgerTransaction? initialTransaction;
   final InvestmentTradeDetail? initialTradeDetail;
+  final ValueChanged<AssetClass>? onAssetClassChanged;
   final VoidCallback onSubmitted;
   final ValueChanged<LedgerTransaction>? onUpdated;
   final ValueChanged<String> onError;
@@ -67,12 +72,21 @@ class _InvestmentTradeFormSectionState
   String? _accountId;
   String? _categoryId;
   String? _assetId;
+  AssetClass _newAssetClass = AssetClass.stock;
+  AssetMarket? _newAssetMarket;
+  bool _marketManuallyPicked = false;
+  bool _tickerManuallyEdited = false;
+  bool _useTotalPaidMode = false;
   final _tickerCtrl = TextEditingController();
   final _assetNameCtrl = TextEditingController();
+  final _unitLabelCtrl = TextEditingController();
+  final _interestRateCtrl = TextEditingController();
+  DateTime? _maturityDate;
   final _unitsCtrl = TextEditingController();
   final _priceOrGrossCtrl = TextEditingController();
   final _feeCtrl = TextEditingController(text: '0');
   final _descCtrl = TextEditingController();
+  final _memoCtrl = TextEditingController();
   _TradeFeeMode _feeMode = _TradeFeeMode.fixed;
   DateTime _selectedDate = DateTime.now();
   bool _busy = false;
@@ -86,7 +100,37 @@ class _InvestmentTradeFormSectionState
       _accountId = td.accountId;
       _categoryId = td.categoryId;
       _assetId = td.assetId;
+      final editAsset = widget.assets.cast<Asset?>().firstWhere(
+            (a) => a?.id == td.assetId,
+            orElse: () => null,
+          );
+      final editPriceCur = editAsset?.currency ?? initial.txCurrency;
+      var effectiveUnitPrice = td.unitPrice;
+      if (widget.mode != InvestmentEntryMode.dividend &&
+          editAsset != null &&
+          !editAsset.isPrincipalBased &&
+          editPriceCur.toUpperCase() != initial.txCurrency.toUpperCase() &&
+          td.units > Decimal.zero) {
+        final sameCurMinor = DecimalMath.decimalToMinorUnits(
+          td.units * td.unitPrice,
+          initial.txCurrency,
+        );
+        if ((sameCurMinor - td.grossAmountMinor).abs() <= 1) {
+          final convRate = ref.read(fxRateTableProvider).resolveRate(
+                fromCurrency: initial.txCurrency,
+                toCurrency: editPriceCur,
+              );
+          if (convRate != null) {
+            effectiveUnitPrice = (td.unitPrice * convRate).round(scale: 8);
+          }
+        }
+      }
       if (widget.mode == InvestmentEntryMode.dividend) {
+        _priceOrGrossCtrl.text = MoneyFormatter.formatEditableMinorUnits(
+          td.grossAmountMinor,
+          initial.txCurrency,
+        );
+      } else if (editAsset != null && editAsset.isPrincipalBased) {
         _priceOrGrossCtrl.text = MoneyFormatter.formatEditableMinorUnits(
           td.grossAmountMinor,
           initial.txCurrency,
@@ -94,8 +138,8 @@ class _InvestmentTradeFormSectionState
       } else {
         _unitsCtrl.text = td.units.toString();
         _priceOrGrossCtrl.text = MoneyFormatter.formatEditableDecimal(
-          td.unitPrice,
-          initial.txCurrency,
+          effectiveUnitPrice,
+          editPriceCur,
           maxFractionDigits: 8,
         );
       }
@@ -104,6 +148,7 @@ class _InvestmentTradeFormSectionState
         initial.txCurrency,
       );
       _descCtrl.text = initial.description;
+      _memoCtrl.text = initial.note ?? '';
       _selectedDate = initial.occurredAt.toLocal();
     } else {
       _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
@@ -116,10 +161,23 @@ class _InvestmentTradeFormSectionState
     _unitsCtrl.addListener(_onChanged);
     _priceOrGrossCtrl.addListener(_onChanged);
     _feeCtrl.addListener(_onChanged);
+    _unitLabelCtrl.addListener(_onChanged);
   }
 
   void _onChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _maybeAutoSuggestTicker() {
+    if (!_newAssetClass.shouldSuggestCode || _tickerManuallyEdited) return;
+    final suggested = AssetCodeSuggester.suggest(
+      assetClass: _newAssetClass,
+      name: _assetNameCtrl.text,
+      existingCodes: widget.assets.map((a) => a.ticker),
+    );
+    if (_tickerCtrl.text != suggested) {
+      _tickerCtrl.text = suggested;
+    }
   }
 
   @override
@@ -127,12 +185,16 @@ class _InvestmentTradeFormSectionState
     _unitsCtrl.removeListener(_onChanged);
     _priceOrGrossCtrl.removeListener(_onChanged);
     _feeCtrl.removeListener(_onChanged);
+    _unitLabelCtrl.removeListener(_onChanged);
     _tickerCtrl.dispose();
     _assetNameCtrl.dispose();
+    _unitLabelCtrl.dispose();
+    _interestRateCtrl.dispose();
     _unitsCtrl.dispose();
     _priceOrGrossCtrl.dispose();
     _feeCtrl.dispose();
     _descCtrl.dispose();
+    _memoCtrl.dispose();
     super.dispose();
   }
 
@@ -142,27 +204,46 @@ class _InvestmentTradeFormSectionState
     final isBuy = widget.mode == InvestmentEntryMode.buy;
     final isSell = widget.mode == InvestmentEntryMode.sell;
     final isDividend = widget.mode == InvestmentEntryMode.dividend;
+    final ctx = _resolveActiveContext(isSell: isSell);
     final hasAssets = widget.assets.isNotEmpty;
-    final useNewAsset =
-        !isSell && (!hasAssets || _assetId == _newAssetSentinel);
-    final selectedAssetValue = hasAssets
-        ? (widget.assets.any((a) => a.id == _assetId) ||
-                (!isSell && _assetId == _newAssetSentinel)
-            ? _assetId
-            : widget.assets.first.id)
-        : null;
-    final selectedAsset = useNewAsset
-        ? null
-        : widget.assets.cast<Asset?>().firstWhere(
-              (a) => a?.id == selectedAssetValue,
-              orElse: () => null,
-            );
+    final useNewAsset = ctx.useNewAsset;
+    final selectedAssetValue = ctx.selectedAssetValue;
+    final selectedAsset = ctx.selectedAsset;
+    final activeClass = ctx.activeClass;
+    final activeArchetype = ctx.activeArchetype;
+    widget.onAssetClassChanged?.call(activeClass);
 
     final acc = widget.accounts.cast<Account?>().firstWhere(
           (a) => a?.id == _accountId,
           orElse: () => null,
         );
-    final accCur = acc?.currency ?? 'IDR';
+    final accCur = (acc?.currency ?? 'IDR').toUpperCase();
+    final effectiveNewMarket = _newAssetMarket ??
+        (accCur == 'IDR' ? AssetMarket.idx : AssetMarket.usGlobal);
+    final selectedNewCurrency = _newAssetClass.supportsMarketSelection
+        ? effectiveNewMarket.defaultCurrency
+        : accCur;
+    final priceCurrency = isDividend
+        ? accCur
+        : (useNewAsset
+            ? selectedNewCurrency
+            : (selectedAsset?.currency.toUpperCase() ?? accCur));
+    final fxTable = (priceCurrency != accCur && !isDividend)
+        ? ref.watch(fxRateTableProvider)
+        : null;
+    final fxRateToAccount = priceCurrency == accCur
+        ? Decimal.one
+        : fxTable?.resolveRate(
+            fromCurrency: priceCurrency,
+            toCurrency: accCur,
+          );
+    final isPrincipal = activeArchetype == InvestmentEntryArchetype.principalOnly;
+    final isUnitManual = activeArchetype == InvestmentEntryArchetype.unitManual;
+    final effectiveUnitLabel = _resolveEffectiveUnitLabel(
+      useNewAsset: useNewAsset,
+      activeClass: activeClass,
+      selectedAsset: selectedAsset,
+    );
     final buyingPowerAsync = isBuy && _accountId != null
         ? ref.watch(accountCashBalanceFamily(_accountId!))
         : null;
@@ -183,9 +264,35 @@ class _InvestmentTradeFormSectionState
       assetId: selectedAsset?.id,
     );
     final enteredUnits = MoneyFormatter.parseDecimalInput(_unitsCtrl.text);
-    final resolvedFeeMinor = _resolvedFeeMinor(accCur);
-    final cashImpactMinor = _estimatedBuyImpactMinor(accCur);
-    final sellProceedsMinor = _estimatedSellProceedsMinor(accCur);
+    final enteredPrincipal = isPrincipal
+        ? MoneyFormatter.parseDecimalInput(
+            _priceOrGrossCtrl.text,
+            currencyCode: priceCurrency,
+          )
+        : null;
+    final grossInPriceCur = _currentGrossMajor(priceCurrency, activeArchetype);
+    final resolvedFeeMinor = _resolvedFeeMinor(
+      accCur: accCur,
+      priceCur: priceCurrency,
+      archetype: activeArchetype,
+      fxRateToAccount: fxRateToAccount,
+    );
+    final cashImpactMinor = _estimatedBuyImpactMinor(
+      accCur: accCur,
+      priceCur: priceCurrency,
+      archetype: activeArchetype,
+      fxRateToAccount: fxRateToAccount,
+    );
+    final sellProceedsMinor = _estimatedSellProceedsMinor(
+      accCur: accCur,
+      priceCur: priceCurrency,
+      archetype: activeArchetype,
+      fxRateToAccount: fxRateToAccount,
+    );
+    final impliedUnitPrice = _impliedUnitPrice(
+      priceCur: priceCurrency,
+      activeArchetype: activeArchetype,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -194,7 +301,12 @@ class _InvestmentTradeFormSectionState
           label: 'Brokerage Account',
           value: _accountId,
           accounts: widget.accounts,
-          onChanged: (v) => setState(() => _accountId = v),
+          onChanged: (v) => setState(() {
+            _accountId = v;
+            if (!_marketManuallyPicked) {
+              _newAssetMarket = null;
+            }
+          }),
         ),
         if (buyingPowerAsync != null) ...[
           const SizedBox(height: AppSpacing.xs),
@@ -227,27 +339,17 @@ class _InvestmentTradeFormSectionState
           Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: selectedAssetValue,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Asset'),
-                  items: [
-                    ...widget.assets.map(
-                      (a) => DropdownMenuItem(
-                        value: a.id,
-                        child: Text(
-                          '${a.ticker} — ${a.name}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    if (!isSell)
-                      const DropdownMenuItem(
-                        value: _newAssetSentinel,
-                        child: Text('+ New Asset (enter code & name)'),
-                      ),
-                  ],
-                  onChanged: (v) => setState(() => _assetId = v),
+                child: AssetPickerField(
+                  assets: widget.assets,
+                  selectedValue: selectedAssetValue,
+                  newAssetSentinel: _newAssetSentinel,
+                  allowNewAsset: !isSell,
+                  onSelected: (v) => setState(() {
+                    _assetId = v;
+                    if (v != _newAssetSentinel) {
+                      _useTotalPaidMode = false;
+                    }
+                  }),
                 ),
               ),
               if (selectedAsset != null) ...[
@@ -266,11 +368,18 @@ class _InvestmentTradeFormSectionState
               children: [
                 Expanded(
                   child: Text(
-                    'Available to sell: ${MoneyFormatter.formatDecimal(maxSellableUnits, maxFractionDigits: 8)} ${selectedAsset.ticker}',
+                    isPrincipal
+                        ? 'Available principal: ${MoneyFormatter.formatMinorUnits(DecimalMath.decimalToMinorUnits(maxSellableUnits, accCur), accCur)}'
+                        : isUnitManual && effectiveUnitLabel.isNotEmpty
+                            ? 'Available to sell: ${MoneyFormatter.formatDecimal(maxSellableUnits, maxFractionDigits: 8)} $effectiveUnitLabel (${selectedAsset.ticker})'
+                            : 'Available to sell: ${MoneyFormatter.formatDecimal(maxSellableUnits, maxFractionDigits: 8)} ${selectedAsset.ticker}',
                     style: AppTypography.bodySm(
                       color: maxSellableUnits <= Decimal.zero ||
-                              (enteredUnits != null &&
-                                  enteredUnits > maxSellableUnits)
+                              (isPrincipal
+                                  ? (enteredPrincipal != null &&
+                                      enteredPrincipal > maxSellableUnits)
+                                  : (enteredUnits != null &&
+                                      enteredUnits > maxSellableUnits))
                           ? colors.loss
                           : colors.onSurfaceMuted,
                       fontWeight: FontWeight.w600,
@@ -282,10 +391,20 @@ class _InvestmentTradeFormSectionState
                   InkWell(
                     borderRadius: BorderRadius.circular(AppRadius.full),
                     onTap: () => setState(() {
-                      _unitsCtrl.text = MoneyFormatter.formatDecimal(
-                        maxSellableUnits,
-                        maxFractionDigits: 8,
-                      ).replaceAll(',', '');
+                      if (isPrincipal) {
+                        _priceOrGrossCtrl.text =
+                            MoneyFormatter.formatEditableDecimal(
+                          maxSellableUnits,
+                          accCur,
+                          maxFractionDigits:
+                              accCur.toUpperCase() == 'IDR' ? 0 : 2,
+                        );
+                      } else {
+                        _unitsCtrl.text = MoneyFormatter.formatDecimal(
+                          maxSellableUnits,
+                          maxFractionDigits: 8,
+                        ).replaceAll(',', '');
+                      }
                     }),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -323,16 +442,119 @@ class _InvestmentTradeFormSectionState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
+                flex: 3,
+                child: DropdownButtonFormField<AssetClass>(
+                  initialValue: _newAssetClass,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Asset Type'),
+                  items: AssetClass.values
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c,
+                          child: Text(
+                            '${c.displayLabel} · ${switch (c.archetype) {
+                              InvestmentEntryArchetype.marketSecurity =>
+                                'Auto-synced',
+                              InvestmentEntryArchetype.unitManual =>
+                                'Manual price',
+                              InvestmentEntryArchetype.principalOnly =>
+                                'Principal',
+                            }}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(growable: false),
+                  onChanged: (next) {
+                    if (next == null || next == _newAssetClass) return;
+                    setState(() {
+                      _newAssetClass = next;
+                      _useTotalPaidMode = false;
+                      if (next.archetype == InvestmentEntryArchetype.unitManual) {
+                        _unitLabelCtrl.text = next.defaultUnitLabel;
+                      } else {
+                        _unitLabelCtrl.clear();
+                      }
+                      if (next != AssetClass.deposito &&
+                          next != AssetClass.bond) {
+                        _interestRateCtrl.clear();
+                        _maturityDate = null;
+                      }
+                      if (!_tickerManuallyEdited) {
+                        if (next.shouldSuggestCode) {
+                          _tickerCtrl.text = AssetCodeSuggester.suggest(
+                            assetClass: next,
+                            name: _assetNameCtrl.text,
+                            existingCodes: widget.assets.map((a) => a.ticker),
+                          );
+                        } else {
+                          _tickerCtrl.clear();
+                        }
+                      }
+                    });
+                  },
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              if (_newAssetClass.supportsMarketSelection)
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<AssetMarket>(
+                    initialValue: effectiveNewMarket,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Market'),
+                    items: AssetMarket.values
+                        .map(
+                          (m) => DropdownMenuItem<AssetMarket>(
+                            value: m,
+                            child: Text(
+                              m.displayLabel,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(growable: false),
+                    onChanged: (next) {
+                      if (next == null) return;
+                      setState(() {
+                        _marketManuallyPicked = true;
+                        _newAssetMarket = next;
+                      });
+                    },
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
                 flex: 2,
                 child: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: _tickerCtrl,
                   builder: (context, value, _) {
-                    final dup = _findAssetByCode(value.text);
+                    final dup = _busy ? null : _findAssetByCode(value.text);
                     return TextField(
                       controller: _tickerCtrl,
+                      maxLength: Asset.maxTickerLength,
+                      inputFormatters: <TextInputFormatter>[
+                        LengthLimitingTextInputFormatter(Asset.maxTickerLength),
+                      ],
                       textCapitalization: TextCapitalization.characters,
+                      onChanged: (v) {
+                        _tickerManuallyEdited = v.trim().isNotEmpty;
+                        if (!_marketManuallyPicked &&
+                            v.trim().toUpperCase().endsWith('.JK')) {
+                          setState(() => _newAssetMarket = AssetMarket.idx);
+                        }
+                      },
                       decoration: InputDecoration(
                         labelText: 'Asset Code / Ticker',
+                        counterText: '',
+                        hintText: _newAssetClass.shouldSuggestCode
+                            ? 'e.g. ${_newAssetClass.codePrefix}-BCA'
+                            : null,
                         errorText: dup == null
                             ? null
                             : 'Already inputted (${dup.name})',
@@ -346,24 +568,167 @@ class _InvestmentTradeFormSectionState
                 flex: 3,
                 child: TextField(
                   controller: _assetNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Asset Name'),
+                  onChanged: (_) => _maybeAutoSuggestTicker(),
+                  decoration: InputDecoration(
+                    labelText: 'Asset Name',
+                    hintText: switch (_newAssetClass) {
+                      AssetClass.commodity => 'e.g. Antam Gold',
+                      AssetClass.deposito => 'e.g. BCA Deposito 3M',
+                      AssetClass.mutualFund => 'e.g. Sucorinvest MM',
+                      AssetClass.bond => 'e.g. ORI025T3',
+                      _ => null,
+                    },
+                  ),
                 ),
               ),
             ],
           ),
+          if (_newAssetClass.archetype ==
+              InvestmentEntryArchetype.unitManual) ...[
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _unitLabelCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Unit Label (optional)',
+                hintText: 'e.g. g, oz, UP, Lot',
+              ),
+            ),
+          ],
+          if (_newAssetClass == AssetClass.deposito ||
+              _newAssetClass == AssetClass.bond) ...[
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: DecimalInputField(
+                    controller: _interestRateCtrl,
+                    currencyPrefix: '%',
+                    label: 'Rate (% p.a.)',
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.regular),
+                    onTap: () async {
+                      final now = DateTime.now();
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate:
+                            _maturityDate ?? now.add(const Duration(days: 90)),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (picked != null && mounted) {
+                        setState(() => _maturityDate = picked);
+                      }
+                    },
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: 'Maturity (optional)',
+                        suffixIcon: _maturityDate != null
+                            ? IconButton(
+                                icon: const Icon(Icons.close, size: 16),
+                                onPressed: () =>
+                                    setState(() => _maturityDate = null),
+                              )
+                            : const Icon(Icons.event_outlined, size: 18),
+                      ),
+                      child: Text(
+                        _maturityDate == null
+                            ? 'Not set'
+                            : MaterialLocalizations.of(context)
+                                .formatMediumDate(_maturityDate!),
+                        style: AppTypography.bodySm(
+                          color: _maturityDate == null
+                              ? colors.onSurfaceMuted
+                              : colors.onSurface,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
         ],
-        if (!isDividend) ...[
-          DecimalInputField(controller: _unitsCtrl, label: 'Units / Shares'),
+        if (!isDividend && !isPrincipal) ...[
+          DecimalInputField(
+            controller: _unitsCtrl,
+            label: isUnitManual
+                ? (effectiveUnitLabel == 'g'
+                    ? 'Weight (grams)'
+                    : 'Units ($effectiveUnitLabel)')
+                : 'Units / Shares',
+          ),
           const SizedBox(height: AppSpacing.md),
+        ],
+        if (!isDividend && isUnitManual) ...[
+          LedgerSegmentedControl<bool>(
+            options: [
+              LedgerSegmentOption(
+                value: false,
+                label: 'Price / ${effectiveUnitLabel.isEmpty ? 'unit' : effectiveUnitLabel}',
+              ),
+              LedgerSegmentOption(
+                value: true,
+                label: isBuy ? 'Total Paid' : 'Total Proceeds',
+              ),
+            ],
+            selected: _useTotalPaidMode,
+            onChanged: (next) => setState(() => _useTotalPaidMode = next),
+          ),
+          const SizedBox(height: AppSpacing.sm),
         ],
         HeroMoneyInputField(
           controller: _priceOrGrossCtrl,
-          currencyCode: accCur,
-          allowDecimal: isDividend ? null : true,
-          maxFractionDigits: isDividend ? null : 8,
-          hintText: isDividend ? 'Gross Dividend Amount' : 'Unit Price',
+          currencyCode: priceCurrency,
+          allowDecimal: isDividend || isPrincipal ? null : true,
+          maxFractionDigits: isDividend || isPrincipal ? null : 8,
+          hintText: isDividend
+              ? (isPrincipal ? 'Gross Interest / Yield' : 'Gross Dividend Amount')
+              : isPrincipal
+                  ? (isSell ? 'Redeem Principal Amount' : 'Principal Amount')
+                  : (isUnitManual && _useTotalPaidMode
+                      ? (isBuy
+                          ? 'Total Paid (excl. fee)'
+                          : 'Total Proceeds (excl. fee)')
+                      : (isUnitManual && effectiveUnitLabel.isNotEmpty
+                          ? 'Price per $effectiveUnitLabel'
+                          : 'Unit Price')),
         ),
+        if (impliedUnitPrice != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Implied Price / ${effectiveUnitLabel.isEmpty ? 'unit' : effectiveUnitLabel}: '
+            '$priceCurrency ${MoneyFormatter.formatDecimal(impliedUnitPrice, maxFractionDigits: 2)}',
+            style: AppTypography.bodySm(
+              color: colors.onSurfaceMuted,
+              tabular: true,
+            ),
+          ),
+        ],
+        if (priceCurrency != accCur && !isDividend) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            fxRateToAccount == null
+                ? 'Requires cached FX rate ($priceCurrency → $accCur) on submit.'
+                : grossInPriceCur != null
+                    ? 'Converted ($priceCurrency → $accCur @ ${MoneyFormatter.formatDecimal(fxRateToAccount, maxFractionDigits: 4)}): '
+                        '${MoneyFormatter.formatMinorUnits(DecimalMath.decimalToMinorUnits(grossInPriceCur * fxRateToAccount, accCur), accCur)}'
+                    : 'Quoted in $priceCurrency · converted to $accCur at ${MoneyFormatter.formatDecimal(fxRateToAccount, maxFractionDigits: 4)}',
+            style: AppTypography.bodySm(
+              color: fxRateToAccount == null
+                  ? colors.loss
+                  : colors.onSurfaceMuted,
+              tabular: true,
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.md),
         LedgerSegmentedControl<_TradeFeeMode>(
           options: [
@@ -400,9 +765,15 @@ class _InvestmentTradeFormSectionState
           currencyPrefix: _feeMode == _TradeFeeMode.percent ? '%' : accCur,
           label: _feeMode == _TradeFeeMode.percent
               ? (isDividend
-                  ? 'Tax / Fee (% of Gross Dividend)'
-                  : 'Brokerage Fee (% of Units × Price)')
-              : (isDividend ? 'Tax / Fee' : 'Brokerage Fee'),
+                  ? (isPrincipal
+                      ? 'Tax / Fee (% of Gross Interest)'
+                      : 'Tax / Fee (% of Gross Dividend)')
+                  : (isPrincipal
+                      ? 'Admin Fee (% of Principal)'
+                      : 'Brokerage Fee (% of Units × Price)'))
+              : (isDividend
+                  ? 'Tax / Fee'
+                  : (isPrincipal ? 'Admin / Placement Fee' : 'Brokerage Fee')),
         ),
         if (_feeMode == _TradeFeeMode.percent && resolvedFeeMinor != null) ...[
           const SizedBox(height: AppSpacing.xs),
@@ -451,9 +822,10 @@ class _InvestmentTradeFormSectionState
           }),
         ),
         const SizedBox(height: AppSpacing.md),
-        TextField(
-          controller: _descCtrl,
-          decoration: const InputDecoration(labelText: 'Note / Description'),
+        RecordTitleAndMemoFields(
+          titleController: _descCtrl,
+          memoController: _memoCtrl,
+          titleLabel: 'Title / Description',
         ),
         const SizedBox(height: AppSpacing.lg),
         FilledButton(
@@ -462,9 +834,13 @@ class _InvestmentTradeFormSectionState
             widget.initialTransaction != null
                 ? 'Save Changes'
                 : switch (widget.mode) {
-                    InvestmentEntryMode.buy => 'Record Buy Order',
-                    InvestmentEntryMode.sell => 'Record Sell Order',
-                    InvestmentEntryMode.dividend => 'Record Dividend',
+                    InvestmentEntryMode.buy => isPrincipal
+                        ? 'Record ${activeClass.displayLabel}'
+                        : 'Record Buy Order',
+                    InvestmentEntryMode.sell =>
+                      isPrincipal ? 'Record Redemption' : 'Record Sell Order',
+                    InvestmentEntryMode.dividend =>
+                      isPrincipal ? 'Record Interest / Yield' : 'Record Dividend',
                   },
           ),
         ),
@@ -472,67 +848,176 @@ class _InvestmentTradeFormSectionState
     );
   }
 
-  Decimal? _currentGrossMajor(String currency) {
-    if (widget.mode == InvestmentEntryMode.dividend) {
+  ({
+    bool useNewAsset,
+    String? selectedAssetValue,
+    Asset? selectedAsset,
+    AssetClass activeClass,
+    InvestmentEntryArchetype activeArchetype,
+  }) _resolveActiveContext({required bool isSell}) {
+    final hasAssets = widget.assets.isNotEmpty;
+    final useNew = !isSell && (!hasAssets || _assetId == _newAssetSentinel);
+    final selectedValue = hasAssets
+        ? (widget.assets.any((a) => a.id == _assetId) ||
+                (!isSell && _assetId == _newAssetSentinel)
+            ? _assetId
+            : widget.assets.first.id)
+        : null;
+    final selected = useNew
+        ? null
+        : widget.assets.cast<Asset?>().firstWhere(
+              (a) => a?.id == selectedValue,
+              orElse: () => null,
+            );
+    final activeClass = useNew
+        ? _newAssetClass
+        : (selected?.assetClass ?? AssetClass.stock);
+    return (
+      useNewAsset: useNew,
+      selectedAssetValue: selectedValue,
+      selectedAsset: selected,
+      activeClass: activeClass,
+      activeArchetype: activeClass.archetype,
+    );
+  }
+
+  String _resolveEffectiveUnitLabel({
+    required bool useNewAsset,
+    required AssetClass activeClass,
+    required Asset? selectedAsset,
+  }) {
+    if (useNewAsset) {
+      final typed = _unitLabelCtrl.text.trim();
+      return typed.isNotEmpty ? typed : activeClass.defaultUnitLabel;
+    }
+    return selectedAsset?.effectiveUnitLabel ?? activeClass.defaultUnitLabel;
+  }
+
+  Decimal? _impliedUnitPrice({
+    required String priceCur,
+    required InvestmentEntryArchetype activeArchetype,
+  }) {
+    if (widget.mode == InvestmentEntryMode.dividend ||
+        activeArchetype != InvestmentEntryArchetype.unitManual ||
+        !_useTotalPaidMode) {
+      return null;
+    }
+    final units = MoneyFormatter.parseDecimalInput(_unitsCtrl.text);
+    final total = MoneyFormatter.parseDecimalInput(
+      _priceOrGrossCtrl.text,
+      currencyCode: priceCur,
+    );
+    if (units == null ||
+        units <= Decimal.zero ||
+        total == null ||
+        total <= Decimal.zero) {
+      return null;
+    }
+    return DecimalMath.rationalToDecimal(total / units, scale: 10);
+  }
+
+  Decimal? _currentGrossMajor(
+    String priceCurrency,
+    InvestmentEntryArchetype archetype,
+  ) {
+    if (widget.mode == InvestmentEntryMode.dividend ||
+        archetype == InvestmentEntryArchetype.principalOnly) {
       final gross = MoneyFormatter.parseDecimalInput(
         _priceOrGrossCtrl.text,
-        currencyCode: currency,
+        currencyCode: priceCurrency,
       );
       return gross != null && gross > Decimal.zero ? gross : null;
     }
     final units = MoneyFormatter.parseDecimalInput(_unitsCtrl.text);
-    final price = MoneyFormatter.parseDecimalInput(
+    final priceOrTotal = MoneyFormatter.parseDecimalInput(
       _priceOrGrossCtrl.text,
-      currencyCode: currency,
+      currencyCode: priceCurrency,
     );
     if (units == null ||
         units <= Decimal.zero ||
-        price == null ||
-        price <= Decimal.zero) {
+        priceOrTotal == null ||
+        priceOrTotal <= Decimal.zero) {
       return null;
     }
-    return units * price;
+    if (archetype == InvestmentEntryArchetype.unitManual && _useTotalPaidMode) {
+      return priceOrTotal;
+    }
+    return units * priceOrTotal;
   }
 
-  int? _resolvedFeeMinor(String currency) {
+  int? _resolvedFeeMinor({
+    required String accCur,
+    required String priceCur,
+    required InvestmentEntryArchetype archetype,
+    required Decimal? fxRateToAccount,
+  }) {
     final trimmed = _feeCtrl.text.trim();
     final feeInput = trimmed.isEmpty
         ? Decimal.zero
         : MoneyFormatter.parseDecimalInput(
             trimmed,
-            currencyCode: _feeMode == _TradeFeeMode.fixed ? currency : null,
+            currencyCode: _feeMode == _TradeFeeMode.fixed ? accCur : null,
           );
     if (feeInput == null || feeInput < Decimal.zero) return null;
     if (feeInput == Decimal.zero) return 0;
 
     if (_feeMode == _TradeFeeMode.fixed) {
-      return DecimalMath.decimalToMinorUnits(feeInput, currency);
+      return DecimalMath.decimalToMinorUnits(feeInput, accCur);
     }
 
-    final grossMajor = _currentGrossMajor(currency);
-    if (grossMajor == null) return 0;
+    final grossPriceMajor = _currentGrossMajor(priceCur, archetype);
+    if (grossPriceMajor == null || fxRateToAccount == null) return 0;
+    final grossAccountMajor = grossPriceMajor * fxRateToAccount;
     final feeMajor = DecimalMath.rationalToDecimal(
-      (grossMajor * feeInput) / DecimalMath.hundred,
+      (grossAccountMajor * feeInput) / DecimalMath.hundred,
       scale: 12,
     );
-    return DecimalMath.decimalToMinorUnits(feeMajor, currency);
+    return DecimalMath.decimalToMinorUnits(feeMajor, accCur);
   }
 
-  int? _estimatedBuyImpactMinor(String currency) {
+  int? _estimatedBuyImpactMinor({
+    required String accCur,
+    required String priceCur,
+    required InvestmentEntryArchetype archetype,
+    required Decimal? fxRateToAccount,
+  }) {
     if (widget.mode != InvestmentEntryMode.buy) return null;
-    final grossMajor = _currentGrossMajor(currency);
-    if (grossMajor == null) return null;
-    final gross = DecimalMath.decimalToMinorUnits(grossMajor, currency);
-    final feeMinor = _resolvedFeeMinor(currency) ?? 0;
+    final grossPriceMajor = _currentGrossMajor(priceCur, archetype);
+    if (grossPriceMajor == null || fxRateToAccount == null) return null;
+    final gross = DecimalMath.decimalToMinorUnits(
+      grossPriceMajor * fxRateToAccount,
+      accCur,
+    );
+    final feeMinor = _resolvedFeeMinor(
+          accCur: accCur,
+          priceCur: priceCur,
+          archetype: archetype,
+          fxRateToAccount: fxRateToAccount,
+        ) ??
+        0;
     return gross + feeMinor;
   }
 
-  int? _estimatedSellProceedsMinor(String currency) {
+  int? _estimatedSellProceedsMinor({
+    required String accCur,
+    required String priceCur,
+    required InvestmentEntryArchetype archetype,
+    required Decimal? fxRateToAccount,
+  }) {
     if (widget.mode != InvestmentEntryMode.sell) return null;
-    final grossMajor = _currentGrossMajor(currency);
-    if (grossMajor == null) return null;
-    final gross = DecimalMath.decimalToMinorUnits(grossMajor, currency);
-    final feeMinor = _resolvedFeeMinor(currency) ?? 0;
+    final grossPriceMajor = _currentGrossMajor(priceCur, archetype);
+    if (grossPriceMajor == null || fxRateToAccount == null) return null;
+    final gross = DecimalMath.decimalToMinorUnits(
+      grossPriceMajor * fxRateToAccount,
+      accCur,
+    );
+    final feeMinor = _resolvedFeeMinor(
+          accCur: accCur,
+          priceCur: priceCur,
+          archetype: archetype,
+          fxRateToAccount: fxRateToAccount,
+        ) ??
+        0;
     return gross - feeMinor;
   }
 
@@ -557,27 +1042,57 @@ class _InvestmentTradeFormSectionState
       return;
     }
     final acc = widget.accounts.firstWhere((a) => a.id == _accountId);
+    final accCur = acc.currency.toUpperCase();
+    final ctx = _resolveActiveContext(
+      isSell: widget.mode == InvestmentEntryMode.sell,
+    );
+    final activeArchetype = ctx.activeArchetype;
+    final defaultMarket =
+        accCur == 'IDR' ? AssetMarket.idx : AssetMarket.usGlobal;
+    final effectiveNewMarket = _newAssetMarket ?? defaultMarket;
+    final newAssetCurrency = _newAssetClass.supportsMarketSelection
+        ? effectiveNewMarket.defaultCurrency
+        : accCur;
+    final priceCurrency = widget.mode == InvestmentEntryMode.dividend
+        ? accCur
+        : (ctx.useNewAsset
+            ? newAssetCurrency
+            : (ctx.selectedAsset?.currency.toUpperCase() ?? accCur));
+    final fxRateToAccount = priceCurrency == accCur
+        ? Decimal.one
+        : ref.read(fxRateTableProvider).resolveRate(
+              fromCurrency: priceCurrency,
+              toCurrency: accCur,
+            );
     final trimmedFee = _feeCtrl.text.trim();
     final feeDec = trimmedFee.isEmpty
         ? Decimal.zero
         : MoneyFormatter.parseDecimalInput(
             trimmedFee,
-            currencyCode: _feeMode == _TradeFeeMode.fixed ? acc.currency : null,
+            currencyCode: _feeMode == _TradeFeeMode.fixed ? accCur : null,
           );
     if (feeDec == null || feeDec < Decimal.zero) {
       widget.onError('Enter a valid non-negative fee.');
       return;
     }
     if (_feeMode == _TradeFeeMode.percent &&
-        _currentGrossMajor(acc.currency) == null) {
+        (_currentGrossMajor(priceCurrency, activeArchetype) == null ||
+            fxRateToAccount == null)) {
       widget.onError('Enter valid amount/units before percentage fee.');
       return;
     }
-    final feeMinor = _resolvedFeeMinor(acc.currency) ?? 0;
+    final feeMinor = _resolvedFeeMinor(
+          accCur: accCur,
+          priceCur: priceCurrency,
+          archetype: activeArchetype,
+          fxRateToAccount: fxRateToAccount,
+        ) ??
+        0;
     final initial = widget.initialTransaction;
     final occurredAt = initial == null
         ? normalizePickedDateToUtc(_selectedDate)
         : _selectedDate.toUtc();
+    final memo = normalizeOptionalMemo(_memoCtrl.text);
 
     if (widget.mode == InvestmentEntryMode.dividend) {
       final grossDec = MoneyFormatter.parseDecimalInput(
@@ -585,7 +1100,11 @@ class _InvestmentTradeFormSectionState
         currencyCode: acc.currency,
       );
       if (grossDec == null || grossDec <= Decimal.zero) {
-        widget.onError('Enter a valid positive dividend amount.');
+        widget.onError(
+          activeArchetype == InvestmentEntryArchetype.principalOnly
+              ? 'Enter a valid positive interest / yield amount.'
+              : 'Enter a valid positive dividend amount.',
+        );
         return;
       }
       final grossMinor =
@@ -605,7 +1124,7 @@ class _InvestmentTradeFormSectionState
                   feeMinor: feeMinor,
                   occurredAt: occurredAt,
                   description: _descCtrl.text.trim(),
-                  note: initial.note,
+                  note: memo,
                 ),
               );
           res.fold(
@@ -625,6 +1144,7 @@ class _InvestmentTradeFormSectionState
                   feeMinor: feeMinor,
                   occurredAt: occurredAt,
                   description: _descCtrl.text.trim(),
+                  note: memo,
                 ),
               );
           res.fold(
@@ -638,17 +1158,53 @@ class _InvestmentTradeFormSectionState
       return;
     }
 
-    final units = MoneyFormatter.parseDecimalInput(_unitsCtrl.text);
-    final unitPrice = MoneyFormatter.parseDecimalInput(
-      _priceOrGrossCtrl.text,
-      currencyCode: acc.currency,
-    );
-    if (units == null ||
-        units <= Decimal.zero ||
-        unitPrice == null ||
-        unitPrice < Decimal.zero) {
-      widget.onError('Enter valid units (> 0) and unit price.');
-      return;
+    late final Decimal units;
+    late final Decimal unitPrice;
+    if (activeArchetype == InvestmentEntryArchetype.principalOnly) {
+      final principalDec = MoneyFormatter.parseDecimalInput(
+        _priceOrGrossCtrl.text,
+        currencyCode: priceCurrency,
+      );
+      if (principalDec == null || principalDec <= Decimal.zero) {
+        widget.onError('Enter a valid positive principal amount.');
+        return;
+      }
+      units = principalDec;
+      unitPrice = Decimal.one;
+    } else if (activeArchetype == InvestmentEntryArchetype.unitManual &&
+        _useTotalPaidMode) {
+      final parsedUnits = MoneyFormatter.parseDecimalInput(_unitsCtrl.text);
+      final totalDec = MoneyFormatter.parseDecimalInput(
+        _priceOrGrossCtrl.text,
+        currencyCode: priceCurrency,
+      );
+      final allowZeroTotal = widget.mode == InvestmentEntryMode.sell;
+      if (parsedUnits == null ||
+          parsedUnits <= Decimal.zero ||
+          totalDec == null ||
+          (allowZeroTotal ? totalDec < Decimal.zero : totalDec <= Decimal.zero)) {
+        widget.onError('Enter valid units (> 0) and total amount.');
+        return;
+      }
+      units = parsedUnits;
+      unitPrice = totalDec == Decimal.zero
+          ? Decimal.zero
+          : DecimalMath.rationalToDecimal(totalDec / parsedUnits, scale: 10);
+    } else {
+      final parsedUnits = MoneyFormatter.parseDecimalInput(_unitsCtrl.text);
+      final parsedPrice = MoneyFormatter.parseDecimalInput(
+        _priceOrGrossCtrl.text,
+        currencyCode: priceCurrency,
+      );
+      if (parsedUnits == null ||
+          parsedUnits <= Decimal.zero ||
+          parsedPrice == null ||
+          parsedPrice < Decimal.zero) {
+        widget.onError('Enter valid units (> 0) and unit price.');
+        return;
+      }
+      units = parsedUnits;
+      unitPrice = parsedPrice;
     }
 
     if (widget.mode == InvestmentEntryMode.sell) {
@@ -673,12 +1229,19 @@ class _InvestmentTradeFormSectionState
         assetId: sellAssetId,
       );
       if (maxSellable != null && units > maxSellable) {
-        final assetTicker = widget.assets
-            .firstWhere((a) => a.id == sellAssetId)
-            .ticker;
-        widget.onError(
-          'Insufficient units to sell. Available in ${acc.name}: ${MoneyFormatter.formatDecimal(maxSellable, maxFractionDigits: 8)} $assetTicker.',
-        );
+        final sellAsset =
+            widget.assets.firstWhere((a) => a.id == sellAssetId);
+        if (sellAsset.isPrincipalBased) {
+          final availMinor =
+              DecimalMath.decimalToMinorUnits(maxSellable, acc.currency);
+          widget.onError(
+            'Insufficient principal to redeem. Available in ${acc.name}: ${MoneyFormatter.formatMinorUnits(availMinor, acc.currency)}.',
+          );
+        } else {
+          widget.onError(
+            'Insufficient units to sell. Available in ${acc.name}: ${MoneyFormatter.formatDecimal(maxSellable, maxFractionDigits: 8)} ${sellAsset.ticker}.',
+          );
+        }
         return;
       }
     }
@@ -687,7 +1250,9 @@ class _InvestmentTradeFormSectionState
     try {
       final assetId = await _resolveOrCreateAssetId(
         acc: acc,
-        initialPrice: unitPrice > Decimal.zero ? unitPrice : null,
+        initialPrice: activeArchetype == InvestmentEntryArchetype.principalOnly
+            ? Decimal.one
+            : (unitPrice > Decimal.zero ? unitPrice : null),
       );
       if (assetId == null) return;
 
@@ -704,7 +1269,7 @@ class _InvestmentTradeFormSectionState
                       feeMinor: feeMinor,
                       occurredAt: occurredAt,
                       description: _descCtrl.text.trim(),
-                      note: initial.note,
+                      note: memo,
                     )
                   : UpdateAssetSellCommand(
                       transactionId: initial.id,
@@ -716,7 +1281,7 @@ class _InvestmentTradeFormSectionState
                       feeMinor: feeMinor,
                       occurredAt: occurredAt,
                       description: _descCtrl.text.trim(),
-                      note: initial.note,
+                      note: memo,
                     ),
             );
         res.fold(
@@ -738,6 +1303,7 @@ class _InvestmentTradeFormSectionState
                     feeMinor: feeMinor,
                     occurredAt: occurredAt,
                     description: _descCtrl.text.trim(),
+                    note: memo,
                   ),
                 )
             : await ref.read(recordAssetSellUseCaseProvider).execute(
@@ -750,6 +1316,7 @@ class _InvestmentTradeFormSectionState
                     feeMinor: feeMinor,
                     occurredAt: occurredAt,
                     description: _descCtrl.text.trim(),
+                    note: memo,
                   ),
                 );
         res.fold(
@@ -772,15 +1339,71 @@ class _InvestmentTradeFormSectionState
   }
 
   Future<void> _openEditAssetDialog(Asset asset) {
+    final showUnitLabel =
+        asset.archetype == InvestmentEntryArchetype.unitManual;
+    final showRateAndMaturity = asset.assetClass == AssetClass.deposito ||
+        asset.assetClass == AssetClass.bond;
     return showEditAssetDialog(
       context,
       initialTicker: asset.ticker,
       initialName: asset.name,
+      initialAssetClassValue: asset.assetClass.dbValue,
+      assetClassOptions: AssetClass.editOptions,
+      initialMarketValue: asset.inferredMarket.dbValue,
+      marketOptions: AssetMarket.editOptions,
+      showMarketSelector: asset.assetClass.supportsMarketSelection,
+      showUnitLabelField: showUnitLabel,
+      showRateAndMaturityFields: showRateAndMaturity,
+      initialUnitLabel: asset.unitLabel ??
+          (asset.effectiveUnitLabel.isEmpty ? null : asset.effectiveUnitLabel),
+      initialInterestRateBps: asset.interestRateBps,
+      initialMaturityDate: asset.maturityDate,
       onSave: ({required ticker, required name}) async {
         final res = await ref.read(investmentRepositoryProvider).updateAsset(
               assetId: asset.id,
               ticker: ticker,
               name: name,
+            );
+        return res.fold(
+          onSuccess: (_) => null,
+          onFailure: (f) => f.message,
+        );
+      },
+      onSaveWithMetadata: ({
+        required ticker,
+        required name,
+        assetClassValue,
+        marketValue,
+        unitLabel,
+        interestRateBps,
+        maturityDate,
+        clearUnitLabel = false,
+        clearInterestRateBps = false,
+        clearMaturityDate = false,
+      }) async {
+        final nextClass = assetClassValue == null
+            ? asset.assetClass
+            : AssetClass.fromDb(assetClassValue);
+        final pickedMarket = nextClass.supportsMarketSelection &&
+                marketValue != null
+            ? AssetMarket.fromDb(marketValue)
+            : null;
+        final normalizedTicker = pickedMarket == null
+            ? ticker
+            : pickedMarket.normalizeTicker(ticker);
+        final res = await ref.read(investmentRepositoryProvider).updateAsset(
+              assetId: asset.id,
+              ticker: normalizedTicker,
+              name: name,
+              assetClass: assetClassValue == null ? null : nextClass,
+              currency: pickedMarket?.defaultCurrency,
+              clearExternalId: pickedMarket != null,
+              unitLabel: unitLabel,
+              interestRateBps: interestRateBps,
+              maturityDate: maturityDate,
+              clearUnitLabel: clearUnitLabel,
+              clearInterestRateBps: clearInterestRateBps,
+              clearMaturityDate: clearMaturityDate,
             );
         return res.fold(
           onSuccess: (_) => null,
@@ -799,7 +1422,13 @@ class _InvestmentTradeFormSectionState
       return _assetId;
     }
 
-    final code = _tickerCtrl.text.trim().toUpperCase();
+    final accCur = acc.currency.toUpperCase();
+    final effectiveNewMarket = _newAssetMarket ??
+        (accCur == 'IDR' ? AssetMarket.idx : AssetMarket.usGlobal);
+    final rawCode = _tickerCtrl.text.trim().toUpperCase();
+    final code = _newAssetClass.supportsMarketSelection
+        ? effectiveNewMarket.normalizeTicker(rawCode)
+        : rawCode;
     final name = _assetNameCtrl.text.trim();
     if (code.isEmpty) {
       widget.onError('Enter asset code / ticker.');
@@ -819,16 +1448,55 @@ class _InvestmentTradeFormSectionState
       return null;
     }
 
+    int? interestRateBps;
+    if (_newAssetClass == AssetClass.deposito ||
+        _newAssetClass == AssetClass.bond) {
+      final rawRate = _interestRateCtrl.text.trim();
+      if (rawRate.isNotEmpty) {
+        final ratePct = MoneyFormatter.parseDecimalInput(rawRate);
+        if (ratePct == null ||
+            ratePct < Decimal.zero ||
+            ratePct > Decimal.fromInt(1000)) {
+          widget.onError('Enter a valid annual interest rate (0–1000%).');
+          return null;
+        }
+        interestRateBps =
+            (ratePct * DecimalMath.hundred).round().toBigInt().toInt();
+      }
+    }
+
+    final trimmedUnitLabel = _unitLabelCtrl.text.trim();
+    final unitLabel =
+        _newAssetClass.archetype == InvestmentEntryArchetype.unitManual &&
+                trimmedUnitLabel.isNotEmpty
+            ? trimmedUnitLabel
+            : null;
+    final newAssetCurrency = _newAssetClass.supportsMarketSelection
+        ? effectiveNewMarket.defaultCurrency
+        : accCur;
+
     final res = await ref.read(investmentRepositoryProvider).createAsset(
           ticker: code,
           name: name,
-          assetClass: AssetClass.stock,
-          currency: acc.currency,
-          priceSource: PriceSource.yahoo,
+          assetClass: _newAssetClass,
+          currency: newAssetCurrency,
+          priceSource: _newAssetClass.defaultPriceSource,
           initialPrice: initialPrice,
+          isManualOverride: _newAssetClass.isManualValuationByDefault,
+          unitLabel: unitLabel,
+          interestRateBps: interestRateBps,
+          maturityDate: (_newAssetClass == AssetClass.deposito ||
+                  _newAssetClass == AssetClass.bond)
+              ? _maturityDate?.toUtc()
+              : null,
         );
     return res.fold(
-      onSuccess: (created) => created.id,
+      onSuccess: (created) {
+        if (mounted) {
+          setState(() => _assetId = created.id);
+        }
+        return created.id;
+      },
       onFailure: (f) {
         widget.onError(f.message);
         return null;

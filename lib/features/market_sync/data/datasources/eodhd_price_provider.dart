@@ -106,11 +106,18 @@ class EodhdPriceProvider implements PriceProvider {
     final parsedDate =
         rawDate == null ? null : DateTime.tryParse('${rawDate}T09:00:00Z');
 
+    final symbol = StockSymbolNormalizer.resolveEodhdSymbol(asset);
+    final quoteCurrency = symbol.endsWith('.JK')
+        ? 'IDR'
+        : (symbol.endsWith('.US')
+            ? 'USD'
+            : asset.currency.trim().toUpperCase());
+
     return (
       quote: PriceQuote(
         assetId: asset.id,
         price: price,
-        currency: asset.currency.trim().toUpperCase(),
+        currency: quoteCurrency,
         quotedAt: (parsedDate ?? _now()).toUtc(),
       ),
       failure: null,

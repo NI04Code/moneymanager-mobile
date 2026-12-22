@@ -139,6 +139,7 @@ class AccountsAndToolsScreen extends ConsumerWidget {
                 ),
                 children: [
                   accountsAsync.when(
+                    skipLoadingOnReload: true,
                     loading: () => const Center(
                       child: Padding(
                         padding: EdgeInsets.all(AppSpacing.xl),

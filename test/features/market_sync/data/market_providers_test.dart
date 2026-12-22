@@ -354,10 +354,18 @@ void main() {
         currency: 'USD',
         source: PriceSource.twelveData,
       ),
+      makeAsset(
+        id: 'a-bbca',
+        ticker: 'BBCA',
+        assetClass: AssetClass.stock,
+        currency: 'IDR',
+        source: PriceSource.twelveData,
+      ),
     ]);
 
     expect(res.isSuccess, isTrue);
     expect(res.valueOrNull!['a-aapl']!.price, Decimal.parse('224.55'));
+    expect(res.valueOrNull!.containsKey('a-bbca'), isFalse);
   });
 
   test('EodhdPriceProvider appends .JK for IDR stocks and parses close price',

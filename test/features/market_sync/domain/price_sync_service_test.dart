@@ -320,4 +320,61 @@ void main() {
 
     await service.dispose();
   });
+
+  test('concurrent syncIfStale(force: true) calls coalesce into a single wave',
+      () async {
+    await db.into(db.assets).insert(
+          AssetsCompanion.insert(
+            id: 'a-spy',
+            ticker: 'SPY',
+            name: 'SPDR S&P 500 ETF',
+            assetClass: 'etf',
+            currency: 'USD',
+            priceSource: 'yahoo',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+
+    final gate = Completer<Result<Map<String, PriceQuote>, Failure>>();
+    when(() => yahooProvider.fetchLatestPrices(any()))
+        .thenAnswer((_) => gate.future);
+    when(
+      () => fxProvider.fetchRates(
+        baseCurrency: 'IDR',
+        quoteCurrencies: {'USD'},
+      ),
+    ).thenAnswer((_) async => Success({'USD': Decimal.parse('0.0000625')}));
+
+    final service = PriceSyncService(
+      connectivityMonitor: connectivity,
+      cacheRepository: cacheRepo,
+      priceProviders: [yahooProvider],
+      fxProvider: fxProvider,
+      nowProvider: () => now,
+    );
+    connectivity.setOnline(true);
+
+    final f1 = service.syncIfStale(force: true);
+    final f2 = service.syncIfStale(force: true);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    verify(() => yahooProvider.fetchLatestPrices(any())).called(1);
+
+    gate.complete(
+      Success({
+        'a-spy': PriceQuote(
+          assetId: 'a-spy',
+          price: Decimal.parse('719.14'),
+          currency: 'USD',
+          quotedAt: now,
+        ),
+      }),
+    );
+
+    final results = await Future.wait([f1, f2]);
+    expect(results[0].pricesUpdated, 1);
+    expect(results[1].pricesUpdated, 1);
+    await service.dispose();
+  });
 }

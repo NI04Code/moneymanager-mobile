@@ -123,7 +123,7 @@ class CategoryRollupHeaderCard extends StatelessWidget {
                 const SizedBox(width: AppSpacing.xs),
                 LedgerBadge(
                   label:
-                      '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}%',
+                      '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}%',
                   variant:
                       isGain ? LedgerBadgeVariant.gain : LedgerBadgeVariant.loss,
                   tabular: true,
@@ -156,7 +156,7 @@ class CategoryRollupHeaderCard extends StatelessWidget {
             topRightColor: colors.onSurface,
             bottomLeftLabel: 'Unrealized P/L',
             bottomLeftValue:
-                '${MoneyFormatter.formatMinorUnits(rollup.unrealizedPlMinor, rollup.baseCurrency, showPlusSign: true)} (${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}%)',
+                '${MoneyFormatter.formatMinorUnits(rollup.unrealizedPlMinor, rollup.baseCurrency, showPlusSign: true)} (${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}%)',
             bottomLeftColor: isGain ? colors.gain : colors.loss,
             bottomRightLabel: 'Realized + Yield',
             bottomRightValue: MoneyFormatter.formatMinorUnits(

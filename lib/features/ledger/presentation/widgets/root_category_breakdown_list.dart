@@ -115,7 +115,7 @@ class RootCategoryBreakdownList extends StatelessWidget {
                                               Decimal.zero))))
                             LedgerBadge(
                               label:
-                                  '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 1, showPlusSign: true)}% P/L',
+                                  '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}% P/L',
                               variant: isGain
                                   ? LedgerBadgeVariant.gain
                                   : LedgerBadgeVariant.loss,

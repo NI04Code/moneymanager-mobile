@@ -61,6 +61,7 @@ class FastTransactionSheet extends ConsumerStatefulWidget {
 class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
   _RecordTab _tab = _RecordTab.primaryAction;
   InvestmentEntryMode _tradeMode = InvestmentEntryMode.buy;
+  AssetClass? _activeTradeAssetClass;
   String? _errorText;
 
   @override
@@ -214,20 +215,36 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
                 _tab == _RecordTab.primaryAction) ...[
               const SizedBox(height: AppSpacing.sm),
               LedgerSegmentedControl<InvestmentEntryMode>(
-                options: const [
-                  LedgerSegmentOption(
-                    value: InvestmentEntryMode.buy,
-                    label: 'Buy',
-                  ),
-                  LedgerSegmentOption(
-                    value: InvestmentEntryMode.sell,
-                    label: 'Sell',
-                  ),
-                  LedgerSegmentOption(
-                    value: InvestmentEntryMode.dividend,
-                    label: 'Dividend',
-                  ),
-                ],
+                options: _activeTradeAssetClass?.archetype ==
+                        InvestmentEntryArchetype.principalOnly
+                    ? const [
+                        LedgerSegmentOption(
+                          value: InvestmentEntryMode.buy,
+                          label: 'Buy / Place',
+                        ),
+                        LedgerSegmentOption(
+                          value: InvestmentEntryMode.sell,
+                          label: 'Redeem',
+                        ),
+                        LedgerSegmentOption(
+                          value: InvestmentEntryMode.dividend,
+                          label: 'Interest',
+                        ),
+                      ]
+                    : const [
+                        LedgerSegmentOption(
+                          value: InvestmentEntryMode.buy,
+                          label: 'Buy',
+                        ),
+                        LedgerSegmentOption(
+                          value: InvestmentEntryMode.sell,
+                          label: 'Sell',
+                        ),
+                        LedgerSegmentOption(
+                          value: InvestmentEntryMode.dividend,
+                          label: 'Dividend',
+                        ),
+                      ],
                 selected: _tradeMode,
                 onChanged: (next) => setState(() {
                   _tradeMode = next;
@@ -351,6 +368,14 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
         assets: assets,
         initialTransaction: initial,
         initialTradeDetail: widget.initialTradeDetail,
+        onAssetClassChanged: (assetClass) {
+          if (_activeTradeAssetClass == assetClass) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _activeTradeAssetClass != assetClass) {
+              setState(() => _activeTradeAssetClass = assetClass);
+            }
+          });
+        },
         onSubmitted: onSuccess,
         onUpdated: onUpdated,
         onError: onError,
