@@ -68,17 +68,11 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color onWarningContainer;
   final Color scrim;
 
-  /// Launch splash colors matched verbatim to the light/dark launcher icon art.
-  static const Color splashLightBackground = Color(0xFFF7F8F3);
-  static const Color splashDarkBackground = Color(0xFF11141B);
-  static const Color splashDarkAccent = Color(0xFF7C94FF);
-  static const Color splashDarkTrack = Color(0xFF232836);
-
   static const AppColors light = AppColors(
-    primary: Color(0xFF1E40AF),
+    primary: Color(0xFFB4533C),
     onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFDBEAFE),
-    onPrimaryContainer: Color(0xFF1E40AF),
+    primaryContainer: Color(0xFFFBE8E3),
+    onPrimaryContainer: Color(0xFF8C3824),
     surface: Color(0xFFFAF9F6),
     onSurface: Color(0xFF141518),
     surfaceElevated: Color(0xFFFFFFFF),
@@ -107,10 +101,10 @@ class AppColors extends ThemeExtension<AppColors> {
   );
 
   static const AppColors dark = AppColors(
-    primary: Color(0xFF92A6FF),
-    onPrimary: Color(0xFF001453),
-    primaryContainer: Color(0xFF1E3A8A),
-    onPrimaryContainer: Color(0xFFDBEAFE),
+    primary: Color(0xFFE88B72),
+    onPrimary: Color(0xFF3B1107),
+    primaryContainer: Color(0xFF4D2217),
+    onPrimaryContainer: Color(0xFFFBE8E3),
     surface: Color(0xFF0F1115),
     onSurface: Color(0xFFF3F4F6),
     surfaceElevated: Color(0xFF161920),

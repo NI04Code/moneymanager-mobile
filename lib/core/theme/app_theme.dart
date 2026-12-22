@@ -4,7 +4,7 @@ import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 
 /// App-wide Minimalist Ledger Material 3 theme definitions.
 abstract final class AppTheme {
-  static const Color seedColor = Color(0xFF1E40AF);
+  static const Color seedColor = Color(0xFFB4533C);
   static const Color profitColor = Color(0xFF15803D);
   static const Color lossColor = Color(0xFFB91C1C);
   static const Color warningColor = Color(0xFFB45309);

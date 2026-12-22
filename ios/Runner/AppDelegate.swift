@@ -5,10 +5,10 @@ import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
-  private static let recurringTaskId = "com.example.moneymanager_mobile.recurring_check"
+  private static let recurringTaskId = "com.nishdev.movest.recurring_check"
   private static let callbackHandleKey = "moneymanager_recurring_callback_handle"
-  private static let clockChannelName = "com.example.moneymanager_mobile/clock"
-  private static let workerChannelName = "com.example.moneymanager_mobile/background_worker"
+  private static let clockChannelName = "com.nishdev.movest/clock"
+  private static let workerChannelName = "com.nishdev.movest/background_worker"
 
   private var registeredMessengers = Set<ObjectIdentifier>()
 

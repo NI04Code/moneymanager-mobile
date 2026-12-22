@@ -1,4 +1,4 @@
-package com.example.moneymanager_mobile
+package com.nishdev.movest
 
 import android.content.Context
 import android.os.Handler
@@ -30,10 +30,10 @@ class RecurringBackgroundWorker(
 ) : ListenableWorker(applicationContext, workerParams) {
 
   companion object {
-    const val CHANNEL_NAME = "com.example.moneymanager_mobile/background_worker"
+    const val CHANNEL_NAME = "com.nishdev.movest/background_worker"
     private const val PREFS_NAME = "moneymanager_recurring_worker"
     private const val KEY_CALLBACK_HANDLE = "callback_handle"
-    private const val UNIQUE_WORK_NAME = "com.example.moneymanager_mobile.recurring_check"
+    private const val UNIQUE_WORK_NAME = "com.nishdev.movest.recurring_check"
     private const val TIMEOUT_MS = 30_000L
 
     fun schedulePeriodic(
