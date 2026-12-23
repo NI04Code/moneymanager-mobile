@@ -146,7 +146,7 @@ class _TestCloudRepo implements CloudBackupRepository {
     syncCount++;
     final meta = RemoteBackupMetadata(
       fileId: 'f_1',
-      fileName: 'moneymanager_latest_backup.db',
+      fileName: 'movest_latest_backup.db',
       modifiedTimeUtc: DateTime.utc(2026, 12, 20, 5, 30),
       sizeBytes: 3072,
     );
@@ -266,7 +266,7 @@ void main() {
       final cloudRepo = _TestCloudRepo()
         ..latest = RemoteBackupMetadata(
           fileId: 'f_existing',
-          fileName: 'moneymanager_latest_backup.db',
+          fileName: 'movest_latest_backup.db',
           modifiedTimeUtc: DateTime.utc(2026, 12, 19, 10, 0),
           sizeBytes: 4096,
         );

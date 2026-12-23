@@ -22,7 +22,7 @@ Future<void> showEncryptedExportDialog(
   Future<void> Function(String path)? deleteTempFile,
 }) async {
   final defaultFileName = initialFileName ??
-      'moneymanager_backup_${DateTime.now().millisecondsSinceEpoch}.db';
+      'movest_backup_${DateTime.now().millisecondsSinceEpoch}.db';
 
   final result = await showDialog<({String savedPath, String recoveryKey})>(
     context: context,
@@ -141,7 +141,7 @@ class _EncryptedExportDialogState extends State<_EncryptedExportDialog> {
   String _normalizedFileName() {
     final raw = p.basename(_fileNameCtrl.text.trim());
     if (raw.isEmpty) {
-      return 'moneymanager_backup_${DateTime.now().millisecondsSinceEpoch}.db';
+      return 'movest_backup_${DateTime.now().millisecondsSinceEpoch}.db';
     }
     return raw.toLowerCase().endsWith('.db') ? raw : '$raw.db';
   }
@@ -476,7 +476,7 @@ Future<void> exportLedgerCsvAction(
   final dir = await getApplicationDocumentsDirectory();
   final csvPath = p.join(
     dir.path,
-    'moneymanager_ledger_${DateTime.now().millisecondsSinceEpoch}.csv',
+    'movest_ledger_${DateTime.now().millisecondsSinceEpoch}.csv',
   );
   final res = await ref
       .read(exportLedgerCsvUseCaseProvider)
@@ -499,7 +499,7 @@ Future<void> exportLedgerJsonAction(
   final dir = await getApplicationDocumentsDirectory();
   final jsonPath = p.join(
     dir.path,
-    'moneymanager_ledger_${DateTime.now().millisecondsSinceEpoch}.json',
+    'movest_ledger_${DateTime.now().millisecondsSinceEpoch}.json',
   );
   final res = await ref
       .read(exportLedgerJsonUseCaseProvider)

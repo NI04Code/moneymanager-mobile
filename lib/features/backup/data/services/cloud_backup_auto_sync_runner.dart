@@ -57,7 +57,7 @@ CloudBackupCoordinator createCloudBackupCoordinator({
       final tempDir = await getTemporaryDirectory();
       return p.join(
         tempDir.path,
-        'moneymanager_cloud_${DateTime.now().microsecondsSinceEpoch}.db',
+        'movest_cloud_${DateTime.now().microsecondsSinceEpoch}.db',
       );
     },
     deleteTempFile: (path) async {

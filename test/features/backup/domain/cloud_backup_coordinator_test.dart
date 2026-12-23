@@ -148,7 +148,7 @@ class _FakeCloudRepo implements CloudBackupRepository {
     uploadCalls++;
     final meta = RemoteBackupMetadata(
       fileId: 'drive_file_1',
-      fileName: 'moneymanager_latest_backup.db',
+      fileName: 'movest_latest_backup.db',
       modifiedTimeUtc: DateTime.utc(2026, 12, 20, 10, 0),
       sizeBytes: 2048,
     );
@@ -284,7 +284,7 @@ void main() {
     cloudRepo.restoredSession = const CloudAccountInfo(email: 'user@gmail.com');
     cloudRepo.remoteMetadata = RemoteBackupMetadata(
       fileId: 'drive_file_1',
-      fileName: 'moneymanager_latest_backup.db',
+      fileName: 'movest_latest_backup.db',
       modifiedTimeUtc: DateTime.utc(2026, 12, 19, 8, 0),
       sizeBytes: 4096,
     );
@@ -315,7 +315,7 @@ void main() {
   test('connectAndEnsureKey detects existing remote backup on fresh device without overwriting or generating key', () async {
     final existingBackup = RemoteBackupMetadata(
       fileId: 'drive_old',
-      fileName: 'moneymanager_latest_backup.db',
+      fileName: 'movest_latest_backup.db',
       modifiedTimeUtc: DateTime.utc(2026, 12, 18, 9, 30),
       sizeBytes: 8192,
     );
@@ -347,7 +347,7 @@ void main() {
     cloudRepo.restoredSession = null; // Silent restore returns null before interactive scope check.
     cloudRepo.remoteMetadata = RemoteBackupMetadata(
       fileId: 'drive_old',
-      fileName: 'moneymanager_latest_backup.db',
+      fileName: 'movest_latest_backup.db',
       modifiedTimeUtc: DateTime.utc(2026, 12, 18, 9, 30),
       sizeBytes: 4096,
     );

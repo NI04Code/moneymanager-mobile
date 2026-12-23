@@ -17,7 +17,7 @@ const String driveAppDataScope =
 
 /// Fixed filename kept in `appDataFolder` so each upload overwrites the
 /// previous snapshot and only the latest backup is stored remotely.
-const String latestCloudBackupFileName = 'moneymanager_latest_backup.db';
+const String latestCloudBackupFileName = 'movest_latest_backup.db';
 
 /// Thrown when Google Sign-In or Google Drive operations fail cleanly.
 class GoogleDriveException implements Exception {
