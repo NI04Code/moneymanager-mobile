@@ -140,8 +140,9 @@ flutter build ios --release --obfuscate --split-debug-info=build/symbols
 ## 8. Quick In-App Workflow After Launch
 
 1. **Switch Workspaces:** Open the top-left drawer menu to switch between **Daily Expense** and **Investments**.
-2. **Create Accounts & Categories:** Add cash containers (e.g., `Bank BCA` in `IDR`, `Moomoo Cash` in `USD`) in **Accounts** and nested purpose folders in **Categories**.
+2. **Create Accounts & Categories:** Add cash containers with account kinds (`Bank Account`, `E-Wallet`, `Credit Card`, `Cash`, `Brokerage`, `Other`) in **Accounts** and nested purpose folders in **Categories**.
 3. **Register & Trade Assets:** Manage assets via **Accounts → Asset Registry** (supporting Stocks, ETFs, Crypto, Gold, Deposito, and Mutual Funds) and log trades or split deposits via **Record**.
+4. **Auto-Capture Alerts & 1-Tap Paste:** Open **Overview → Auto-Capture Inbox** (or **Settings → Auto-Capture & Rules**) to map notification sources to accounts (`e.g. GoPay`) and keywords to custom categories (`e.g. grabfood → Jajan`), use **Paste Alert** inside **Record** on iOS/Android, and review Top-Ups before posting.
 4. **Security & Backups (`Settings`):**
    - Local data is automatically encrypted on-device with SQLCipher; enable **App Lock** for biometric/passcode protection.
    - Use **Google Drive Cloud Backup** (`appDataFolder`) for zero-knowledge AES-256 cloud sync, and save your 24-character recovery key before clearing data or switching phones.

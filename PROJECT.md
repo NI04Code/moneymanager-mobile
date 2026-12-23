@@ -51,7 +51,7 @@ Every financial event writes one `transactions` header and balanced `ledger_entr
 
 - **On-Device SQLCipher Database Encryption:** `openPersistentConnection()` in `lib/core/database/database_connection.dart` obtains a per-device 256-bit key from `LocalDatabaseKeyService` (`flutter_secure_storage` in Android Keystore / iOS Keychain), transparently migrates legacy plaintext SQLite files once, and applies `PRAGMA key` (`cipher_compatibility = 4`).
 - **Biometric / Device Passcode App Lock:** `AppLockGate` (`local_auth`) locks access on launch and background resume when enabled in Settings.
-- **Google Drive Zero-Knowledge Cloud Backup:** `CloudBackupCoordinator` encrypts snapshots locally using a 24-character AES-256 recovery key (`SecureCloudBackupKeyStore`) before uploading `moneymanager_latest_backup.db` to Google Drive's private `appDataFolder`, with Daily/Weekly/Wi-Fi-only auto-sync and a restore-or-start-fresh prompt on cleared/new devices.
+- **Google Drive Zero-Knowledge Cloud Backup:** `CloudBackupCoordinator` encrypts snapshots locally using a 24-character AES-256 recovery key (`SecureCloudBackupKeyStore`) before uploading `movest_latest_backup.db` to Google Drive's private `appDataFolder`, with Daily/Weekly/Wi-Fi-only auto-sync and a restore-or-start-fresh prompt on cleared/new devices.
 - **Local Backup & Exports:** `BackupDao` exports and verifies AES-256 encrypted `.db` snapshots, `.csv`, and `.json` files via system file pickers.
 
 ---
@@ -72,8 +72,9 @@ lib/
 │   ├── theme/           # Material 3 light/dark tokens & shared widgets (AppLockGate)
 │   └── utils/           # CurrencySpec, DecimalMath, FxRateTable, MoneyFormatter, IdGenerator
 ├── features/
-│   ├── accounts/        # Cash containers & balances
+│   ├── accounts/        # Cash containers, subtypes (bank/e-wallet/credit card/etc.), & balances
 │   ├── analytics/       # Segregated daily & investment analytics
+│   ├── auto_capture/    # Android NotificationListener, 1-tap Paste/Share parser, & mapping rules
 │   ├── backup/          # Encrypted .db/.csv/.json exports & Google Drive cloud backup
 │   ├── categories/      # Infinite category tree & WITH RECURSIVE rollups
 │   ├── investments/     # Asset registry, Option A holdings, trade history

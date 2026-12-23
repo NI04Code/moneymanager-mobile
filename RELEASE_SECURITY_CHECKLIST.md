@@ -15,6 +15,8 @@
   - Add a gitignored `android/key.properties` (`storePassword`, `keyPassword`, `keyAlias=movest`, `storeFile=...`) and wire `signingConfigs.create("release")` in `android/app/build.gradle.kts`.
 - [ ] **Disable Android OS auto-backup in `android/app/src/main/AndroidManifest.xml`:**
   - Add `android:allowBackup="false"` on `<application>` so `adb backup` / Android Auto Backup cannot copy local files or cause Keystore/Keychain mismatches (Movest already uses AES-256 SQLCipher + Google Drive backup).
+- [ ] **Google Play Notification Listener Review:**
+  - `AndroidManifest.xml` declares `MovestNotificationListenerService` (`BIND_NOTIFICATION_LISTENER_SERVICE`) for on-device transaction alert parsing. Be prepared to justify its local-only financial automation purpose in Play Console's Permissions Declaration (or remove the `<service>` block if publishing a manual/paste-only store build).
 - [x] **Enable R8 shrinking in `android/app/build.gradle.kts` (`isMinifyEnabled = true`, `isShrinkResources = true`, and `android/app/proguard-rules.pro`).**
 - [ ] **Build with `--split-per-abi` (or `.aab`) + Dart obfuscation and smoke-test release APK:**
   ```powershell
