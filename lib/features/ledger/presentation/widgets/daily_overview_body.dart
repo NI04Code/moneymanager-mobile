@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:moneymanager_mobile/core/theme/account_icons.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/converted_money_text.dart';
@@ -113,13 +114,27 @@ class DailyOverviewBody extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(
-                          item.account.name,
-                          style: AppTypography.labelLg(
-                            color: colors.onSurfaceMuted,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        Row(
+                          children: [
+                            Icon(
+                              resolveAccountSubtypeIcon(
+                                item.account.subtype.dbValue,
+                              ),
+                              size: 16,
+                              color: colors.onSurfaceMuted,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: Text(
+                                item.account.name,
+                                style: AppTypography.labelLg(
+                                  color: colors.onSurfaceMuted,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 2),
                         ConvertedMoneyText(

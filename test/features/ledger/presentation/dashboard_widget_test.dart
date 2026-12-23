@@ -6,8 +6,10 @@ import 'package:mocktail/mocktail.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/error/failures.dart';
 import 'package:moneymanager_mobile/core/error/result.dart';
+import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_theme.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/app_tab_header.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/category_cap_icon.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/workspace_drawer.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
@@ -40,7 +42,9 @@ import 'package:moneymanager_mobile/features/ledger/presentation/screens/transac
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/transactions_history_screen.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/asset_picker_field.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/category_picker_field.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/daily_overview_body.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/deposit_form_section.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/widgets/investment_overview_body.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/investment_trade_form_section.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_form_fields.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/widgets/ledger_transaction_tile.dart';
@@ -1810,7 +1814,111 @@ void main() {
 
     expect(find.text('IDR 100,000'), findsOneWidget);
     expect(find.text('-IDR 100,000'), findsNothing);
-    expect(find.text('Incl. subcategories'), findsOneWidget);
+    expect(find.text('Incl. subcategories'), findsNothing);
+    expect(find.text('Expense'), findsNothing);
+    expect(find.textContaining('Left:'), findsNothing);
+  });
+
+  testWidgets(
+      'RootCategoryBreakdownList renders budget cap progress circle shifting green -> yellow -> orange -> red',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final now = DateTime.utc(2026, 12, 9);
+    CategoryRollup makeCapped(String id, String name, int spent) {
+      return CategoryRollup(
+        category: Category(
+          id: id,
+          name: name,
+          categoryType: CategoryType.expense,
+          monthlyBudgetCapMinor: 100000,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        baseCurrency: 'IDR',
+        uninvestedCashMinor: -spent,
+        uninvestedCashByCurrency: {'IDR': -spent},
+        totalInvestedMinor: 0,
+        currentPortfolioValueMinor: 0,
+        unrealizedPlMinor: 0,
+        unrealizedPlPercent: Decimal.zero,
+        realizedPlMinor: 0,
+        totalDividendsMinor: 0,
+        spentThisMonthMinor: spent,
+        effectiveMonthlyBudgetCapMinor: 100000,
+      );
+    }
+
+    const colors = AppColors.light;
+    expect(
+      CategoryCapIcon.ringColorForUsage(
+        spentMinor: 25000,
+        capMinor: 100000,
+        colors: colors,
+        brightness: Brightness.light,
+      ),
+      colors.gain,
+    );
+    expect(
+      CategoryCapIcon.ringColorForUsage(
+        spentMinor: 55000,
+        capMinor: 100000,
+        colors: colors,
+        brightness: Brightness.light,
+      ),
+      const Color(0xFFCA8A04),
+    );
+    expect(
+      CategoryCapIcon.ringColorForUsage(
+        spentMinor: 85000,
+        capMinor: 100000,
+        colors: colors,
+        brightness: Brightness.light,
+      ),
+      const Color(0xFFEA580C),
+    );
+    expect(
+      CategoryCapIcon.ringColorForUsage(
+        spentMinor: 120000,
+        capMinor: 100000,
+        colors: colors,
+        brightness: Brightness.light,
+      ),
+      colors.loss,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: RootCategoryBreakdownList(
+                rollups: [
+                  makeCapped('c1', 'Coffee', 25000),
+                  makeCapped('c2', 'Dining', 120000),
+                ],
+                onSelectCategory: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CategoryCapIcon), findsNWidgets(2));
+    expect(
+      find.bySemanticsLabel(RegExp(r'25% of category budget cap used')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp(r'120% of category budget cap used')),
+      findsOneWidget,
+    );
+    expect(find.text('Expense'), findsNothing);
+    expect(find.textContaining('Left:'), findsNothing);
+    expect(find.text('Incl. subcategories'), findsNothing);
+    semantics.dispose();
   });
 
   testWidgets(
@@ -5782,5 +5890,101 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(updateCmd?.note, isNull);
+  });
+
+  testWidgets(
+      'Overview Daily Accounts and Brokerage Accounts cards render subtype icons matching Accounts page',
+      (tester) async {
+    final now = DateTime.utc(2026, 12, 23);
+    final wallet = AccountWithBalance(
+      account: Account(
+        id: 'acc-ovo',
+        name: 'OVO',
+        accountType: AccountType.daily,
+        subtype: AccountSubtype.eWallet,
+        currency: 'IDR',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      cashBalanceMinor: 150000,
+      investedAssetsMinor: 0,
+    );
+    final broker = AccountWithBalance(
+      account: Account(
+        id: 'acc-rdn',
+        name: 'Stockbit RDN',
+        accountType: AccountType.investment,
+        subtype: AccountSubtype.brokerage,
+        currency: 'IDR',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      cashBalanceMinor: 250000,
+      investedAssetsMinor: 1000000,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  DailyOverviewBody(
+                    baseCurrency: 'IDR',
+                    fxTable: null,
+                    selectedMonth: DateTime.utc(2026, 12, 1),
+                    periodSummary: DailyCashFlowSummary(
+                      baseCurrency: 'IDR',
+                      monthStart: DateTime.utc(2026, 12, 1),
+                      carriedOverMinor: 0,
+                      monthlyInflowMinor: 150000,
+                      monthlyOutflowMinor: 0,
+                      availableDailyCashMinor: 150000,
+                    ),
+                    dailyAccounts: [wallet],
+                    expenseRollups: const [],
+                    transactions: const [],
+                    accountNames: const {},
+                    categoryNames: const {},
+                    isPrivate: false,
+                    onTogglePrivacy: () {},
+                    onManageAccounts: () {},
+                    onExploreCategories: () {},
+                    onSelectCategory: (_) {},
+                    onOpenHistory: () {},
+                    onEditTransaction: (_) {},
+                    onDeleteTransaction: (_) {},
+                  ),
+                  InvestmentOverviewBody(
+                    baseCurrency: 'IDR',
+                    fxTable: null,
+                    buyingPowerBaseMinor: 250000,
+                    brokerageAccounts: [broker],
+                    investmentRollups: const <CategoryRollup>[],
+                    transactions: const [],
+                    accountNames: const {},
+                    categoryNames: const {},
+                    isPrivate: false,
+                    onTogglePrivacy: () {},
+                    onManageAccounts: () {},
+                    onExploreCategories: () {},
+                    onSelectCategory: (_) {},
+                    onOpenHistory: () {},
+                    onEditTransaction: (_) {},
+                    onDeleteTransaction: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.account_balance_wallet_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.candlestick_chart_outlined), findsOneWidget);
   });
 }

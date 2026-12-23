@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/category_icons.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/category_cap_icon.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/money_text.dart';
@@ -41,9 +42,9 @@ class RootCategoryBreakdownList extends StatelessWidget {
         final rollup = entry.value;
         final isInvestment =
             rollup.category.categoryType == CategoryType.investment;
+        final isExpense = rollup.category.categoryType == CategoryType.expense;
         final isGain = rollup.unrealizedPlMinor >= 0;
         final cap = rollup.effectiveMonthlyBudgetCapMinor;
-        final remaining = rollup.remainingMonthlyBudgetMinor;
 
         return Padding(
           padding: EdgeInsets.only(
@@ -55,14 +56,13 @@ class RootCategoryBreakdownList extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Icon(
-                      resolveCategoryIcon(rollup.category.icon),
-                      size: 18,
-                      color: colors.primary,
+                    CategoryCapIcon(
+                      icon: resolveCategoryIcon(rollup.category.icon),
+                      capMinor: isExpense ? cap : null,
+                      spentMinor: rollup.spentThisMonthMinor,
                     ),
-                    const SizedBox(width: AppSpacing.xs),
+                    const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
                         rollup.category.name,
@@ -73,13 +73,12 @@ class RootCategoryBreakdownList extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 185),
+                      constraints: const BoxConstraints(maxWidth: 170),
                       child: MoneyText(
                         MoneyFormatter.formatMinorUnits(
                           isInvestment
                               ? rollup.currentPortfolioValueMinor
-                              : (rollup.category.categoryType ==
-                                      CategoryType.expense
+                              : (isExpense
                                   ? rollup.spentThisMonthMinor
                                   : rollup.totalValueMinor),
                           rollup.baseCurrency,
@@ -92,100 +91,70 @@ class RootCategoryBreakdownList extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          LedgerBadge(
-                            label: _badgeLabel(rollup.category.categoryType),
-                            variant: LedgerBadgeVariant.neutral,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          if (isInvestment &&
-                              (rollup.totalInvestedMinor > 0 ||
-                                  rollup.currentPortfolioValueMinor > 0 ||
-                                  (rollup.hasOpenPositions &&
-                                      (!rollup.hasMissingFxRate ||
-                                          rollup.unrealizedPlPercent !=
-                                              Decimal.zero))))
-                            LedgerBadge(
-                              label:
-                                  '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}% P/L',
-                              variant: isGain
-                                  ? LedgerBadgeVariant.gain
-                                  : LedgerBadgeVariant.loss,
-                              tabular: true,
-                            )
-                          else if (isInvestment &&
-                              rollup.hasOpenPositions &&
-                              rollup.hasMissingFxRate)
-                            const LedgerBadge(
-                              label: 'FX pending',
-                              variant: LedgerBadgeVariant.neutral,
-                            )
-                          else if (isInvestment)
-                            Flexible(
-                              child: MoneyText(
-                                'Cash: ${MoneyFormatter.formatMinorUnits(rollup.uninvestedCashMinor, rollup.baseCurrency, showSymbol: false)}',
-                                style: AppTypography.bodySm(
-                                  color: colors.onSurfaceMuted,
-                                  tabular: true,
-                                ),
-                              ),
-                            )
-                          else if (cap != null && remaining != null)
-                            Flexible(
-                              child: MoneyText(
-                                'Left: ${MoneyFormatter.formatMinorUnits(remaining, rollup.baseCurrency, showSymbol: false)}',
-                                style: AppTypography.bodySm(
-                                  color: remaining < 0
-                                      ? colors.loss
-                                      : colors.onSurfaceMuted,
-                                  tabular: true,
-                                ),
-                              ),
-                            )
-                          else
-                            Flexible(
-                              child: MoneyText(
-                                rollup.category.categoryType ==
-                                        CategoryType.expense
-                                    ? 'Incl. subcategories'
-                                    : 'Bal: ${MoneyFormatter.formatMinorUnits(rollup.totalValueMinor, rollup.baseCurrency, showSymbol: false)}',
-                                style: AppTypography.bodySm(
-                                  color: colors.onSurfaceMuted,
-                                  tabular: true,
-                                ),
-                              ),
-                            ),
-                        ],
+                    if (!isInvestment) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: colors.onSurfaceMuted,
                       ),
-                    ),
-                    Icon(
-                      Icons.arrow_forward,
-                      size: 18,
-                      color: colors.onSurfaceMuted,
-                    ),
+                    ],
                   ],
                 ),
+                if (isInvestment) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            if (rollup.totalInvestedMinor > 0 ||
+                                rollup.currentPortfolioValueMinor > 0 ||
+                                (rollup.hasOpenPositions &&
+                                    (!rollup.hasMissingFxRate ||
+                                        rollup.unrealizedPlPercent !=
+                                            Decimal.zero)))
+                              LedgerBadge(
+                                label:
+                                    '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}% P/L',
+                                variant: isGain
+                                    ? LedgerBadgeVariant.gain
+                                    : LedgerBadgeVariant.loss,
+                                tabular: true,
+                              )
+                            else if (rollup.hasOpenPositions &&
+                                rollup.hasMissingFxRate)
+                              const LedgerBadge(
+                                label: 'FX pending',
+                                variant: LedgerBadgeVariant.neutral,
+                              )
+                            else
+                              Flexible(
+                                child: MoneyText(
+                                  'Cash: ${MoneyFormatter.formatMinorUnits(rollup.uninvestedCashMinor, rollup.baseCurrency, showSymbol: false)}',
+                                  style: AppTypography.bodySm(
+                                    color: colors.onSurfaceMuted,
+                                    tabular: true,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward,
+                        size: 18,
+                        color: colors.onSurfaceMuted,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
         );
       }).toList(growable: false),
     );
-  }
-
-  String _badgeLabel(CategoryType type) {
-    return switch (type) {
-      CategoryType.expense => 'Expense',
-      CategoryType.savings => 'Reserve',
-      CategoryType.investment => 'Portfolio',
-    };
   }
 }

@@ -529,6 +529,8 @@ void main() {
     expect(find.text('Funded to Investments'), findsOneWidget);
 
     expect(find.text('Portfolio Health & Returns'), findsOneWidget);
+    expect(find.text('10,000,000'), findsOneWidget);
+    expect(find.text('12,000,000'), findsNothing);
     expect(find.text('+18.88%'), findsOneWidget);
     expect(find.text('+18.89%'), findsOneWidget);
     expect(find.text('Fees & Taxes'), findsOneWidget);

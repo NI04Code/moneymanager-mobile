@@ -54,7 +54,7 @@ class InvestmentHealthCard extends StatelessWidget {
           AnalyticsTripletStrip(
             baseCurrency: summary.baseCurrency,
             firstLabel: 'Total Value',
-            firstMinor: summary.totalMarketValueMinor,
+            firstMinor: summary.assetsMarketValueMinor,
             firstColor: colors.onSurface,
             firstShowPlus: false,
             secondLabel: 'Invested',

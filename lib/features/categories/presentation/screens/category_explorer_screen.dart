@@ -7,6 +7,7 @@ import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/category_icons.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/app_tab_header.dart';
+import 'package:moneymanager_mobile/core/theme/widgets/category_cap_icon.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/money_text.dart';
@@ -936,9 +937,6 @@ class _CategoryFolderRow extends StatelessWidget {
     final isExpense = rollup.category.categoryType == CategoryType.expense;
     final isInvestment = rollup.category.categoryType == CategoryType.investment;
     final cap = rollup.effectiveMonthlyBudgetCapMinor;
-    final ratio = (cap != null && cap > 0)
-        ? (rollup.spentThisMonthMinor / cap).clamp(0.0, 1.0)
-        : 0.0;
     final isOver = cap != null && rollup.spentThisMonthMinor > cap;
     final isGain = rollup.unrealizedPlMinor >= 0;
 
@@ -949,126 +947,106 @@ class _CategoryFolderRow extends StatelessWidget {
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.md,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(
-                  resolveCategoryIcon(rollup.category.icon),
-                  size: 20,
-                  color: colors.primary,
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Text(
-                    rollup.category.name,
-                    style: AppTypography.bodyMd(
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                if (isExpense && cap != null)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      MoneyText(
-                        '${MoneyFormatter.formatMinorUnits(rollup.spentThisMonthMinor, rollup.baseCurrency, showSymbol: false)} / '
-                        '${MoneyFormatter.formatMinorUnits(cap, rollup.baseCurrency, showSymbol: false)}',
-                        style: AppTypography.bodyMd(
-                          color: isOver ? colors.loss : colors.onSurface,
-                          fontWeight: FontWeight.w500,
-                          tabular: true,
-                        ),
-                      ),
-                      if (rollup.category.monthlyBudgetCapMinor != null &&
-                          rollup.category.budgetCapCurrency.toUpperCase() !=
-                              rollup.baseCurrency.toUpperCase())
-                        MoneyText(
-                          'Cap: ${MoneyFormatter.formatMinorUnits(rollup.category.monthlyBudgetCapMinor!, rollup.category.budgetCapCurrency)}',
-                          style: AppTypography.labelSm(
-                            color: colors.onSurfaceMuted,
-                            tabular: true,
-                          ),
-                        ),
-                    ],
-                  )
-                else
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 185),
-                        child: MoneyText(
-                          MoneyFormatter.formatMinorUnits(
-                            isInvestment
-                                ? rollup.currentPortfolioValueMinor
-                                : (isExpense
-                                    ? rollup.spentThisMonthMinor
-                                    : rollup.totalValueMinor),
-                            rollup.baseCurrency,
-                          ),
-                          shrinkToFit: true,
-                          textAlign: TextAlign.end,
-                          style: AppTypography.bodyMd(
-                            color: colors.onSurface,
-                            fontWeight: FontWeight.w500,
-                            tabular: true,
-                          ),
-                        ),
-                      ),
-                      if (isInvestment &&
-                          (rollup.totalInvestedMinor > 0 ||
-                              rollup.currentPortfolioValueMinor > 0 ||
-                              (rollup.hasOpenPositions &&
-                                  (!rollup.hasMissingFxRate ||
-                                      rollup.unrealizedPlPercent !=
-                                          Decimal.zero)))) ...[
-                        const SizedBox(height: AppSpacing.xs),
-                        LedgerBadge(
-                          label:
-                              '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}%',
-                          variant: isGain
-                              ? LedgerBadgeVariant.gain
-                              : LedgerBadgeVariant.loss,
-                          tabular: true,
-                        ),
-                      ] else if (isInvestment &&
-                          rollup.hasOpenPositions &&
-                          rollup.hasMissingFxRate) ...[
-                        const SizedBox(height: AppSpacing.xs),
-                        const LedgerBadge(
-                          label: 'FX pending',
-                          variant: LedgerBadgeVariant.neutral,
-                        ),
-                      ],
-                    ],
-                  ),
-              ],
+            CategoryCapIcon(
+              icon: resolveCategoryIcon(rollup.category.icon),
+              capMinor: isExpense ? cap : null,
+              spentMinor: rollup.spentThisMonthMinor,
+              size: 32,
+              iconSize: 18,
             ),
-            if (isExpense && cap != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.full),
-                child: Container(
-                  height: 6,
-                  color: colors.surfaceSunken,
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: ratio,
-                    child: Container(
-                      color: isOver ? colors.loss : colors.primary,
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                rollup.category.name,
+                style: AppTypography.bodyMd(
+                  color: colors.onSurface,
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            if (isExpense && cap != null)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  MoneyText(
+                    '${MoneyFormatter.formatMinorUnits(rollup.spentThisMonthMinor, rollup.baseCurrency, showSymbol: false)} / '
+                    '${MoneyFormatter.formatMinorUnits(cap, rollup.baseCurrency, showSymbol: false)}',
+                    style: AppTypography.bodyMd(
+                      color: isOver ? colors.loss : colors.onSurface,
+                      fontWeight: FontWeight.w500,
+                      tabular: true,
                     ),
                   ),
-                ),
+                  if (rollup.category.monthlyBudgetCapMinor != null &&
+                      rollup.category.budgetCapCurrency.toUpperCase() !=
+                          rollup.baseCurrency.toUpperCase())
+                    MoneyText(
+                      'Cap: ${MoneyFormatter.formatMinorUnits(rollup.category.monthlyBudgetCapMinor!, rollup.category.budgetCapCurrency)}',
+                      style: AppTypography.labelSm(
+                        color: colors.onSurfaceMuted,
+                        tabular: true,
+                      ),
+                    ),
+                ],
+              )
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 185),
+                    child: MoneyText(
+                      MoneyFormatter.formatMinorUnits(
+                        isInvestment
+                            ? rollup.currentPortfolioValueMinor
+                            : (isExpense
+                                ? rollup.spentThisMonthMinor
+                                : rollup.totalValueMinor),
+                        rollup.baseCurrency,
+                      ),
+                      shrinkToFit: true,
+                      textAlign: TextAlign.end,
+                      style: AppTypography.bodyMd(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.w500,
+                        tabular: true,
+                      ),
+                    ),
+                  ),
+                  if (isInvestment &&
+                      (rollup.totalInvestedMinor > 0 ||
+                          rollup.currentPortfolioValueMinor > 0 ||
+                          (rollup.hasOpenPositions &&
+                              (!rollup.hasMissingFxRate ||
+                                  rollup.unrealizedPlPercent !=
+                                      Decimal.zero)))) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    LedgerBadge(
+                      label:
+                          '${MoneyFormatter.formatDecimal(rollup.unrealizedPlPercent, maxFractionDigits: 2, showPlusSign: true)}%',
+                      variant: isGain
+                          ? LedgerBadgeVariant.gain
+                          : LedgerBadgeVariant.loss,
+                      tabular: true,
+                    ),
+                  ] else if (isInvestment &&
+                      rollup.hasOpenPositions &&
+                      rollup.hasMissingFxRate) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    const LedgerBadge(
+                      label: 'FX pending',
+                      variant: LedgerBadgeVariant.neutral,
+                    ),
+                  ],
+                ],
               ),
-            ],
           ],
         ),
       ),
