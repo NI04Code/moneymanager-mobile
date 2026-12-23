@@ -14,6 +14,10 @@ class Accounts extends Table {
   /// Strictly segregated workspace type: 'daily' or 'investment'.
   TextColumn get accountType => text()();
 
+  /// Descriptive classification: 'bank', 'e_wallet', 'credit_card', 'cash',
+  /// 'brokerage', or 'other'.
+  TextColumn get subtype => text().withDefault(const Constant('other'))();
+
   /// Uppercase ISO 4217 code (e.g., 'IDR', 'USD', 'SGD').
   TextColumn get currency => text().withLength(min: 3, max: 6)();
 
@@ -31,6 +35,7 @@ class Accounts extends Table {
   @override
   List<String> get customConstraints => [
         "CHECK (account_type IN ('daily', 'investment'))",
+        "CHECK (subtype IN ('bank', 'e_wallet', 'credit_card', 'cash', 'brokerage', 'other'))",
         'CHECK (length(trim(currency)) >= 3)',
       ];
 }

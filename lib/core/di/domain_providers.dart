@@ -6,6 +6,9 @@ import 'package:moneymanager_mobile/features/accounts/domain/repositories/accoun
 import 'package:moneymanager_mobile/features/analytics/domain/entities/segregated_analytics.dart';
 import 'package:moneymanager_mobile/features/analytics/domain/repositories/daily_analytics_repository.dart';
 import 'package:moneymanager_mobile/features/analytics/domain/repositories/investment_analytics_repository.dart';
+import 'package:moneymanager_mobile/features/auto_capture/domain/entities/capture_models.dart';
+import 'package:moneymanager_mobile/features/auto_capture/domain/repositories/auto_capture_repository.dart';
+import 'package:moneymanager_mobile/features/auto_capture/domain/usecases/auto_capture_usecases.dart';
 import 'package:moneymanager_mobile/features/backup/domain/entities/cloud_backup_state.dart';
 import 'package:moneymanager_mobile/features/backup/domain/repositories/backup_repository.dart';
 import 'package:moneymanager_mobile/features/backup/domain/usecases/backup_usecases.dart';
@@ -80,6 +83,16 @@ final cloudBackupCoordinatorProvider = Provider<CloudBackupCoordinator?>(
 
 /// Nullable so legacy tests without App Lock platform plugins render cleanly.
 final appLockServiceProvider = Provider<AppLockService?>(
+  (ref) => null,
+);
+
+/// Nullable so legacy headless/widget tests without capture overrides render cleanly.
+final autoCaptureRepositoryProvider = Provider<AutoCaptureRepository?>(
+  (ref) => null,
+);
+
+/// Nullable so legacy headless/widget tests without capture platform channels render cleanly.
+final alertCaptureBridgeProvider = Provider<AlertCaptureBridge?>(
   (ref) => null,
 );
 
@@ -173,6 +186,30 @@ final executeRecurringWorkflowUseCaseProvider = Provider(
   (ref) =>
       ExecuteRecurringWorkflowUseCase(ref.watch(recurringRepositoryProvider)),
 );
+
+final processCapturedAlertUseCaseProvider =
+    Provider<ProcessCapturedAlertUseCase?>((ref) {
+  final repo = ref.watch(autoCaptureRepositoryProvider);
+  if (repo == null) return null;
+  return ProcessCapturedAlertUseCase(
+    captureRepository: repo,
+    accountRepository: ref.watch(accountRepositoryProvider),
+    recordWithdrawal: ref.watch(recordWithdrawalUseCaseProvider),
+    recordDeposit: ref.watch(recordDepositUseCaseProvider),
+  );
+});
+
+final approveCapturedNotificationUseCaseProvider =
+    Provider<ApproveCapturedNotificationUseCase?>((ref) {
+  final repo = ref.watch(autoCaptureRepositoryProvider);
+  if (repo == null) return null;
+  return ApproveCapturedNotificationUseCase(
+    captureRepository: repo,
+    recordWithdrawal: ref.watch(recordWithdrawalUseCaseProvider),
+    recordDeposit: ref.watch(recordDepositUseCaseProvider),
+    recordTransfer: ref.watch(recordAccountTransferUseCaseProvider),
+  );
+});
 
 // ---- Reactive Streams for Presentation ----
 
@@ -462,4 +499,51 @@ final pendingDueWorkflowsProvider = Provider<List<RecurringWorkflow>>((ref) {
                 (w.lastError != null && w.lastError!.isNotEmpty)),
       )
       .toList(growable: false);
+});
+
+final pendingCapturesProvider =
+    StreamProvider<List<CapturedNotification>>((ref) {
+  final repo = ref.watch(autoCaptureRepositoryProvider);
+  if (repo == null) return Stream.value(const <CapturedNotification>[]);
+  return repo.watchPendingCaptures();
+});
+
+final pendingCaptureCountProvider = StreamProvider<int>((ref) {
+  final repo = ref.watch(autoCaptureRepositoryProvider);
+  if (repo == null) return Stream.value(0);
+  return repo.watchPendingCaptureCount();
+});
+
+final captureAccountRulesProvider =
+    StreamProvider<List<CaptureAccountRule>>((ref) {
+  final repo = ref.watch(autoCaptureRepositoryProvider);
+  if (repo == null) return Stream.value(const <CaptureAccountRule>[]);
+  return repo.watchAccountRules();
+});
+
+final captureCategoryRulesProvider =
+    StreamProvider<List<CaptureCategoryRule>>((ref) {
+  final repo = ref.watch(autoCaptureRepositoryProvider);
+  if (repo == null) return Stream.value(const <CaptureCategoryRule>[]);
+  return repo.watchCategoryRules();
+});
+
+final autoCaptureAutoPostEnabledProvider = StreamProvider<bool>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting(
+        AutoCaptureSettingsKeys.autoPostEnabled,
+        defaultValue: 'true',
+      )
+      .map((v) => v != 'false');
+});
+
+final autoCaptureReaderEnabledProvider = StreamProvider<bool>((ref) {
+  return ref
+      .watch(marketCacheRepositoryProvider)
+      .watchSetting(
+        AutoCaptureSettingsKeys.readerEnabled,
+        defaultValue: 'true',
+      )
+      .map((v) => v != 'false');
 });

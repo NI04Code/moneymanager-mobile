@@ -12,6 +12,7 @@ import 'package:moneymanager_mobile/core/theme/widgets/workspace_drawer.dart';
 import 'package:moneymanager_mobile/core/utils/fx_converter.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account_with_balance.dart';
+import 'package:moneymanager_mobile/features/auto_capture/presentation/screens/capture_inbox_screen.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/categories/domain/utils/category_tree_builder.dart';
 import 'package:moneymanager_mobile/features/categories/presentation/screens/category_explorer_screen.dart';
@@ -128,6 +129,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     };
     final categoryNames = buildCategoryPathLabels(categories);
     final dueWorkflows = ref.watch(pendingDueWorkflowsProvider);
+    final pendingCaptureCount =
+        ref.watch(pendingCaptureCountProvider).valueOrNull ?? 0;
 
     final nowUtc = DateTime.now().toUtc();
     final maxAllowedMonth = DateTime.utc(nowUtc.year, nowUtc.month + 1, 1);
@@ -152,10 +155,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 selectedMonth: selectedMonth,
                 canGoNextMonth: canGoNextMonth,
                 dueCount: dueWorkflows.length,
+                pendingCaptureCount: pendingCaptureCount,
                 onOpenWorkspaceDrawer: () =>
                     WorkspaceDrawerHost.open(drawerCtx),
                 onSelectCurrency: (currency) =>
                     setBaseCurrencyAndSync(ref, currency),
+                onOpenCaptureInbox: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CaptureInboxScreen(),
+                  ),
+                ),
                 onOpenRecurring: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => const RecurringWorkflowsScreen(),
@@ -540,8 +549,10 @@ class _OverviewStickyHeader extends StatelessWidget {
     required this.selectedMonth,
     required this.canGoNextMonth,
     required this.dueCount,
+    required this.pendingCaptureCount,
     required this.onOpenWorkspaceDrawer,
     required this.onSelectCurrency,
+    required this.onOpenCaptureInbox,
     required this.onOpenRecurring,
     required this.onOpenAssetRegistry,
     required this.onOpenSettings,
@@ -554,8 +565,10 @@ class _OverviewStickyHeader extends StatelessWidget {
   final DateTime selectedMonth;
   final bool canGoNextMonth;
   final int dueCount;
+  final int pendingCaptureCount;
   final VoidCallback onOpenWorkspaceDrawer;
   final ValueChanged<String> onSelectCurrency;
+  final VoidCallback onOpenCaptureInbox;
   final VoidCallback onOpenRecurring;
   final VoidCallback onOpenAssetRegistry;
   final VoidCallback onOpenSettings;
@@ -581,6 +594,13 @@ class _OverviewStickyHeader extends StatelessWidget {
             icon: Icons.inventory_2_outlined,
             tooltip: 'Asset Registry',
             onTap: onOpenAssetRegistry,
+          ),
+        if (pendingCaptureCount > 0 || workspace == AppWorkspace.dailyExpenses)
+          AppHeaderIconButton(
+            icon: Icons.inbox_outlined,
+            tooltip: 'Auto-Capture Inbox',
+            badgeCount: pendingCaptureCount,
+            onTap: onOpenCaptureInbox,
           ),
         AppHeaderIconButton(
           icon: Icons.event_repeat_outlined,

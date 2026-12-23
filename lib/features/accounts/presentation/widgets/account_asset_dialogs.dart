@@ -36,6 +36,7 @@ class _CreateAccountDialogState extends ConsumerState<_CreateAccountDialog> {
   final _customCurrencyCtrl = TextEditingController();
   String _selectedCurrency = 'IDR';
   AccountType _type = AccountType.daily;
+  AccountSubtype _subtype = AccountSubtype.bank;
   bool _saving = false;
   String? _errorText;
 
@@ -66,6 +67,7 @@ class _CreateAccountDialogState extends ConsumerState<_CreateAccountDialog> {
       final res = await ref.read(accountRepositoryProvider).createAccount(
             name: _nameCtrl.text,
             accountType: _type,
+            subtype: _subtype,
             currency: rawCurrency,
           );
       if (!mounted) return;
@@ -100,7 +102,7 @@ class _CreateAccountDialogState extends ConsumerState<_CreateAccountDialog> {
             const SizedBox(height: AppSpacing.md),
             DropdownButtonFormField<AccountType>(
               initialValue: _type,
-              decoration: const InputDecoration(labelText: 'Type'),
+              decoration: const InputDecoration(labelText: 'Workspace Type'),
               items: AccountType.values
                   .map(
                     (t) => DropdownMenuItem(value: t, child: Text(t.dbValue)),
@@ -109,7 +111,33 @@ class _CreateAccountDialogState extends ConsumerState<_CreateAccountDialog> {
               onChanged: _saving
                   ? null
                   : (v) {
-                      if (v != null) setState(() => _type = v);
+                      if (v != null) {
+                        setState(() {
+                          _type = v;
+                          if (v == AccountType.investment &&
+                              _subtype == AccountSubtype.bank) {
+                            _subtype = AccountSubtype.brokerage;
+                          } else if (v == AccountType.daily &&
+                              _subtype == AccountSubtype.brokerage) {
+                            _subtype = AccountSubtype.bank;
+                          }
+                        });
+                      }
+                    },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<AccountSubtype>(
+              initialValue: _subtype,
+              decoration: const InputDecoration(labelText: 'Account Kind'),
+              items: AccountSubtype.values
+                  .map(
+                    (s) => DropdownMenuItem(value: s, child: Text(s.label)),
+                  )
+                  .toList(growable: false),
+              onChanged: _saving
+                  ? null
+                  : (v) {
+                      if (v != null) setState(() => _subtype = v);
                     },
             ),
             const SizedBox(height: AppSpacing.md),
@@ -203,6 +231,7 @@ class _EditAccountDialogState extends ConsumerState<_EditAccountDialog> {
   late final TextEditingController _customCurrencyCtrl;
   late String _selectedCurrency;
   late AccountType _type = widget.account.accountType;
+  late AccountSubtype _subtype = widget.account.subtype;
   bool _canEditTypeAndCurrency = false;
   bool _saving = false;
   String? _errorText;
@@ -263,6 +292,7 @@ class _EditAccountDialogState extends ConsumerState<_EditAccountDialog> {
             id: widget.account.id,
             name: _nameCtrl.text,
             accountType: _canEditTypeAndCurrency ? _type : null,
+            subtype: _subtype,
             currency: nextCurrency,
           );
       if (!mounted) return;
@@ -297,7 +327,7 @@ class _EditAccountDialogState extends ConsumerState<_EditAccountDialog> {
             const SizedBox(height: AppSpacing.md),
             DropdownButtonFormField<AccountType>(
               initialValue: _type,
-              decoration: const InputDecoration(labelText: 'Type'),
+              decoration: const InputDecoration(labelText: 'Workspace Type'),
               items: AccountType.values
                   .map(
                     (t) => DropdownMenuItem(value: t, child: Text(t.dbValue)),
@@ -308,6 +338,21 @@ class _EditAccountDialogState extends ConsumerState<_EditAccountDialog> {
                       if (v != null) setState(() => _type = v);
                     }
                   : null,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<AccountSubtype>(
+              initialValue: _subtype,
+              decoration: const InputDecoration(labelText: 'Account Kind'),
+              items: AccountSubtype.values
+                  .map(
+                    (s) => DropdownMenuItem(value: s, child: Text(s.label)),
+                  )
+                  .toList(growable: false),
+              onChanged: _saving
+                  ? null
+                  : (v) {
+                      if (v != null) setState(() => _subtype = v);
+                    },
             ),
             const SizedBox(height: AppSpacing.md),
             DropdownButtonFormField<String>(

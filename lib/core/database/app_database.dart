@@ -5,6 +5,7 @@ import 'package:moneymanager_mobile/core/database/converters/epoch_millis_conver
 import 'package:moneymanager_mobile/core/database/tables/tables.dart';
 import 'package:moneymanager_mobile/features/accounts/data/datasources/account_dao.dart';
 import 'package:moneymanager_mobile/features/analytics/data/datasources/segregated_analytics_dao.dart';
+import 'package:moneymanager_mobile/features/auto_capture/data/datasources/auto_capture_dao.dart';
 import 'package:moneymanager_mobile/features/categories/data/datasources/category_dao.dart';
 import 'package:moneymanager_mobile/features/investments/data/datasources/investment_dao.dart';
 import 'package:moneymanager_mobile/features/ledger/data/datasources/ledger_dao.dart';
@@ -28,6 +29,9 @@ part 'app_database.g.dart';
     AppSettings,
     RecurringWorkflows,
     RecurringWorkflowSteps,
+    CaptureAccountRules,
+    CaptureCategoryRules,
+    CapturedNotifications,
   ],
   daos: [
     AccountDao,
@@ -37,13 +41,14 @@ part 'app_database.g.dart';
     MarketCacheDao,
     SegregatedAnalyticsDao,
     RecurringDao,
+    AutoCaptureDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration {
@@ -56,6 +61,7 @@ class AppDatabase extends _$AppDatabase {
         await m.createAll();
         await _createIndexes();
         await _createRecurringIndexes();
+        await _createAutoCaptureIndexes();
         await _createIntegrityTriggers();
         await _seedDefaultSettings();
       },
@@ -81,8 +87,55 @@ class AppDatabase extends _$AppDatabase {
         if (from < 9) {
           await _migrateToNonExchangeAssetsV9(m);
         }
+        if (from < 10) {
+          await _migrateToAutoCaptureV10(m);
+        }
       },
     );
+  }
+
+  Future<void> _migrateToAutoCaptureV10(Migrator m) async {
+    final accCols = await customSelect("PRAGMA table_info('accounts');").get();
+    final hasSubtype = accCols.any((r) => r.read<String>('name') == 'subtype');
+    if (!hasSubtype) {
+      await customStatement(
+        "ALTER TABLE accounts ADD COLUMN subtype TEXT NOT NULL DEFAULT 'other' "
+        "CHECK (subtype IN ('bank', 'e_wallet', 'credit_card', 'cash', 'brokerage', 'other'));",
+      );
+      await customStatement(
+        "UPDATE accounts SET subtype = 'brokerage' WHERE account_type = 'investment';",
+      );
+    }
+
+    for (final entry in <(String, TableInfo<Table, dynamic>)>[
+      ('capture_account_rules', captureAccountRules),
+      ('capture_category_rules', captureCategoryRules),
+      ('captured_notifications', capturedNotifications),
+    ]) {
+      final exists = await customSelect(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${entry.$1}';",
+      ).getSingleOrNull();
+      if (exists == null) {
+        await m.createTable(entry.$2);
+      }
+    }
+    await _createAutoCaptureIndexes();
+  }
+
+  Future<void> _createAutoCaptureIndexes() async {
+    const indexes = [
+      'CREATE INDEX IF NOT EXISTS idx_capture_account_rules_active '
+          'ON capture_account_rules (is_active, priority DESC);',
+      'CREATE INDEX IF NOT EXISTS idx_capture_category_rules_active '
+          'ON capture_category_rules (is_active, priority DESC);',
+      'CREATE INDEX IF NOT EXISTS idx_captured_notifications_status_received '
+          'ON captured_notifications (status, received_at DESC);',
+      'CREATE INDEX IF NOT EXISTS idx_captured_notifications_dedup '
+          'ON captured_notifications (dedup_key, received_at DESC);',
+    ];
+    for (final sql in indexes) {
+      await customStatement(sql);
+    }
   }
 
   Future<void> _migrateToNonExchangeAssetsV9(Migrator m) async {

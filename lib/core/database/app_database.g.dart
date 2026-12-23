@@ -28,6 +28,14 @@ class $AccountsTable extends Accounts
   late final GeneratedColumn<String> accountType = GeneratedColumn<String>(
       'account_type', aliasedName, false,
       type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _subtypeMeta =
+      const VerificationMeta('subtype');
+  @override
+  late final GeneratedColumn<String> subtype = GeneratedColumn<String>(
+      'subtype', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('other'));
   static const VerificationMeta _currencyMeta =
       const VerificationMeta('currency');
   @override
@@ -81,6 +89,7 @@ class $AccountsTable extends Accounts
         id,
         name,
         accountType,
+        subtype,
         currency,
         icon,
         colorHex,
@@ -117,6 +126,10 @@ class $AccountsTable extends Accounts
               data['account_type']!, _accountTypeMeta));
     } else if (isInserting) {
       context.missing(_accountTypeMeta);
+    }
+    if (data.containsKey('subtype')) {
+      context.handle(_subtypeMeta,
+          subtype.isAcceptableOrUnknown(data['subtype']!, _subtypeMeta));
     }
     if (data.containsKey('currency')) {
       context.handle(_currencyMeta,
@@ -157,6 +170,8 @@ class $AccountsTable extends Accounts
           .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
       accountType: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}account_type'])!,
+      subtype: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}subtype'])!,
       currency: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}currency'])!,
       icon: attachedDatabase.typeMapping
@@ -194,6 +209,10 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
   /// Strictly segregated workspace type: 'daily' or 'investment'.
   final String accountType;
 
+  /// Descriptive classification: 'bank', 'e_wallet', 'credit_card', 'cash',
+  /// 'brokerage', or 'other'.
+  final String subtype;
+
   /// Uppercase ISO 4217 code (e.g., 'IDR', 'USD', 'SGD').
   final String currency;
   final String? icon;
@@ -206,6 +225,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       {required this.id,
       required this.name,
       required this.accountType,
+      required this.subtype,
       required this.currency,
       this.icon,
       this.colorHex,
@@ -219,6 +239,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     map['id'] = Variable<String>(id);
     map['name'] = Variable<String>(name);
     map['account_type'] = Variable<String>(accountType);
+    map['subtype'] = Variable<String>(subtype);
     map['currency'] = Variable<String>(currency);
     if (!nullToAbsent || icon != null) {
       map['icon'] = Variable<String>(icon);
@@ -244,6 +265,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       id: Value(id),
       name: Value(name),
       accountType: Value(accountType),
+      subtype: Value(subtype),
       currency: Value(currency),
       icon: icon == null && nullToAbsent ? const Value.absent() : Value(icon),
       colorHex: colorHex == null && nullToAbsent
@@ -263,6 +285,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       id: serializer.fromJson<String>(json['id']),
       name: serializer.fromJson<String>(json['name']),
       accountType: serializer.fromJson<String>(json['accountType']),
+      subtype: serializer.fromJson<String>(json['subtype']),
       currency: serializer.fromJson<String>(json['currency']),
       icon: serializer.fromJson<String?>(json['icon']),
       colorHex: serializer.fromJson<String?>(json['colorHex']),
@@ -279,6 +302,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       'id': serializer.toJson<String>(id),
       'name': serializer.toJson<String>(name),
       'accountType': serializer.toJson<String>(accountType),
+      'subtype': serializer.toJson<String>(subtype),
       'currency': serializer.toJson<String>(currency),
       'icon': serializer.toJson<String?>(icon),
       'colorHex': serializer.toJson<String?>(colorHex),
@@ -293,6 +317,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           {String? id,
           String? name,
           String? accountType,
+          String? subtype,
           String? currency,
           Value<String?> icon = const Value.absent(),
           Value<String?> colorHex = const Value.absent(),
@@ -304,6 +329,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
         id: id ?? this.id,
         name: name ?? this.name,
         accountType: accountType ?? this.accountType,
+        subtype: subtype ?? this.subtype,
         currency: currency ?? this.currency,
         icon: icon.present ? icon.value : this.icon,
         colorHex: colorHex.present ? colorHex.value : this.colorHex,
@@ -318,6 +344,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       name: data.name.present ? data.name.value : this.name,
       accountType:
           data.accountType.present ? data.accountType.value : this.accountType,
+      subtype: data.subtype.present ? data.subtype.value : this.subtype,
       currency: data.currency.present ? data.currency.value : this.currency,
       icon: data.icon.present ? data.icon.value : this.icon,
       colorHex: data.colorHex.present ? data.colorHex.value : this.colorHex,
@@ -335,6 +362,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('accountType: $accountType, ')
+          ..write('subtype: $subtype, ')
           ..write('currency: $currency, ')
           ..write('icon: $icon, ')
           ..write('colorHex: $colorHex, ')
@@ -347,8 +375,8 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
   }
 
   @override
-  int get hashCode => Object.hash(id, name, accountType, currency, icon,
-      colorHex, isArchived, sortOrder, createdAt, updatedAt);
+  int get hashCode => Object.hash(id, name, accountType, subtype, currency,
+      icon, colorHex, isArchived, sortOrder, createdAt, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -356,6 +384,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           other.id == this.id &&
           other.name == this.name &&
           other.accountType == this.accountType &&
+          other.subtype == this.subtype &&
           other.currency == this.currency &&
           other.icon == this.icon &&
           other.colorHex == this.colorHex &&
@@ -369,6 +398,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
   final Value<String> id;
   final Value<String> name;
   final Value<String> accountType;
+  final Value<String> subtype;
   final Value<String> currency;
   final Value<String?> icon;
   final Value<String?> colorHex;
@@ -381,6 +411,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.accountType = const Value.absent(),
+    this.subtype = const Value.absent(),
     this.currency = const Value.absent(),
     this.icon = const Value.absent(),
     this.colorHex = const Value.absent(),
@@ -394,6 +425,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     required String id,
     required String name,
     required String accountType,
+    this.subtype = const Value.absent(),
     required String currency,
     this.icon = const Value.absent(),
     this.colorHex = const Value.absent(),
@@ -412,6 +444,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Expression<String>? id,
     Expression<String>? name,
     Expression<String>? accountType,
+    Expression<String>? subtype,
     Expression<String>? currency,
     Expression<String>? icon,
     Expression<String>? colorHex,
@@ -425,6 +458,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (accountType != null) 'account_type': accountType,
+      if (subtype != null) 'subtype': subtype,
       if (currency != null) 'currency': currency,
       if (icon != null) 'icon': icon,
       if (colorHex != null) 'color_hex': colorHex,
@@ -440,6 +474,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       {Value<String>? id,
       Value<String>? name,
       Value<String>? accountType,
+      Value<String>? subtype,
       Value<String>? currency,
       Value<String?>? icon,
       Value<String?>? colorHex,
@@ -452,6 +487,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       id: id ?? this.id,
       name: name ?? this.name,
       accountType: accountType ?? this.accountType,
+      subtype: subtype ?? this.subtype,
       currency: currency ?? this.currency,
       icon: icon ?? this.icon,
       colorHex: colorHex ?? this.colorHex,
@@ -474,6 +510,9 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     }
     if (accountType.present) {
       map['account_type'] = Variable<String>(accountType.value);
+    }
+    if (subtype.present) {
+      map['subtype'] = Variable<String>(subtype.value);
     }
     if (currency.present) {
       map['currency'] = Variable<String>(currency.value);
@@ -510,6 +549,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('accountType: $accountType, ')
+          ..write('subtype: $subtype, ')
           ..write('currency: $currency, ')
           ..write('icon: $icon, ')
           ..write('colorHex: $colorHex, ')
@@ -7290,6 +7330,1753 @@ class RecurringWorkflowStepsCompanion
   }
 }
 
+class $CaptureAccountRulesTable extends CaptureAccountRules
+    with TableInfo<$CaptureAccountRulesTable, CaptureAccountRuleRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CaptureAccountRulesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _aliasPatternMeta =
+      const VerificationMeta('aliasPattern');
+  @override
+  late final GeneratedColumn<String> aliasPattern = GeneratedColumn<String>(
+      'alias_pattern', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 120),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _matchTargetMeta =
+      const VerificationMeta('matchTarget');
+  @override
+  late final GeneratedColumn<String> matchTarget = GeneratedColumn<String>(
+      'match_target', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('any'));
+  static const VerificationMeta _accountIdMeta =
+      const VerificationMeta('accountId');
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+      'account_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _priorityMeta =
+      const VerificationMeta('priority');
+  @override
+  late final GeneratedColumn<int> priority = GeneratedColumn<int>(
+      'priority', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _isActiveMeta =
+      const VerificationMeta('isActive');
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+      'is_active', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_active" IN (0, 1))'),
+      defaultValue: const Constant(true));
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>('created_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $CaptureAccountRulesTable.$convertercreatedAt);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>('updated_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $CaptureAccountRulesTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        aliasPattern,
+        matchTarget,
+        accountId,
+        priority,
+        isActive,
+        createdAt,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'capture_account_rules';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<CaptureAccountRuleRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('alias_pattern')) {
+      context.handle(
+          _aliasPatternMeta,
+          aliasPattern.isAcceptableOrUnknown(
+              data['alias_pattern']!, _aliasPatternMeta));
+    } else if (isInserting) {
+      context.missing(_aliasPatternMeta);
+    }
+    if (data.containsKey('match_target')) {
+      context.handle(
+          _matchTargetMeta,
+          matchTarget.isAcceptableOrUnknown(
+              data['match_target']!, _matchTargetMeta));
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(_accountIdMeta,
+          accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta));
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('priority')) {
+      context.handle(_priorityMeta,
+          priority.isAcceptableOrUnknown(data['priority']!, _priorityMeta));
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(_isActiveMeta,
+          isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CaptureAccountRuleRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CaptureAccountRuleRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      aliasPattern: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}alias_pattern'])!,
+      matchTarget: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}match_target'])!,
+      accountId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}account_id'])!,
+      priority: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}priority'])!,
+      isActive: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_active'])!,
+      createdAt: $CaptureAccountRulesTable.$convertercreatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
+      updatedAt: $CaptureAccountRulesTable.$converterupdatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!),
+    );
+  }
+
+  @override
+  $CaptureAccountRulesTable createAlias(String alias) {
+    return $CaptureAccountRulesTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const EpochMillisConverter();
+}
+
+class CaptureAccountRuleRow extends DataClass
+    implements Insertable<CaptureAccountRuleRow> {
+  final String id;
+  final String aliasPattern;
+
+  /// One of: 'any', 'package', 'text'.
+  final String matchTarget;
+  final String accountId;
+  final int priority;
+  final bool isActive;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const CaptureAccountRuleRow(
+      {required this.id,
+      required this.aliasPattern,
+      required this.matchTarget,
+      required this.accountId,
+      required this.priority,
+      required this.isActive,
+      required this.createdAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['alias_pattern'] = Variable<String>(aliasPattern);
+    map['match_target'] = Variable<String>(matchTarget);
+    map['account_id'] = Variable<String>(accountId);
+    map['priority'] = Variable<int>(priority);
+    map['is_active'] = Variable<bool>(isActive);
+    {
+      map['created_at'] = Variable<int>(
+          $CaptureAccountRulesTable.$convertercreatedAt.toSql(createdAt));
+    }
+    {
+      map['updated_at'] = Variable<int>(
+          $CaptureAccountRulesTable.$converterupdatedAt.toSql(updatedAt));
+    }
+    return map;
+  }
+
+  CaptureAccountRulesCompanion toCompanion(bool nullToAbsent) {
+    return CaptureAccountRulesCompanion(
+      id: Value(id),
+      aliasPattern: Value(aliasPattern),
+      matchTarget: Value(matchTarget),
+      accountId: Value(accountId),
+      priority: Value(priority),
+      isActive: Value(isActive),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CaptureAccountRuleRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CaptureAccountRuleRow(
+      id: serializer.fromJson<String>(json['id']),
+      aliasPattern: serializer.fromJson<String>(json['aliasPattern']),
+      matchTarget: serializer.fromJson<String>(json['matchTarget']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      priority: serializer.fromJson<int>(json['priority']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'aliasPattern': serializer.toJson<String>(aliasPattern),
+      'matchTarget': serializer.toJson<String>(matchTarget),
+      'accountId': serializer.toJson<String>(accountId),
+      'priority': serializer.toJson<int>(priority),
+      'isActive': serializer.toJson<bool>(isActive),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CaptureAccountRuleRow copyWith(
+          {String? id,
+          String? aliasPattern,
+          String? matchTarget,
+          String? accountId,
+          int? priority,
+          bool? isActive,
+          DateTime? createdAt,
+          DateTime? updatedAt}) =>
+      CaptureAccountRuleRow(
+        id: id ?? this.id,
+        aliasPattern: aliasPattern ?? this.aliasPattern,
+        matchTarget: matchTarget ?? this.matchTarget,
+        accountId: accountId ?? this.accountId,
+        priority: priority ?? this.priority,
+        isActive: isActive ?? this.isActive,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  CaptureAccountRuleRow copyWithCompanion(CaptureAccountRulesCompanion data) {
+    return CaptureAccountRuleRow(
+      id: data.id.present ? data.id.value : this.id,
+      aliasPattern: data.aliasPattern.present
+          ? data.aliasPattern.value
+          : this.aliasPattern,
+      matchTarget:
+          data.matchTarget.present ? data.matchTarget.value : this.matchTarget,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      priority: data.priority.present ? data.priority.value : this.priority,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CaptureAccountRuleRow(')
+          ..write('id: $id, ')
+          ..write('aliasPattern: $aliasPattern, ')
+          ..write('matchTarget: $matchTarget, ')
+          ..write('accountId: $accountId, ')
+          ..write('priority: $priority, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, aliasPattern, matchTarget, accountId,
+      priority, isActive, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CaptureAccountRuleRow &&
+          other.id == this.id &&
+          other.aliasPattern == this.aliasPattern &&
+          other.matchTarget == this.matchTarget &&
+          other.accountId == this.accountId &&
+          other.priority == this.priority &&
+          other.isActive == this.isActive &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CaptureAccountRulesCompanion
+    extends UpdateCompanion<CaptureAccountRuleRow> {
+  final Value<String> id;
+  final Value<String> aliasPattern;
+  final Value<String> matchTarget;
+  final Value<String> accountId;
+  final Value<int> priority;
+  final Value<bool> isActive;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const CaptureAccountRulesCompanion({
+    this.id = const Value.absent(),
+    this.aliasPattern = const Value.absent(),
+    this.matchTarget = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.priority = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CaptureAccountRulesCompanion.insert({
+    required String id,
+    required String aliasPattern,
+    this.matchTarget = const Value.absent(),
+    required String accountId,
+    this.priority = const Value.absent(),
+    this.isActive = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        aliasPattern = Value(aliasPattern),
+        accountId = Value(accountId),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<CaptureAccountRuleRow> custom({
+    Expression<String>? id,
+    Expression<String>? aliasPattern,
+    Expression<String>? matchTarget,
+    Expression<String>? accountId,
+    Expression<int>? priority,
+    Expression<bool>? isActive,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (aliasPattern != null) 'alias_pattern': aliasPattern,
+      if (matchTarget != null) 'match_target': matchTarget,
+      if (accountId != null) 'account_id': accountId,
+      if (priority != null) 'priority': priority,
+      if (isActive != null) 'is_active': isActive,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CaptureAccountRulesCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? aliasPattern,
+      Value<String>? matchTarget,
+      Value<String>? accountId,
+      Value<int>? priority,
+      Value<bool>? isActive,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return CaptureAccountRulesCompanion(
+      id: id ?? this.id,
+      aliasPattern: aliasPattern ?? this.aliasPattern,
+      matchTarget: matchTarget ?? this.matchTarget,
+      accountId: accountId ?? this.accountId,
+      priority: priority ?? this.priority,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (aliasPattern.present) {
+      map['alias_pattern'] = Variable<String>(aliasPattern.value);
+    }
+    if (matchTarget.present) {
+      map['match_target'] = Variable<String>(matchTarget.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (priority.present) {
+      map['priority'] = Variable<int>(priority.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(
+          $CaptureAccountRulesTable.$convertercreatedAt.toSql(createdAt.value));
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(
+          $CaptureAccountRulesTable.$converterupdatedAt.toSql(updatedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CaptureAccountRulesCompanion(')
+          ..write('id: $id, ')
+          ..write('aliasPattern: $aliasPattern, ')
+          ..write('matchTarget: $matchTarget, ')
+          ..write('accountId: $accountId, ')
+          ..write('priority: $priority, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CaptureCategoryRulesTable extends CaptureCategoryRules
+    with TableInfo<$CaptureCategoryRulesTable, CaptureCategoryRuleRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CaptureCategoryRulesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _keywordPatternMeta =
+      const VerificationMeta('keywordPattern');
+  @override
+  late final GeneratedColumn<String> keywordPattern = GeneratedColumn<String>(
+      'keyword_pattern', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 120),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _categoryIdMeta =
+      const VerificationMeta('categoryId');
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+      'category_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _priorityMeta =
+      const VerificationMeta('priority');
+  @override
+  late final GeneratedColumn<int> priority = GeneratedColumn<int>(
+      'priority', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _isActiveMeta =
+      const VerificationMeta('isActive');
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+      'is_active', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_active" IN (0, 1))'),
+      defaultValue: const Constant(true));
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>('created_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $CaptureCategoryRulesTable.$convertercreatedAt);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>('updated_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $CaptureCategoryRulesTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        keywordPattern,
+        categoryId,
+        priority,
+        isActive,
+        createdAt,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'capture_category_rules';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<CaptureCategoryRuleRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('keyword_pattern')) {
+      context.handle(
+          _keywordPatternMeta,
+          keywordPattern.isAcceptableOrUnknown(
+              data['keyword_pattern']!, _keywordPatternMeta));
+    } else if (isInserting) {
+      context.missing(_keywordPatternMeta);
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+          _categoryIdMeta,
+          categoryId.isAcceptableOrUnknown(
+              data['category_id']!, _categoryIdMeta));
+    } else if (isInserting) {
+      context.missing(_categoryIdMeta);
+    }
+    if (data.containsKey('priority')) {
+      context.handle(_priorityMeta,
+          priority.isAcceptableOrUnknown(data['priority']!, _priorityMeta));
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(_isActiveMeta,
+          isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CaptureCategoryRuleRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CaptureCategoryRuleRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      keywordPattern: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}keyword_pattern'])!,
+      categoryId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category_id'])!,
+      priority: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}priority'])!,
+      isActive: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_active'])!,
+      createdAt: $CaptureCategoryRulesTable.$convertercreatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
+      updatedAt: $CaptureCategoryRulesTable.$converterupdatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!),
+    );
+  }
+
+  @override
+  $CaptureCategoryRulesTable createAlias(String alias) {
+    return $CaptureCategoryRulesTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const EpochMillisConverter();
+}
+
+class CaptureCategoryRuleRow extends DataClass
+    implements Insertable<CaptureCategoryRuleRow> {
+  final String id;
+  final String keywordPattern;
+  final String categoryId;
+  final int priority;
+  final bool isActive;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const CaptureCategoryRuleRow(
+      {required this.id,
+      required this.keywordPattern,
+      required this.categoryId,
+      required this.priority,
+      required this.isActive,
+      required this.createdAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['keyword_pattern'] = Variable<String>(keywordPattern);
+    map['category_id'] = Variable<String>(categoryId);
+    map['priority'] = Variable<int>(priority);
+    map['is_active'] = Variable<bool>(isActive);
+    {
+      map['created_at'] = Variable<int>(
+          $CaptureCategoryRulesTable.$convertercreatedAt.toSql(createdAt));
+    }
+    {
+      map['updated_at'] = Variable<int>(
+          $CaptureCategoryRulesTable.$converterupdatedAt.toSql(updatedAt));
+    }
+    return map;
+  }
+
+  CaptureCategoryRulesCompanion toCompanion(bool nullToAbsent) {
+    return CaptureCategoryRulesCompanion(
+      id: Value(id),
+      keywordPattern: Value(keywordPattern),
+      categoryId: Value(categoryId),
+      priority: Value(priority),
+      isActive: Value(isActive),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CaptureCategoryRuleRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CaptureCategoryRuleRow(
+      id: serializer.fromJson<String>(json['id']),
+      keywordPattern: serializer.fromJson<String>(json['keywordPattern']),
+      categoryId: serializer.fromJson<String>(json['categoryId']),
+      priority: serializer.fromJson<int>(json['priority']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'keywordPattern': serializer.toJson<String>(keywordPattern),
+      'categoryId': serializer.toJson<String>(categoryId),
+      'priority': serializer.toJson<int>(priority),
+      'isActive': serializer.toJson<bool>(isActive),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CaptureCategoryRuleRow copyWith(
+          {String? id,
+          String? keywordPattern,
+          String? categoryId,
+          int? priority,
+          bool? isActive,
+          DateTime? createdAt,
+          DateTime? updatedAt}) =>
+      CaptureCategoryRuleRow(
+        id: id ?? this.id,
+        keywordPattern: keywordPattern ?? this.keywordPattern,
+        categoryId: categoryId ?? this.categoryId,
+        priority: priority ?? this.priority,
+        isActive: isActive ?? this.isActive,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  CaptureCategoryRuleRow copyWithCompanion(CaptureCategoryRulesCompanion data) {
+    return CaptureCategoryRuleRow(
+      id: data.id.present ? data.id.value : this.id,
+      keywordPattern: data.keywordPattern.present
+          ? data.keywordPattern.value
+          : this.keywordPattern,
+      categoryId:
+          data.categoryId.present ? data.categoryId.value : this.categoryId,
+      priority: data.priority.present ? data.priority.value : this.priority,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CaptureCategoryRuleRow(')
+          ..write('id: $id, ')
+          ..write('keywordPattern: $keywordPattern, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('priority: $priority, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id, keywordPattern, categoryId, priority, isActive, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CaptureCategoryRuleRow &&
+          other.id == this.id &&
+          other.keywordPattern == this.keywordPattern &&
+          other.categoryId == this.categoryId &&
+          other.priority == this.priority &&
+          other.isActive == this.isActive &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CaptureCategoryRulesCompanion
+    extends UpdateCompanion<CaptureCategoryRuleRow> {
+  final Value<String> id;
+  final Value<String> keywordPattern;
+  final Value<String> categoryId;
+  final Value<int> priority;
+  final Value<bool> isActive;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const CaptureCategoryRulesCompanion({
+    this.id = const Value.absent(),
+    this.keywordPattern = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.priority = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CaptureCategoryRulesCompanion.insert({
+    required String id,
+    required String keywordPattern,
+    required String categoryId,
+    this.priority = const Value.absent(),
+    this.isActive = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        keywordPattern = Value(keywordPattern),
+        categoryId = Value(categoryId),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<CaptureCategoryRuleRow> custom({
+    Expression<String>? id,
+    Expression<String>? keywordPattern,
+    Expression<String>? categoryId,
+    Expression<int>? priority,
+    Expression<bool>? isActive,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (keywordPattern != null) 'keyword_pattern': keywordPattern,
+      if (categoryId != null) 'category_id': categoryId,
+      if (priority != null) 'priority': priority,
+      if (isActive != null) 'is_active': isActive,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CaptureCategoryRulesCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? keywordPattern,
+      Value<String>? categoryId,
+      Value<int>? priority,
+      Value<bool>? isActive,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return CaptureCategoryRulesCompanion(
+      id: id ?? this.id,
+      keywordPattern: keywordPattern ?? this.keywordPattern,
+      categoryId: categoryId ?? this.categoryId,
+      priority: priority ?? this.priority,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (keywordPattern.present) {
+      map['keyword_pattern'] = Variable<String>(keywordPattern.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (priority.present) {
+      map['priority'] = Variable<int>(priority.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>($CaptureCategoryRulesTable
+          .$convertercreatedAt
+          .toSql(createdAt.value));
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>($CaptureCategoryRulesTable
+          .$converterupdatedAt
+          .toSql(updatedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CaptureCategoryRulesCompanion(')
+          ..write('id: $id, ')
+          ..write('keywordPattern: $keywordPattern, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('priority: $priority, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CapturedNotificationsTable extends CapturedNotifications
+    with TableInfo<$CapturedNotificationsTable, CapturedNotificationRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CapturedNotificationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _sourceTypeMeta =
+      const VerificationMeta('sourceType');
+  @override
+  late final GeneratedColumn<String> sourceType = GeneratedColumn<String>(
+      'source_type', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _packageNameMeta =
+      const VerificationMeta('packageName');
+  @override
+  late final GeneratedColumn<String> packageName = GeneratedColumn<String>(
+      'package_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _appTitleMeta =
+      const VerificationMeta('appTitle');
+  @override
+  late final GeneratedColumn<String> appTitle = GeneratedColumn<String>(
+      'app_title', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _rawTextMeta =
+      const VerificationMeta('rawText');
+  @override
+  late final GeneratedColumn<String> rawText = GeneratedColumn<String>(
+      'raw_text', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _detectedTxTypeMeta =
+      const VerificationMeta('detectedTxType');
+  @override
+  late final GeneratedColumn<String> detectedTxType = GeneratedColumn<String>(
+      'detected_tx_type', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _amountMinorMeta =
+      const VerificationMeta('amountMinor');
+  @override
+  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
+      'amount_minor', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _currencyMeta =
+      const VerificationMeta('currency');
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+      'currency', aliasedName, false,
+      additionalChecks:
+          GeneratedColumn.checkTextLength(minTextLength: 3, maxTextLength: 6),
+      type: DriftSqlType.string,
+      requiredDuringInsert: true);
+  static const VerificationMeta _merchantMeta =
+      const VerificationMeta('merchant');
+  @override
+  late final GeneratedColumn<String> merchant = GeneratedColumn<String>(
+      'merchant', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
+  static const VerificationMeta _matchedAccountIdMeta =
+      const VerificationMeta('matchedAccountId');
+  @override
+  late final GeneratedColumn<String> matchedAccountId = GeneratedColumn<String>(
+      'matched_account_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _matchedCategoryIdMeta =
+      const VerificationMeta('matchedCategoryId');
+  @override
+  late final GeneratedColumn<String> matchedCategoryId =
+      GeneratedColumn<String>('matched_category_id', aliasedName, true,
+          type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _fromAccountIdMeta =
+      const VerificationMeta('fromAccountId');
+  @override
+  late final GeneratedColumn<String> fromAccountId = GeneratedColumn<String>(
+      'from_account_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+      'status', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('pending'));
+  static const VerificationMeta _postedTransactionIdMeta =
+      const VerificationMeta('postedTransactionId');
+  @override
+  late final GeneratedColumn<String> postedTransactionId =
+      GeneratedColumn<String>('posted_transaction_id', aliasedName, true,
+          type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _dedupKeyMeta =
+      const VerificationMeta('dedupKey');
+  @override
+  late final GeneratedColumn<String> dedupKey = GeneratedColumn<String>(
+      'dedup_key', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> receivedAt =
+      GeneratedColumn<int>('received_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $CapturedNotificationsTable.$converterreceivedAt);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>('created_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $CapturedNotificationsTable.$convertercreatedAt);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>('updated_at', aliasedName, false,
+              type: DriftSqlType.int, requiredDuringInsert: true)
+          .withConverter<DateTime>(
+              $CapturedNotificationsTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        sourceType,
+        packageName,
+        appTitle,
+        rawText,
+        detectedTxType,
+        amountMinor,
+        currency,
+        merchant,
+        matchedAccountId,
+        matchedCategoryId,
+        fromAccountId,
+        status,
+        postedTransactionId,
+        dedupKey,
+        receivedAt,
+        createdAt,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'captured_notifications';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<CapturedNotificationRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('source_type')) {
+      context.handle(
+          _sourceTypeMeta,
+          sourceType.isAcceptableOrUnknown(
+              data['source_type']!, _sourceTypeMeta));
+    } else if (isInserting) {
+      context.missing(_sourceTypeMeta);
+    }
+    if (data.containsKey('package_name')) {
+      context.handle(
+          _packageNameMeta,
+          packageName.isAcceptableOrUnknown(
+              data['package_name']!, _packageNameMeta));
+    }
+    if (data.containsKey('app_title')) {
+      context.handle(_appTitleMeta,
+          appTitle.isAcceptableOrUnknown(data['app_title']!, _appTitleMeta));
+    }
+    if (data.containsKey('raw_text')) {
+      context.handle(_rawTextMeta,
+          rawText.isAcceptableOrUnknown(data['raw_text']!, _rawTextMeta));
+    } else if (isInserting) {
+      context.missing(_rawTextMeta);
+    }
+    if (data.containsKey('detected_tx_type')) {
+      context.handle(
+          _detectedTxTypeMeta,
+          detectedTxType.isAcceptableOrUnknown(
+              data['detected_tx_type']!, _detectedTxTypeMeta));
+    } else if (isInserting) {
+      context.missing(_detectedTxTypeMeta);
+    }
+    if (data.containsKey('amount_minor')) {
+      context.handle(
+          _amountMinorMeta,
+          amountMinor.isAcceptableOrUnknown(
+              data['amount_minor']!, _amountMinorMeta));
+    } else if (isInserting) {
+      context.missing(_amountMinorMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(_currencyMeta,
+          currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta));
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('merchant')) {
+      context.handle(_merchantMeta,
+          merchant.isAcceptableOrUnknown(data['merchant']!, _merchantMeta));
+    }
+    if (data.containsKey('matched_account_id')) {
+      context.handle(
+          _matchedAccountIdMeta,
+          matchedAccountId.isAcceptableOrUnknown(
+              data['matched_account_id']!, _matchedAccountIdMeta));
+    }
+    if (data.containsKey('matched_category_id')) {
+      context.handle(
+          _matchedCategoryIdMeta,
+          matchedCategoryId.isAcceptableOrUnknown(
+              data['matched_category_id']!, _matchedCategoryIdMeta));
+    }
+    if (data.containsKey('from_account_id')) {
+      context.handle(
+          _fromAccountIdMeta,
+          fromAccountId.isAcceptableOrUnknown(
+              data['from_account_id']!, _fromAccountIdMeta));
+    }
+    if (data.containsKey('status')) {
+      context.handle(_statusMeta,
+          status.isAcceptableOrUnknown(data['status']!, _statusMeta));
+    }
+    if (data.containsKey('posted_transaction_id')) {
+      context.handle(
+          _postedTransactionIdMeta,
+          postedTransactionId.isAcceptableOrUnknown(
+              data['posted_transaction_id']!, _postedTransactionIdMeta));
+    }
+    if (data.containsKey('dedup_key')) {
+      context.handle(_dedupKeyMeta,
+          dedupKey.isAcceptableOrUnknown(data['dedup_key']!, _dedupKeyMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CapturedNotificationRow map(Map<String, dynamic> data,
+      {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CapturedNotificationRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      sourceType: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}source_type'])!,
+      packageName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}package_name']),
+      appTitle: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}app_title']),
+      rawText: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}raw_text'])!,
+      detectedTxType: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}detected_tx_type'])!,
+      amountMinor: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}amount_minor'])!,
+      currency: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}currency'])!,
+      merchant: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}merchant'])!,
+      matchedAccountId: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}matched_account_id']),
+      matchedCategoryId: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}matched_category_id']),
+      fromAccountId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}from_account_id']),
+      status: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}status'])!,
+      postedTransactionId: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}posted_transaction_id']),
+      dedupKey: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}dedup_key']),
+      receivedAt: $CapturedNotificationsTable.$converterreceivedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}received_at'])!),
+      createdAt: $CapturedNotificationsTable.$convertercreatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!),
+      updatedAt: $CapturedNotificationsTable.$converterupdatedAt.fromSql(
+          attachedDatabase.typeMapping
+              .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!),
+    );
+  }
+
+  @override
+  $CapturedNotificationsTable createAlias(String alias) {
+    return $CapturedNotificationsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $converterreceivedAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const EpochMillisConverter();
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const EpochMillisConverter();
+}
+
+class CapturedNotificationRow extends DataClass
+    implements Insertable<CapturedNotificationRow> {
+  final String id;
+
+  /// One of: 'android_notification', 'paste', 'share'.
+  final String sourceType;
+  final String? packageName;
+  final String? appTitle;
+  final String rawText;
+
+  /// One of: 'withdrawal', 'deposit', 'top_up', 'account_transfer'.
+  final String detectedTxType;
+  final int amountMinor;
+  final String currency;
+  final String merchant;
+  final String? matchedAccountId;
+  final String? matchedCategoryId;
+  final String? fromAccountId;
+
+  /// One of: 'pending', 'posted', 'ignored'.
+  final String status;
+  final String? postedTransactionId;
+  final String? dedupKey;
+  final DateTime receivedAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const CapturedNotificationRow(
+      {required this.id,
+      required this.sourceType,
+      this.packageName,
+      this.appTitle,
+      required this.rawText,
+      required this.detectedTxType,
+      required this.amountMinor,
+      required this.currency,
+      required this.merchant,
+      this.matchedAccountId,
+      this.matchedCategoryId,
+      this.fromAccountId,
+      required this.status,
+      this.postedTransactionId,
+      this.dedupKey,
+      required this.receivedAt,
+      required this.createdAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['source_type'] = Variable<String>(sourceType);
+    if (!nullToAbsent || packageName != null) {
+      map['package_name'] = Variable<String>(packageName);
+    }
+    if (!nullToAbsent || appTitle != null) {
+      map['app_title'] = Variable<String>(appTitle);
+    }
+    map['raw_text'] = Variable<String>(rawText);
+    map['detected_tx_type'] = Variable<String>(detectedTxType);
+    map['amount_minor'] = Variable<int>(amountMinor);
+    map['currency'] = Variable<String>(currency);
+    map['merchant'] = Variable<String>(merchant);
+    if (!nullToAbsent || matchedAccountId != null) {
+      map['matched_account_id'] = Variable<String>(matchedAccountId);
+    }
+    if (!nullToAbsent || matchedCategoryId != null) {
+      map['matched_category_id'] = Variable<String>(matchedCategoryId);
+    }
+    if (!nullToAbsent || fromAccountId != null) {
+      map['from_account_id'] = Variable<String>(fromAccountId);
+    }
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || postedTransactionId != null) {
+      map['posted_transaction_id'] = Variable<String>(postedTransactionId);
+    }
+    if (!nullToAbsent || dedupKey != null) {
+      map['dedup_key'] = Variable<String>(dedupKey);
+    }
+    {
+      map['received_at'] = Variable<int>(
+          $CapturedNotificationsTable.$converterreceivedAt.toSql(receivedAt));
+    }
+    {
+      map['created_at'] = Variable<int>(
+          $CapturedNotificationsTable.$convertercreatedAt.toSql(createdAt));
+    }
+    {
+      map['updated_at'] = Variable<int>(
+          $CapturedNotificationsTable.$converterupdatedAt.toSql(updatedAt));
+    }
+    return map;
+  }
+
+  CapturedNotificationsCompanion toCompanion(bool nullToAbsent) {
+    return CapturedNotificationsCompanion(
+      id: Value(id),
+      sourceType: Value(sourceType),
+      packageName: packageName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(packageName),
+      appTitle: appTitle == null && nullToAbsent
+          ? const Value.absent()
+          : Value(appTitle),
+      rawText: Value(rawText),
+      detectedTxType: Value(detectedTxType),
+      amountMinor: Value(amountMinor),
+      currency: Value(currency),
+      merchant: Value(merchant),
+      matchedAccountId: matchedAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(matchedAccountId),
+      matchedCategoryId: matchedCategoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(matchedCategoryId),
+      fromAccountId: fromAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fromAccountId),
+      status: Value(status),
+      postedTransactionId: postedTransactionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(postedTransactionId),
+      dedupKey: dedupKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dedupKey),
+      receivedAt: Value(receivedAt),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CapturedNotificationRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CapturedNotificationRow(
+      id: serializer.fromJson<String>(json['id']),
+      sourceType: serializer.fromJson<String>(json['sourceType']),
+      packageName: serializer.fromJson<String?>(json['packageName']),
+      appTitle: serializer.fromJson<String?>(json['appTitle']),
+      rawText: serializer.fromJson<String>(json['rawText']),
+      detectedTxType: serializer.fromJson<String>(json['detectedTxType']),
+      amountMinor: serializer.fromJson<int>(json['amountMinor']),
+      currency: serializer.fromJson<String>(json['currency']),
+      merchant: serializer.fromJson<String>(json['merchant']),
+      matchedAccountId: serializer.fromJson<String?>(json['matchedAccountId']),
+      matchedCategoryId:
+          serializer.fromJson<String?>(json['matchedCategoryId']),
+      fromAccountId: serializer.fromJson<String?>(json['fromAccountId']),
+      status: serializer.fromJson<String>(json['status']),
+      postedTransactionId:
+          serializer.fromJson<String?>(json['postedTransactionId']),
+      dedupKey: serializer.fromJson<String?>(json['dedupKey']),
+      receivedAt: serializer.fromJson<DateTime>(json['receivedAt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'sourceType': serializer.toJson<String>(sourceType),
+      'packageName': serializer.toJson<String?>(packageName),
+      'appTitle': serializer.toJson<String?>(appTitle),
+      'rawText': serializer.toJson<String>(rawText),
+      'detectedTxType': serializer.toJson<String>(detectedTxType),
+      'amountMinor': serializer.toJson<int>(amountMinor),
+      'currency': serializer.toJson<String>(currency),
+      'merchant': serializer.toJson<String>(merchant),
+      'matchedAccountId': serializer.toJson<String?>(matchedAccountId),
+      'matchedCategoryId': serializer.toJson<String?>(matchedCategoryId),
+      'fromAccountId': serializer.toJson<String?>(fromAccountId),
+      'status': serializer.toJson<String>(status),
+      'postedTransactionId': serializer.toJson<String?>(postedTransactionId),
+      'dedupKey': serializer.toJson<String?>(dedupKey),
+      'receivedAt': serializer.toJson<DateTime>(receivedAt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CapturedNotificationRow copyWith(
+          {String? id,
+          String? sourceType,
+          Value<String?> packageName = const Value.absent(),
+          Value<String?> appTitle = const Value.absent(),
+          String? rawText,
+          String? detectedTxType,
+          int? amountMinor,
+          String? currency,
+          String? merchant,
+          Value<String?> matchedAccountId = const Value.absent(),
+          Value<String?> matchedCategoryId = const Value.absent(),
+          Value<String?> fromAccountId = const Value.absent(),
+          String? status,
+          Value<String?> postedTransactionId = const Value.absent(),
+          Value<String?> dedupKey = const Value.absent(),
+          DateTime? receivedAt,
+          DateTime? createdAt,
+          DateTime? updatedAt}) =>
+      CapturedNotificationRow(
+        id: id ?? this.id,
+        sourceType: sourceType ?? this.sourceType,
+        packageName: packageName.present ? packageName.value : this.packageName,
+        appTitle: appTitle.present ? appTitle.value : this.appTitle,
+        rawText: rawText ?? this.rawText,
+        detectedTxType: detectedTxType ?? this.detectedTxType,
+        amountMinor: amountMinor ?? this.amountMinor,
+        currency: currency ?? this.currency,
+        merchant: merchant ?? this.merchant,
+        matchedAccountId: matchedAccountId.present
+            ? matchedAccountId.value
+            : this.matchedAccountId,
+        matchedCategoryId: matchedCategoryId.present
+            ? matchedCategoryId.value
+            : this.matchedCategoryId,
+        fromAccountId:
+            fromAccountId.present ? fromAccountId.value : this.fromAccountId,
+        status: status ?? this.status,
+        postedTransactionId: postedTransactionId.present
+            ? postedTransactionId.value
+            : this.postedTransactionId,
+        dedupKey: dedupKey.present ? dedupKey.value : this.dedupKey,
+        receivedAt: receivedAt ?? this.receivedAt,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  CapturedNotificationRow copyWithCompanion(
+      CapturedNotificationsCompanion data) {
+    return CapturedNotificationRow(
+      id: data.id.present ? data.id.value : this.id,
+      sourceType:
+          data.sourceType.present ? data.sourceType.value : this.sourceType,
+      packageName:
+          data.packageName.present ? data.packageName.value : this.packageName,
+      appTitle: data.appTitle.present ? data.appTitle.value : this.appTitle,
+      rawText: data.rawText.present ? data.rawText.value : this.rawText,
+      detectedTxType: data.detectedTxType.present
+          ? data.detectedTxType.value
+          : this.detectedTxType,
+      amountMinor:
+          data.amountMinor.present ? data.amountMinor.value : this.amountMinor,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      merchant: data.merchant.present ? data.merchant.value : this.merchant,
+      matchedAccountId: data.matchedAccountId.present
+          ? data.matchedAccountId.value
+          : this.matchedAccountId,
+      matchedCategoryId: data.matchedCategoryId.present
+          ? data.matchedCategoryId.value
+          : this.matchedCategoryId,
+      fromAccountId: data.fromAccountId.present
+          ? data.fromAccountId.value
+          : this.fromAccountId,
+      status: data.status.present ? data.status.value : this.status,
+      postedTransactionId: data.postedTransactionId.present
+          ? data.postedTransactionId.value
+          : this.postedTransactionId,
+      dedupKey: data.dedupKey.present ? data.dedupKey.value : this.dedupKey,
+      receivedAt:
+          data.receivedAt.present ? data.receivedAt.value : this.receivedAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CapturedNotificationRow(')
+          ..write('id: $id, ')
+          ..write('sourceType: $sourceType, ')
+          ..write('packageName: $packageName, ')
+          ..write('appTitle: $appTitle, ')
+          ..write('rawText: $rawText, ')
+          ..write('detectedTxType: $detectedTxType, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('currency: $currency, ')
+          ..write('merchant: $merchant, ')
+          ..write('matchedAccountId: $matchedAccountId, ')
+          ..write('matchedCategoryId: $matchedCategoryId, ')
+          ..write('fromAccountId: $fromAccountId, ')
+          ..write('status: $status, ')
+          ..write('postedTransactionId: $postedTransactionId, ')
+          ..write('dedupKey: $dedupKey, ')
+          ..write('receivedAt: $receivedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      sourceType,
+      packageName,
+      appTitle,
+      rawText,
+      detectedTxType,
+      amountMinor,
+      currency,
+      merchant,
+      matchedAccountId,
+      matchedCategoryId,
+      fromAccountId,
+      status,
+      postedTransactionId,
+      dedupKey,
+      receivedAt,
+      createdAt,
+      updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CapturedNotificationRow &&
+          other.id == this.id &&
+          other.sourceType == this.sourceType &&
+          other.packageName == this.packageName &&
+          other.appTitle == this.appTitle &&
+          other.rawText == this.rawText &&
+          other.detectedTxType == this.detectedTxType &&
+          other.amountMinor == this.amountMinor &&
+          other.currency == this.currency &&
+          other.merchant == this.merchant &&
+          other.matchedAccountId == this.matchedAccountId &&
+          other.matchedCategoryId == this.matchedCategoryId &&
+          other.fromAccountId == this.fromAccountId &&
+          other.status == this.status &&
+          other.postedTransactionId == this.postedTransactionId &&
+          other.dedupKey == this.dedupKey &&
+          other.receivedAt == this.receivedAt &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CapturedNotificationsCompanion
+    extends UpdateCompanion<CapturedNotificationRow> {
+  final Value<String> id;
+  final Value<String> sourceType;
+  final Value<String?> packageName;
+  final Value<String?> appTitle;
+  final Value<String> rawText;
+  final Value<String> detectedTxType;
+  final Value<int> amountMinor;
+  final Value<String> currency;
+  final Value<String> merchant;
+  final Value<String?> matchedAccountId;
+  final Value<String?> matchedCategoryId;
+  final Value<String?> fromAccountId;
+  final Value<String> status;
+  final Value<String?> postedTransactionId;
+  final Value<String?> dedupKey;
+  final Value<DateTime> receivedAt;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const CapturedNotificationsCompanion({
+    this.id = const Value.absent(),
+    this.sourceType = const Value.absent(),
+    this.packageName = const Value.absent(),
+    this.appTitle = const Value.absent(),
+    this.rawText = const Value.absent(),
+    this.detectedTxType = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.merchant = const Value.absent(),
+    this.matchedAccountId = const Value.absent(),
+    this.matchedCategoryId = const Value.absent(),
+    this.fromAccountId = const Value.absent(),
+    this.status = const Value.absent(),
+    this.postedTransactionId = const Value.absent(),
+    this.dedupKey = const Value.absent(),
+    this.receivedAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CapturedNotificationsCompanion.insert({
+    required String id,
+    required String sourceType,
+    this.packageName = const Value.absent(),
+    this.appTitle = const Value.absent(),
+    required String rawText,
+    required String detectedTxType,
+    required int amountMinor,
+    required String currency,
+    this.merchant = const Value.absent(),
+    this.matchedAccountId = const Value.absent(),
+    this.matchedCategoryId = const Value.absent(),
+    this.fromAccountId = const Value.absent(),
+    this.status = const Value.absent(),
+    this.postedTransactionId = const Value.absent(),
+    this.dedupKey = const Value.absent(),
+    required DateTime receivedAt,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        sourceType = Value(sourceType),
+        rawText = Value(rawText),
+        detectedTxType = Value(detectedTxType),
+        amountMinor = Value(amountMinor),
+        currency = Value(currency),
+        receivedAt = Value(receivedAt),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<CapturedNotificationRow> custom({
+    Expression<String>? id,
+    Expression<String>? sourceType,
+    Expression<String>? packageName,
+    Expression<String>? appTitle,
+    Expression<String>? rawText,
+    Expression<String>? detectedTxType,
+    Expression<int>? amountMinor,
+    Expression<String>? currency,
+    Expression<String>? merchant,
+    Expression<String>? matchedAccountId,
+    Expression<String>? matchedCategoryId,
+    Expression<String>? fromAccountId,
+    Expression<String>? status,
+    Expression<String>? postedTransactionId,
+    Expression<String>? dedupKey,
+    Expression<int>? receivedAt,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (sourceType != null) 'source_type': sourceType,
+      if (packageName != null) 'package_name': packageName,
+      if (appTitle != null) 'app_title': appTitle,
+      if (rawText != null) 'raw_text': rawText,
+      if (detectedTxType != null) 'detected_tx_type': detectedTxType,
+      if (amountMinor != null) 'amount_minor': amountMinor,
+      if (currency != null) 'currency': currency,
+      if (merchant != null) 'merchant': merchant,
+      if (matchedAccountId != null) 'matched_account_id': matchedAccountId,
+      if (matchedCategoryId != null) 'matched_category_id': matchedCategoryId,
+      if (fromAccountId != null) 'from_account_id': fromAccountId,
+      if (status != null) 'status': status,
+      if (postedTransactionId != null)
+        'posted_transaction_id': postedTransactionId,
+      if (dedupKey != null) 'dedup_key': dedupKey,
+      if (receivedAt != null) 'received_at': receivedAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CapturedNotificationsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? sourceType,
+      Value<String?>? packageName,
+      Value<String?>? appTitle,
+      Value<String>? rawText,
+      Value<String>? detectedTxType,
+      Value<int>? amountMinor,
+      Value<String>? currency,
+      Value<String>? merchant,
+      Value<String?>? matchedAccountId,
+      Value<String?>? matchedCategoryId,
+      Value<String?>? fromAccountId,
+      Value<String>? status,
+      Value<String?>? postedTransactionId,
+      Value<String?>? dedupKey,
+      Value<DateTime>? receivedAt,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return CapturedNotificationsCompanion(
+      id: id ?? this.id,
+      sourceType: sourceType ?? this.sourceType,
+      packageName: packageName ?? this.packageName,
+      appTitle: appTitle ?? this.appTitle,
+      rawText: rawText ?? this.rawText,
+      detectedTxType: detectedTxType ?? this.detectedTxType,
+      amountMinor: amountMinor ?? this.amountMinor,
+      currency: currency ?? this.currency,
+      merchant: merchant ?? this.merchant,
+      matchedAccountId: matchedAccountId ?? this.matchedAccountId,
+      matchedCategoryId: matchedCategoryId ?? this.matchedCategoryId,
+      fromAccountId: fromAccountId ?? this.fromAccountId,
+      status: status ?? this.status,
+      postedTransactionId: postedTransactionId ?? this.postedTransactionId,
+      dedupKey: dedupKey ?? this.dedupKey,
+      receivedAt: receivedAt ?? this.receivedAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (sourceType.present) {
+      map['source_type'] = Variable<String>(sourceType.value);
+    }
+    if (packageName.present) {
+      map['package_name'] = Variable<String>(packageName.value);
+    }
+    if (appTitle.present) {
+      map['app_title'] = Variable<String>(appTitle.value);
+    }
+    if (rawText.present) {
+      map['raw_text'] = Variable<String>(rawText.value);
+    }
+    if (detectedTxType.present) {
+      map['detected_tx_type'] = Variable<String>(detectedTxType.value);
+    }
+    if (amountMinor.present) {
+      map['amount_minor'] = Variable<int>(amountMinor.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (merchant.present) {
+      map['merchant'] = Variable<String>(merchant.value);
+    }
+    if (matchedAccountId.present) {
+      map['matched_account_id'] = Variable<String>(matchedAccountId.value);
+    }
+    if (matchedCategoryId.present) {
+      map['matched_category_id'] = Variable<String>(matchedCategoryId.value);
+    }
+    if (fromAccountId.present) {
+      map['from_account_id'] = Variable<String>(fromAccountId.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (postedTransactionId.present) {
+      map['posted_transaction_id'] =
+          Variable<String>(postedTransactionId.value);
+    }
+    if (dedupKey.present) {
+      map['dedup_key'] = Variable<String>(dedupKey.value);
+    }
+    if (receivedAt.present) {
+      map['received_at'] = Variable<int>($CapturedNotificationsTable
+          .$converterreceivedAt
+          .toSql(receivedAt.value));
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>($CapturedNotificationsTable
+          .$convertercreatedAt
+          .toSql(createdAt.value));
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>($CapturedNotificationsTable
+          .$converterupdatedAt
+          .toSql(updatedAt.value));
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CapturedNotificationsCompanion(')
+          ..write('id: $id, ')
+          ..write('sourceType: $sourceType, ')
+          ..write('packageName: $packageName, ')
+          ..write('appTitle: $appTitle, ')
+          ..write('rawText: $rawText, ')
+          ..write('detectedTxType: $detectedTxType, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('currency: $currency, ')
+          ..write('merchant: $merchant, ')
+          ..write('matchedAccountId: $matchedAccountId, ')
+          ..write('matchedCategoryId: $matchedCategoryId, ')
+          ..write('fromAccountId: $fromAccountId, ')
+          ..write('status: $status, ')
+          ..write('postedTransactionId: $postedTransactionId, ')
+          ..write('dedupKey: $dedupKey, ')
+          ..write('receivedAt: $receivedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -7311,6 +9098,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $RecurringWorkflowsTable(this);
   late final $RecurringWorkflowStepsTable recurringWorkflowSteps =
       $RecurringWorkflowStepsTable(this);
+  late final $CaptureAccountRulesTable captureAccountRules =
+      $CaptureAccountRulesTable(this);
+  late final $CaptureCategoryRulesTable captureCategoryRules =
+      $CaptureCategoryRulesTable(this);
+  late final $CapturedNotificationsTable capturedNotifications =
+      $CapturedNotificationsTable(this);
   late final AccountDao accountDao = AccountDao(this as AppDatabase);
   late final CategoryDao categoryDao = CategoryDao(this as AppDatabase);
   late final InvestmentDao investmentDao = InvestmentDao(this as AppDatabase);
@@ -7320,6 +9113,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final SegregatedAnalyticsDao segregatedAnalyticsDao =
       SegregatedAnalyticsDao(this as AppDatabase);
   late final RecurringDao recurringDao = RecurringDao(this as AppDatabase);
+  late final AutoCaptureDao autoCaptureDao =
+      AutoCaptureDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7337,7 +9132,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         splitTemplateItems,
         appSettings,
         recurringWorkflows,
-        recurringWorkflowSteps
+        recurringWorkflowSteps,
+        captureAccountRules,
+        captureCategoryRules,
+        capturedNotifications
       ];
 }
 
@@ -7345,6 +9143,7 @@ typedef $$AccountsTableCreateCompanionBuilder = AccountsCompanion Function({
   required String id,
   required String name,
   required String accountType,
+  Value<String> subtype,
   required String currency,
   Value<String?> icon,
   Value<String?> colorHex,
@@ -7358,6 +9157,7 @@ typedef $$AccountsTableUpdateCompanionBuilder = AccountsCompanion Function({
   Value<String> id,
   Value<String> name,
   Value<String> accountType,
+  Value<String> subtype,
   Value<String> currency,
   Value<String?> icon,
   Value<String?> colorHex,
@@ -7385,6 +9185,9 @@ class $$AccountsTableFilterComposer
 
   ColumnFilters<String> get accountType => $composableBuilder(
       column: $table.accountType, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get subtype => $composableBuilder(
+      column: $table.subtype, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get currency => $composableBuilder(
       column: $table.currency, builder: (column) => ColumnFilters(column));
@@ -7430,6 +9233,9 @@ class $$AccountsTableOrderingComposer
   ColumnOrderings<String> get accountType => $composableBuilder(
       column: $table.accountType, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get subtype => $composableBuilder(
+      column: $table.subtype, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get currency => $composableBuilder(
       column: $table.currency, builder: (column) => ColumnOrderings(column));
 
@@ -7469,6 +9275,9 @@ class $$AccountsTableAnnotationComposer
 
   GeneratedColumn<String> get accountType => $composableBuilder(
       column: $table.accountType, builder: (column) => column);
+
+  GeneratedColumn<String> get subtype =>
+      $composableBuilder(column: $table.subtype, builder: (column) => column);
 
   GeneratedColumn<String> get currency =>
       $composableBuilder(column: $table.currency, builder: (column) => column);
@@ -7518,6 +9327,7 @@ class $$AccountsTableTableManager extends RootTableManager<
             Value<String> id = const Value.absent(),
             Value<String> name = const Value.absent(),
             Value<String> accountType = const Value.absent(),
+            Value<String> subtype = const Value.absent(),
             Value<String> currency = const Value.absent(),
             Value<String?> icon = const Value.absent(),
             Value<String?> colorHex = const Value.absent(),
@@ -7531,6 +9341,7 @@ class $$AccountsTableTableManager extends RootTableManager<
             id: id,
             name: name,
             accountType: accountType,
+            subtype: subtype,
             currency: currency,
             icon: icon,
             colorHex: colorHex,
@@ -7544,6 +9355,7 @@ class $$AccountsTableTableManager extends RootTableManager<
             required String id,
             required String name,
             required String accountType,
+            Value<String> subtype = const Value.absent(),
             required String currency,
             Value<String?> icon = const Value.absent(),
             Value<String?> colorHex = const Value.absent(),
@@ -7557,6 +9369,7 @@ class $$AccountsTableTableManager extends RootTableManager<
             id: id,
             name: name,
             accountType: accountType,
+            subtype: subtype,
             currency: currency,
             icon: icon,
             colorHex: colorHex,
@@ -10779,6 +12592,840 @@ typedef $$RecurringWorkflowStepsTableProcessedTableManager
         ),
         RecurringWorkflowStepRow,
         PrefetchHooks Function()>;
+typedef $$CaptureAccountRulesTableCreateCompanionBuilder
+    = CaptureAccountRulesCompanion Function({
+  required String id,
+  required String aliasPattern,
+  Value<String> matchTarget,
+  required String accountId,
+  Value<int> priority,
+  Value<bool> isActive,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$CaptureAccountRulesTableUpdateCompanionBuilder
+    = CaptureAccountRulesCompanion Function({
+  Value<String> id,
+  Value<String> aliasPattern,
+  Value<String> matchTarget,
+  Value<String> accountId,
+  Value<int> priority,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$CaptureAccountRulesTableFilterComposer
+    extends Composer<_$AppDatabase, $CaptureAccountRulesTable> {
+  $$CaptureAccountRulesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get aliasPattern => $composableBuilder(
+      column: $table.aliasPattern, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get matchTarget => $composableBuilder(
+      column: $table.matchTarget, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get priority => $composableBuilder(
+      column: $table.priority, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+          column: $table.createdAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+          column: $table.updatedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$CaptureAccountRulesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CaptureAccountRulesTable> {
+  $$CaptureAccountRulesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get aliasPattern => $composableBuilder(
+      column: $table.aliasPattern,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get matchTarget => $composableBuilder(
+      column: $table.matchTarget, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get accountId => $composableBuilder(
+      column: $table.accountId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get priority => $composableBuilder(
+      column: $table.priority, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CaptureAccountRulesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CaptureAccountRulesTable> {
+  $$CaptureAccountRulesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get aliasPattern => $composableBuilder(
+      column: $table.aliasPattern, builder: (column) => column);
+
+  GeneratedColumn<String> get matchTarget => $composableBuilder(
+      column: $table.matchTarget, builder: (column) => column);
+
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<int> get priority =>
+      $composableBuilder(column: $table.priority, builder: (column) => column);
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$CaptureAccountRulesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $CaptureAccountRulesTable,
+    CaptureAccountRuleRow,
+    $$CaptureAccountRulesTableFilterComposer,
+    $$CaptureAccountRulesTableOrderingComposer,
+    $$CaptureAccountRulesTableAnnotationComposer,
+    $$CaptureAccountRulesTableCreateCompanionBuilder,
+    $$CaptureAccountRulesTableUpdateCompanionBuilder,
+    (
+      CaptureAccountRuleRow,
+      BaseReferences<_$AppDatabase, $CaptureAccountRulesTable,
+          CaptureAccountRuleRow>
+    ),
+    CaptureAccountRuleRow,
+    PrefetchHooks Function()> {
+  $$CaptureAccountRulesTableTableManager(
+      _$AppDatabase db, $CaptureAccountRulesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CaptureAccountRulesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CaptureAccountRulesTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CaptureAccountRulesTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> aliasPattern = const Value.absent(),
+            Value<String> matchTarget = const Value.absent(),
+            Value<String> accountId = const Value.absent(),
+            Value<int> priority = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CaptureAccountRulesCompanion(
+            id: id,
+            aliasPattern: aliasPattern,
+            matchTarget: matchTarget,
+            accountId: accountId,
+            priority: priority,
+            isActive: isActive,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String aliasPattern,
+            Value<String> matchTarget = const Value.absent(),
+            required String accountId,
+            Value<int> priority = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            required DateTime createdAt,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CaptureAccountRulesCompanion.insert(
+            id: id,
+            aliasPattern: aliasPattern,
+            matchTarget: matchTarget,
+            accountId: accountId,
+            priority: priority,
+            isActive: isActive,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$CaptureAccountRulesTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $CaptureAccountRulesTable,
+    CaptureAccountRuleRow,
+    $$CaptureAccountRulesTableFilterComposer,
+    $$CaptureAccountRulesTableOrderingComposer,
+    $$CaptureAccountRulesTableAnnotationComposer,
+    $$CaptureAccountRulesTableCreateCompanionBuilder,
+    $$CaptureAccountRulesTableUpdateCompanionBuilder,
+    (
+      CaptureAccountRuleRow,
+      BaseReferences<_$AppDatabase, $CaptureAccountRulesTable,
+          CaptureAccountRuleRow>
+    ),
+    CaptureAccountRuleRow,
+    PrefetchHooks Function()>;
+typedef $$CaptureCategoryRulesTableCreateCompanionBuilder
+    = CaptureCategoryRulesCompanion Function({
+  required String id,
+  required String keywordPattern,
+  required String categoryId,
+  Value<int> priority,
+  Value<bool> isActive,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$CaptureCategoryRulesTableUpdateCompanionBuilder
+    = CaptureCategoryRulesCompanion Function({
+  Value<String> id,
+  Value<String> keywordPattern,
+  Value<String> categoryId,
+  Value<int> priority,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$CaptureCategoryRulesTableFilterComposer
+    extends Composer<_$AppDatabase, $CaptureCategoryRulesTable> {
+  $$CaptureCategoryRulesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get keywordPattern => $composableBuilder(
+      column: $table.keywordPattern,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get priority => $composableBuilder(
+      column: $table.priority, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+          column: $table.createdAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+          column: $table.updatedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$CaptureCategoryRulesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CaptureCategoryRulesTable> {
+  $$CaptureCategoryRulesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get keywordPattern => $composableBuilder(
+      column: $table.keywordPattern,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get priority => $composableBuilder(
+      column: $table.priority, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+      column: $table.isActive, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CaptureCategoryRulesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CaptureCategoryRulesTable> {
+  $$CaptureCategoryRulesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get keywordPattern => $composableBuilder(
+      column: $table.keywordPattern, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+      column: $table.categoryId, builder: (column) => column);
+
+  GeneratedColumn<int> get priority =>
+      $composableBuilder(column: $table.priority, builder: (column) => column);
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$CaptureCategoryRulesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $CaptureCategoryRulesTable,
+    CaptureCategoryRuleRow,
+    $$CaptureCategoryRulesTableFilterComposer,
+    $$CaptureCategoryRulesTableOrderingComposer,
+    $$CaptureCategoryRulesTableAnnotationComposer,
+    $$CaptureCategoryRulesTableCreateCompanionBuilder,
+    $$CaptureCategoryRulesTableUpdateCompanionBuilder,
+    (
+      CaptureCategoryRuleRow,
+      BaseReferences<_$AppDatabase, $CaptureCategoryRulesTable,
+          CaptureCategoryRuleRow>
+    ),
+    CaptureCategoryRuleRow,
+    PrefetchHooks Function()> {
+  $$CaptureCategoryRulesTableTableManager(
+      _$AppDatabase db, $CaptureCategoryRulesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CaptureCategoryRulesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CaptureCategoryRulesTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CaptureCategoryRulesTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> keywordPattern = const Value.absent(),
+            Value<String> categoryId = const Value.absent(),
+            Value<int> priority = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CaptureCategoryRulesCompanion(
+            id: id,
+            keywordPattern: keywordPattern,
+            categoryId: categoryId,
+            priority: priority,
+            isActive: isActive,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String keywordPattern,
+            required String categoryId,
+            Value<int> priority = const Value.absent(),
+            Value<bool> isActive = const Value.absent(),
+            required DateTime createdAt,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CaptureCategoryRulesCompanion.insert(
+            id: id,
+            keywordPattern: keywordPattern,
+            categoryId: categoryId,
+            priority: priority,
+            isActive: isActive,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$CaptureCategoryRulesTableProcessedTableManager
+    = ProcessedTableManager<
+        _$AppDatabase,
+        $CaptureCategoryRulesTable,
+        CaptureCategoryRuleRow,
+        $$CaptureCategoryRulesTableFilterComposer,
+        $$CaptureCategoryRulesTableOrderingComposer,
+        $$CaptureCategoryRulesTableAnnotationComposer,
+        $$CaptureCategoryRulesTableCreateCompanionBuilder,
+        $$CaptureCategoryRulesTableUpdateCompanionBuilder,
+        (
+          CaptureCategoryRuleRow,
+          BaseReferences<_$AppDatabase, $CaptureCategoryRulesTable,
+              CaptureCategoryRuleRow>
+        ),
+        CaptureCategoryRuleRow,
+        PrefetchHooks Function()>;
+typedef $$CapturedNotificationsTableCreateCompanionBuilder
+    = CapturedNotificationsCompanion Function({
+  required String id,
+  required String sourceType,
+  Value<String?> packageName,
+  Value<String?> appTitle,
+  required String rawText,
+  required String detectedTxType,
+  required int amountMinor,
+  required String currency,
+  Value<String> merchant,
+  Value<String?> matchedAccountId,
+  Value<String?> matchedCategoryId,
+  Value<String?> fromAccountId,
+  Value<String> status,
+  Value<String?> postedTransactionId,
+  Value<String?> dedupKey,
+  required DateTime receivedAt,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$CapturedNotificationsTableUpdateCompanionBuilder
+    = CapturedNotificationsCompanion Function({
+  Value<String> id,
+  Value<String> sourceType,
+  Value<String?> packageName,
+  Value<String?> appTitle,
+  Value<String> rawText,
+  Value<String> detectedTxType,
+  Value<int> amountMinor,
+  Value<String> currency,
+  Value<String> merchant,
+  Value<String?> matchedAccountId,
+  Value<String?> matchedCategoryId,
+  Value<String?> fromAccountId,
+  Value<String> status,
+  Value<String?> postedTransactionId,
+  Value<String?> dedupKey,
+  Value<DateTime> receivedAt,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$CapturedNotificationsTableFilterComposer
+    extends Composer<_$AppDatabase, $CapturedNotificationsTable> {
+  $$CapturedNotificationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get sourceType => $composableBuilder(
+      column: $table.sourceType, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get packageName => $composableBuilder(
+      column: $table.packageName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get appTitle => $composableBuilder(
+      column: $table.appTitle, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get rawText => $composableBuilder(
+      column: $table.rawText, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get detectedTxType => $composableBuilder(
+      column: $table.detectedTxType,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get amountMinor => $composableBuilder(
+      column: $table.amountMinor, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get merchant => $composableBuilder(
+      column: $table.merchant, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get matchedAccountId => $composableBuilder(
+      column: $table.matchedAccountId,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get matchedCategoryId => $composableBuilder(
+      column: $table.matchedCategoryId,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get fromAccountId => $composableBuilder(
+      column: $table.fromAccountId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get postedTransactionId => $composableBuilder(
+      column: $table.postedTransactionId,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get dedupKey => $composableBuilder(
+      column: $table.dedupKey, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get receivedAt =>
+      $composableBuilder(
+          column: $table.receivedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+          column: $table.createdAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+          column: $table.updatedAt,
+          builder: (column) => ColumnWithTypeConverterFilters(column));
+}
+
+class $$CapturedNotificationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CapturedNotificationsTable> {
+  $$CapturedNotificationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get sourceType => $composableBuilder(
+      column: $table.sourceType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get packageName => $composableBuilder(
+      column: $table.packageName, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get appTitle => $composableBuilder(
+      column: $table.appTitle, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get rawText => $composableBuilder(
+      column: $table.rawText, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get detectedTxType => $composableBuilder(
+      column: $table.detectedTxType,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get amountMinor => $composableBuilder(
+      column: $table.amountMinor, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+      column: $table.currency, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get merchant => $composableBuilder(
+      column: $table.merchant, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get matchedAccountId => $composableBuilder(
+      column: $table.matchedAccountId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get matchedCategoryId => $composableBuilder(
+      column: $table.matchedCategoryId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get fromAccountId => $composableBuilder(
+      column: $table.fromAccountId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get postedTransactionId => $composableBuilder(
+      column: $table.postedTransactionId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get dedupKey => $composableBuilder(
+      column: $table.dedupKey, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get receivedAt => $composableBuilder(
+      column: $table.receivedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CapturedNotificationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CapturedNotificationsTable> {
+  $$CapturedNotificationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get sourceType => $composableBuilder(
+      column: $table.sourceType, builder: (column) => column);
+
+  GeneratedColumn<String> get packageName => $composableBuilder(
+      column: $table.packageName, builder: (column) => column);
+
+  GeneratedColumn<String> get appTitle =>
+      $composableBuilder(column: $table.appTitle, builder: (column) => column);
+
+  GeneratedColumn<String> get rawText =>
+      $composableBuilder(column: $table.rawText, builder: (column) => column);
+
+  GeneratedColumn<String> get detectedTxType => $composableBuilder(
+      column: $table.detectedTxType, builder: (column) => column);
+
+  GeneratedColumn<int> get amountMinor => $composableBuilder(
+      column: $table.amountMinor, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<String> get merchant =>
+      $composableBuilder(column: $table.merchant, builder: (column) => column);
+
+  GeneratedColumn<String> get matchedAccountId => $composableBuilder(
+      column: $table.matchedAccountId, builder: (column) => column);
+
+  GeneratedColumn<String> get matchedCategoryId => $composableBuilder(
+      column: $table.matchedCategoryId, builder: (column) => column);
+
+  GeneratedColumn<String> get fromAccountId => $composableBuilder(
+      column: $table.fromAccountId, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get postedTransactionId => $composableBuilder(
+      column: $table.postedTransactionId, builder: (column) => column);
+
+  GeneratedColumn<String> get dedupKey =>
+      $composableBuilder(column: $table.dedupKey, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get receivedAt =>
+      $composableBuilder(
+          column: $table.receivedAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$CapturedNotificationsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $CapturedNotificationsTable,
+    CapturedNotificationRow,
+    $$CapturedNotificationsTableFilterComposer,
+    $$CapturedNotificationsTableOrderingComposer,
+    $$CapturedNotificationsTableAnnotationComposer,
+    $$CapturedNotificationsTableCreateCompanionBuilder,
+    $$CapturedNotificationsTableUpdateCompanionBuilder,
+    (
+      CapturedNotificationRow,
+      BaseReferences<_$AppDatabase, $CapturedNotificationsTable,
+          CapturedNotificationRow>
+    ),
+    CapturedNotificationRow,
+    PrefetchHooks Function()> {
+  $$CapturedNotificationsTableTableManager(
+      _$AppDatabase db, $CapturedNotificationsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CapturedNotificationsTableFilterComposer(
+                  $db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CapturedNotificationsTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CapturedNotificationsTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> sourceType = const Value.absent(),
+            Value<String?> packageName = const Value.absent(),
+            Value<String?> appTitle = const Value.absent(),
+            Value<String> rawText = const Value.absent(),
+            Value<String> detectedTxType = const Value.absent(),
+            Value<int> amountMinor = const Value.absent(),
+            Value<String> currency = const Value.absent(),
+            Value<String> merchant = const Value.absent(),
+            Value<String?> matchedAccountId = const Value.absent(),
+            Value<String?> matchedCategoryId = const Value.absent(),
+            Value<String?> fromAccountId = const Value.absent(),
+            Value<String> status = const Value.absent(),
+            Value<String?> postedTransactionId = const Value.absent(),
+            Value<String?> dedupKey = const Value.absent(),
+            Value<DateTime> receivedAt = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CapturedNotificationsCompanion(
+            id: id,
+            sourceType: sourceType,
+            packageName: packageName,
+            appTitle: appTitle,
+            rawText: rawText,
+            detectedTxType: detectedTxType,
+            amountMinor: amountMinor,
+            currency: currency,
+            merchant: merchant,
+            matchedAccountId: matchedAccountId,
+            matchedCategoryId: matchedCategoryId,
+            fromAccountId: fromAccountId,
+            status: status,
+            postedTransactionId: postedTransactionId,
+            dedupKey: dedupKey,
+            receivedAt: receivedAt,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String sourceType,
+            Value<String?> packageName = const Value.absent(),
+            Value<String?> appTitle = const Value.absent(),
+            required String rawText,
+            required String detectedTxType,
+            required int amountMinor,
+            required String currency,
+            Value<String> merchant = const Value.absent(),
+            Value<String?> matchedAccountId = const Value.absent(),
+            Value<String?> matchedCategoryId = const Value.absent(),
+            Value<String?> fromAccountId = const Value.absent(),
+            Value<String> status = const Value.absent(),
+            Value<String?> postedTransactionId = const Value.absent(),
+            Value<String?> dedupKey = const Value.absent(),
+            required DateTime receivedAt,
+            required DateTime createdAt,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CapturedNotificationsCompanion.insert(
+            id: id,
+            sourceType: sourceType,
+            packageName: packageName,
+            appTitle: appTitle,
+            rawText: rawText,
+            detectedTxType: detectedTxType,
+            amountMinor: amountMinor,
+            currency: currency,
+            merchant: merchant,
+            matchedAccountId: matchedAccountId,
+            matchedCategoryId: matchedCategoryId,
+            fromAccountId: fromAccountId,
+            status: status,
+            postedTransactionId: postedTransactionId,
+            dedupKey: dedupKey,
+            receivedAt: receivedAt,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$CapturedNotificationsTableProcessedTableManager
+    = ProcessedTableManager<
+        _$AppDatabase,
+        $CapturedNotificationsTable,
+        CapturedNotificationRow,
+        $$CapturedNotificationsTableFilterComposer,
+        $$CapturedNotificationsTableOrderingComposer,
+        $$CapturedNotificationsTableAnnotationComposer,
+        $$CapturedNotificationsTableCreateCompanionBuilder,
+        $$CapturedNotificationsTableUpdateCompanionBuilder,
+        (
+          CapturedNotificationRow,
+          BaseReferences<_$AppDatabase, $CapturedNotificationsTable,
+              CapturedNotificationRow>
+        ),
+        CapturedNotificationRow,
+        PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -10810,4 +13457,10 @@ class $AppDatabaseManager {
   $$RecurringWorkflowStepsTableTableManager get recurringWorkflowSteps =>
       $$RecurringWorkflowStepsTableTableManager(
           _db, _db.recurringWorkflowSteps);
+  $$CaptureAccountRulesTableTableManager get captureAccountRules =>
+      $$CaptureAccountRulesTableTableManager(_db, _db.captureAccountRules);
+  $$CaptureCategoryRulesTableTableManager get captureCategoryRules =>
+      $$CaptureCategoryRulesTableTableManager(_db, _db.captureCategoryRules);
+  $$CapturedNotificationsTableTableManager get capturedNotifications =>
+      $$CapturedNotificationsTableTableManager(_db, _db.capturedNotifications);
 }

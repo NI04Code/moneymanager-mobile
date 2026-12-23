@@ -187,7 +187,7 @@ void main() {
   test('supports monthly_budget_cap and schema v3 workspace/nullable category rules',
       () async {
     final now = DateTime.now().toUtc();
-    expect(db.schemaVersion, 9);
+    expect(db.schemaVersion, 10);
 
     await db.into(db.categories).insert(
           CategoriesCompanion.insert(
@@ -1206,6 +1206,94 @@ void main() {
     expect(dep.assetClass, 'deposito');
     expect(dep.interestRateBps, 450);
     expect(dep.maturityDate, maturity);
+
+    final fkViolations =
+        await migratedDb.customSelect('PRAGMA foreign_key_check;').get();
+    expect(fkViolations, isEmpty);
+  });
+
+  test(
+      'onUpgrade v9->v10 adds accounts.subtype and auto-capture tables cleanly without FK violations',
+      () async {
+    final raw = sqlite3.openInMemory();
+    final nowMs = DateTime.utc(2026, 12, 20).millisecondsSinceEpoch;
+    raw.execute('''
+      CREATE TABLE accounts (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        account_type TEXT NOT NULL CHECK (account_type IN ('daily', 'investment')),
+        currency TEXT NOT NULL,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE categories (
+        id TEXT NOT NULL PRIMARY KEY,
+        parent_id TEXT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+        name TEXT NOT NULL,
+        category_type TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 0,
+        icon TEXT NULL,
+        color_hex TEXT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        monthly_budget_cap INTEGER NULL,
+        budget_cap_currency TEXT NOT NULL DEFAULT 'IDR',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE transactions (
+        id TEXT NOT NULL PRIMARY KEY,
+        tx_type TEXT NOT NULL,
+        occurred_at INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        note TEXT NULL,
+        base_currency TEXT NOT NULL,
+        tx_currency TEXT NOT NULL,
+        fx_rate_to_base TEXT NOT NULL,
+        external_ref TEXT NULL,
+        created_at INTEGER NOT NULL
+      );
+      INSERT INTO accounts VALUES ('a-daily', 'BCA', 'daily', 'IDR', NULL, NULL, 0, 0, $nowMs, $nowMs);
+      INSERT INTO accounts VALUES ('a-inv', 'Stockbit', 'investment', 'IDR', NULL, NULL, 0, 0, $nowMs, $nowMs);
+      INSERT INTO categories VALUES ('c-jajan', NULL, 'Jajan', 'expense', 0, NULL, NULL, 0, 0, NULL, 'IDR', $nowMs, $nowMs);
+      PRAGMA user_version = 9;
+    ''');
+
+    final migratedDb = AppDatabase(NativeDatabase.opened(raw));
+    addTearDown(() async => migratedDb.close());
+
+    final accs = await migratedDb.select(migratedDb.accounts).get();
+    final daily = accs.firstWhere((a) => a.id == 'a-daily');
+    final inv = accs.firstWhere((a) => a.id == 'a-inv');
+    expect(daily.subtype, 'other');
+    expect(inv.subtype, 'brokerage');
+
+    final ts = DateTime.utc(2026, 12, 22);
+    await migratedDb.into(migratedDb.captureAccountRules).insert(
+          CaptureAccountRulesCompanion.insert(
+            id: 'r-1',
+            aliasPattern: 'gopay',
+            accountId: 'a-daily',
+            createdAt: ts,
+            updatedAt: ts,
+          ),
+        );
+    await migratedDb.into(migratedDb.captureCategoryRules).insert(
+          CaptureCategoryRulesCompanion.insert(
+            id: 'rc-1',
+            keywordPattern: 'grabfood',
+            categoryId: 'c-jajan',
+            createdAt: ts,
+            updatedAt: ts,
+          ),
+        );
+
+    expect((await migratedDb.select(migratedDb.captureAccountRules).get()).length, 1);
+    expect((await migratedDb.select(migratedDb.captureCategoryRules).get()).length, 1);
 
     final fkViolations =
         await migratedDb.customSelect('PRAGMA foreign_key_check;').get();

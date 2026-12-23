@@ -10,6 +10,7 @@ import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_segmented_control.dart';
 import 'package:moneymanager_mobile/core/utils/currency_input_formatter.dart';
 import 'package:moneymanager_mobile/core/utils/currency_spec.dart';
+import 'package:moneymanager_mobile/features/auto_capture/presentation/screens/capture_inbox_screen.dart';
 import 'package:moneymanager_mobile/features/backup/presentation/widgets/backup_dialogs.dart';
 import 'package:moneymanager_mobile/features/backup/presentation/widgets/google_drive_backup_card.dart';
 import 'package:moneymanager_mobile/features/investments/presentation/screens/asset_registry_screen.dart';
@@ -230,21 +231,42 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const SizedBox(height: AppSpacing.sm),
                   LedgerCard(
                     padding: EdgeInsets.zero,
-                    child: ListTile(
-                      leading: Icon(
-                        Icons.event_repeat_outlined,
-                        color: colors.primary,
-                      ),
-                      title: const Text('Schedule Recurring Records'),
-                      subtitle: const Text(
-                        'Scheduled entries & multi-step batches',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const RecurringWorkflowsScreen(),
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: Icon(
+                            Icons.event_repeat_outlined,
+                            color: colors.primary,
+                          ),
+                          title: const Text('Schedule Recurring Records'),
+                          subtitle: const Text(
+                            'Scheduled entries & multi-step batches',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const RecurringWorkflowsScreen(),
+                            ),
+                          ),
                         ),
-                      ),
+                        Divider(height: 1, thickness: 1, color: colors.outline),
+                        ListTile(
+                          leading: Icon(
+                            Icons.inbox_outlined,
+                            color: colors.primary,
+                          ),
+                          title: const Text('Auto-Capture & Rules'),
+                          subtitle: const Text(
+                            'Notifications, 1-tap Paste, & account/category rules',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const CaptureInboxScreen(),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: AppSpacing.section),

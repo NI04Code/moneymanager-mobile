@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
@@ -7,6 +8,9 @@ import 'package:moneymanager_mobile/core/theme/widgets/ledger_badge.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_card.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/ledger_segmented_control.dart';
 import 'package:moneymanager_mobile/features/accounts/domain/entities/account.dart';
+import 'package:moneymanager_mobile/features/auto_capture/domain/entities/capture_models.dart';
+import 'package:moneymanager_mobile/features/auto_capture/domain/utils/transaction_alert_parser.dart';
+import 'package:moneymanager_mobile/features/auto_capture/presentation/widgets/paste_topup_choice_dialog.dart';
 import 'package:moneymanager_mobile/features/categories/domain/entities/category.dart';
 import 'package:moneymanager_mobile/features/investments/domain/entities/asset.dart';
 import 'package:moneymanager_mobile/features/ledger/domain/entities/ledger_transaction.dart';
@@ -23,17 +27,21 @@ class FastTransactionSheet extends ConsumerStatefulWidget {
     super.key,
     this.initialTransaction,
     this.initialTradeDetail,
+    this.initialRawAlertText,
   });
 
   final LedgerTransaction? initialTransaction;
   final InvestmentTradeDetail? initialTradeDetail;
+  final String? initialRawAlertText;
 
-  static Future<void> show(BuildContext context) {
+  static Future<void> show(BuildContext context, {String? initialRawAlertText}) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => const FastTransactionSheet(),
+      builder: (_) => FastTransactionSheet(
+        initialRawAlertText: initialRawAlertText,
+      ),
     );
   }
 
@@ -63,6 +71,9 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
   InvestmentEntryMode _tradeMode = InvestmentEntryMode.buy;
   AssetClass? _activeTradeAssetClass;
   String? _errorText;
+  ParsedAlertDraft? _pastedDraft;
+  String? _pastedFromAccountId;
+  int _prefillSeq = 0;
 
   @override
   void initState() {
@@ -88,7 +99,97 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
         case TransactionType.balanceAdjustment:
           _tab = _RecordTab.primaryAction;
       }
+    } else if ((widget.initialRawAlertText ?? '').trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _applyAlertText(
+            widget.initialRawAlertText!.trim(),
+            sourceType: CaptureSourceType.share,
+          );
+        }
+      });
     }
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final rawText = data?.text?.trim() ?? '';
+    if (!mounted) return;
+    if (rawText.isEmpty) {
+      setState(() => _errorText = 'Clipboard is empty.');
+      return;
+    }
+    await _applyAlertText(rawText, sourceType: CaptureSourceType.paste);
+  }
+
+  Future<void> _applyAlertText(
+    String rawText, {
+    required CaptureSourceType sourceType,
+  }) async {
+    final baseCurrency = ref.read(baseCurrencyProvider).valueOrNull ?? 'IDR';
+    final rawDraft = TransactionAlertParser.parse(
+      RawIncomingAlert(
+        sourceType: sourceType,
+        rawText: rawText,
+        receivedAt: DateTime.now().toUtc(),
+      ),
+      defaultCurrency: baseCurrency,
+    );
+    if (rawDraft == null) {
+      setState(
+        () => _errorText =
+            'Could not detect a transaction amount from that alert text.',
+      );
+      return;
+    }
+
+    final accRules =
+        ref.read(captureAccountRulesProvider).valueOrNull ?? const [];
+    final catRules =
+        ref.read(captureCategoryRulesProvider).valueOrNull ?? const [];
+    var enriched = TransactionAlertParser.applyRules(
+      draft: rawDraft,
+      accountRules: accRules,
+      categoryRules: catRules,
+    );
+
+    final allAccounts = ref
+            .read(accountsWithBalancesProvider)
+            .valueOrNull
+            ?.map((e) => e.account)
+            .toList(growable: false) ??
+        const <Account>[];
+
+    String? fromAccId;
+    var nextTab = _RecordTab.primaryAction;
+
+    if (enriched.isTopUp && allAccounts.isNotEmpty) {
+      final choice = await showTopUpChoiceDialog(
+        context,
+        draft: enriched,
+        accounts: allAccounts,
+      );
+      if (!mounted || choice == null) return;
+      enriched = enriched.copyWith(matchedAccountId: choice.targetAccountId);
+      if (choice.txType == CapturedTxType.accountTransfer) {
+        nextTab = _RecordTab.move;
+        fromAccId = choice.fromAccountId;
+      } else {
+        nextTab = _RecordTab.inflow;
+      }
+    } else if (enriched.detectedTxType == CapturedTxType.deposit) {
+      nextTab = _RecordTab.inflow;
+    } else {
+      nextTab = _RecordTab.primaryAction;
+    }
+
+    setState(() {
+      _tab = nextTab;
+      _pastedDraft = enriched;
+      _pastedFromAccountId = fromAccId;
+      _prefillSeq++;
+      _errorText = null;
+    });
   }
 
   @override
@@ -180,6 +281,15 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
                     ],
                   ),
                 ),
+                if (!isEditing && !isInvestmentMode)
+                  TextButton.icon(
+                    onPressed: _pasteFromClipboard,
+                    icon: const Icon(
+                      Icons.content_paste_go_outlined,
+                      size: 16,
+                    ),
+                    label: const Text('Paste Alert'),
+                  ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(Icons.close, size: 18),
@@ -314,10 +424,17 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
         );
       }
       return TransferReallocationFormSection(
+        key: ValueKey('move-prefill-$_prefillSeq'),
         accounts: allAccounts,
         preferredFromType:
             isInvestmentMode ? AccountType.investment : AccountType.daily,
         initialTransaction: initial,
+        initialFromAccountId: _pastedFromAccountId,
+        initialToAccountId: _pastedDraft?.matchedAccountId,
+        initialAmountMinor: _pastedDraft?.amountMinor,
+        initialDescription: _pastedDraft?.merchant,
+        initialNote: _pastedDraft?.rawText,
+        initialDate: _pastedDraft?.receivedAt,
         onSubmitted: onSuccess,
         onUpdated: onUpdated,
         onError: onError,
@@ -336,10 +453,17 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
         );
       }
       return DepositFormSection(
+        key: ValueKey('inflow-prefill-$_prefillSeq'),
         accounts: targetAccounts,
         submitLabel:
             isInvestmentMode ? 'Deposit to Brokerage' : 'Record Inflow',
         initialTransaction: initial,
+        initialAccountId: _pastedDraft?.matchedAccountId,
+        initialAmountMinor: _pastedDraft?.amountMinor,
+        initialCurrency: _pastedDraft?.currency,
+        initialDescription: _pastedDraft?.merchant,
+        initialNote: _pastedDraft?.rawText,
+        initialDate: _pastedDraft?.receivedAt,
         onSubmitted: onSuccess,
         onUpdated: onUpdated,
         onError: onError,
@@ -397,11 +521,19 @@ class _FastTransactionSheetState extends ConsumerState<FastTransactionSheet> {
       );
     }
     return SimpleCashFormSection(
+      key: ValueKey('outflow-prefill-$_prefillSeq'),
       isAdjustment: false,
       accounts: cashEditAccounts,
       categories: expenseCategories,
       quickCategories: frequentExpenses,
       initialTransaction: initial,
+      initialAccountId: _pastedDraft?.matchedAccountId,
+      initialCategoryId: _pastedDraft?.matchedCategoryId,
+      initialAmountMinor: _pastedDraft?.amountMinor,
+      initialCurrency: _pastedDraft?.currency,
+      initialDescription: _pastedDraft?.merchant,
+      initialNote: _pastedDraft?.rawText,
+      initialDate: _pastedDraft?.receivedAt,
       onSubmitted: onSuccess,
       onUpdated: onUpdated,
       onError: onError,

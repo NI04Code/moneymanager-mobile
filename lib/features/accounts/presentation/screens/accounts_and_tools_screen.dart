@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:moneymanager_mobile/core/di/domain_providers.dart';
+import 'package:moneymanager_mobile/core/theme/account_icons.dart';
 import 'package:moneymanager_mobile/core/theme/app_colors.dart';
 import 'package:moneymanager_mobile/core/theme/app_tokens.dart';
 import 'package:moneymanager_mobile/core/theme/widgets/app_tab_header.dart';
@@ -392,21 +393,37 @@ class _AccountReconcileCardState extends ConsumerState<_AccountReconcileCard> {
             children: [
               Expanded(
                 flex: 3,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: Text(
-                        acc.name,
-                        style: AppTypography.titleMd(color: colors.onSurface),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Icon(
+                          resolveAccountSubtypeIcon(acc.subtype.dbValue),
+                          size: 16,
+                          color: colors.onSurfaceMuted,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            acc.name,
+                            style: AppTypography.titleMd(color: colors.onSurface),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        LedgerBadge(
+                          label: acc.currency,
+                          variant: LedgerBadgeVariant.neutral,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: AppSpacing.xs),
-                    LedgerBadge(
-                      label: acc.currency,
-                      variant: LedgerBadgeVariant.neutral,
+                    const SizedBox(height: 2),
+                    Text(
+                      acc.subtype.label,
+                      style: AppTypography.labelSm(color: colors.onSurfaceMuted),
                     ),
                   ],
                 ),

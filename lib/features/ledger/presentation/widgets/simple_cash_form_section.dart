@@ -23,6 +23,13 @@ class SimpleCashFormSection extends ConsumerStatefulWidget {
     required this.categories,
     this.quickCategories = const [],
     this.initialTransaction,
+    this.initialAccountId,
+    this.initialCategoryId,
+    this.initialAmountMinor,
+    this.initialCurrency,
+    this.initialDescription,
+    this.initialNote,
+    this.initialDate,
     required this.onSubmitted,
     this.onUpdated,
     required this.onError,
@@ -33,6 +40,13 @@ class SimpleCashFormSection extends ConsumerStatefulWidget {
   final List<Category> categories;
   final List<Category> quickCategories;
   final LedgerTransaction? initialTransaction;
+  final String? initialAccountId;
+  final String? initialCategoryId;
+  final int? initialAmountMinor;
+  final String? initialCurrency;
+  final String? initialDescription;
+  final String? initialNote;
+  final DateTime? initialDate;
   final VoidCallback onSubmitted;
   final ValueChanged<LedgerTransaction>? onUpdated;
   final ValueChanged<String> onError;
@@ -75,10 +89,34 @@ class _SimpleCashFormSectionState extends ConsumerState<SimpleCashFormSection> {
       _memoCtrl.text = initial.note ?? '';
       _selectedDate = initial.occurredAt.toLocal();
     } else {
-      _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
-      _categoryId = widget.categories.isNotEmpty
-          ? widget.categories.first.id
-          : null;
+      _accountId = widget.accounts.any((a) => a.id == widget.initialAccountId)
+          ? widget.initialAccountId
+          : (widget.accounts.isNotEmpty ? widget.accounts.first.id : null);
+      _categoryId =
+          widget.categories.any((c) => c.id == widget.initialCategoryId)
+              ? widget.initialCategoryId
+              : (widget.categories.isNotEmpty ? widget.categories.first.id : null);
+      if (widget.initialAmountMinor != null && widget.initialAmountMinor! > 0) {
+        final cur = widget.initialCurrency ??
+            widget.accounts
+                .cast<Account?>()
+                .firstWhere((a) => a?.id == _accountId, orElse: () => null)
+                ?.currency ??
+            'IDR';
+        _amountCtrl.text = MoneyFormatter.formatEditableMinorUnits(
+          widget.initialAmountMinor!,
+          cur,
+        );
+      }
+      if (widget.initialDescription != null) {
+        _descCtrl.text = widget.initialDescription!;
+      }
+      if (widget.initialNote != null) {
+        _memoCtrl.text = widget.initialNote!;
+      }
+      if (widget.initialDate != null) {
+        _selectedDate = widget.initialDate!.toLocal();
+      }
     }
   }
 

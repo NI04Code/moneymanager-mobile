@@ -15,6 +15,7 @@ abstract interface class AccountRepository {
   Future<Result<Account, Failure>> createAccount({
     required String name,
     required AccountType accountType,
+    AccountSubtype subtype = AccountSubtype.other,
     required String currency,
     String? icon,
     String? colorHex,
@@ -25,6 +26,7 @@ abstract interface class AccountRepository {
     required String id,
     String? name,
     AccountType? accountType,
+    AccountSubtype? subtype,
     String? currency,
     String? icon,
     String? colorHex,

@@ -2,6 +2,7 @@ export 'accounts_table.dart';
 export 'app_settings_table.dart';
 export 'asset_positions_table.dart';
 export 'assets_table.dart';
+export 'capture_tables.dart';
 export 'categories_table.dart';
 export 'fx_rates_table.dart';
 export 'ledger_entries_table.dart';

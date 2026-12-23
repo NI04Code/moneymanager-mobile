@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,11 @@ import 'package:moneymanager_mobile/core/utils/id_generator.dart';
 import 'package:moneymanager_mobile/features/accounts/data/repositories/account_repository_impl.dart';
 import 'package:moneymanager_mobile/features/analytics/data/repositories/daily_analytics_repository_impl.dart';
 import 'package:moneymanager_mobile/features/analytics/data/repositories/investment_analytics_repository_impl.dart';
+import 'package:moneymanager_mobile/features/auto_capture/data/repositories/auto_capture_repository_impl.dart';
+import 'package:moneymanager_mobile/features/auto_capture/data/services/native_alert_capture_bridge.dart';
+import 'package:moneymanager_mobile/features/auto_capture/domain/entities/capture_models.dart';
+import 'package:moneymanager_mobile/features/auto_capture/domain/repositories/auto_capture_repository.dart';
+import 'package:moneymanager_mobile/features/auto_capture/presentation/screens/capture_inbox_screen.dart';
 import 'package:moneymanager_mobile/features/backup/data/datasources/backup_dao.dart';
 import 'package:moneymanager_mobile/features/backup/data/repositories/backup_repository_impl.dart';
 import 'package:moneymanager_mobile/features/backup/data/services/cloud_backup_auto_sync_runner.dart';
@@ -22,6 +28,7 @@ import 'package:moneymanager_mobile/features/categories/data/repositories/catego
 import 'package:moneymanager_mobile/features/investments/data/repositories/investment_repository_impl.dart';
 import 'package:moneymanager_mobile/features/ledger/data/repositories/ledger_repository_impl.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/providers/ui_state_providers.dart';
+import 'package:moneymanager_mobile/features/ledger/presentation/screens/fast_transaction_sheet.dart';
 import 'package:moneymanager_mobile/features/ledger/presentation/screens/home_shell.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/datasources/coingecko_price_provider.dart';
 import 'package:moneymanager_mobile/features/market_sync/data/datasources/eodhd_price_provider.dart';
@@ -108,6 +115,15 @@ Future<void> main() async {
           );
         }),
         appLockServiceProvider.overrideWith((ref) => LocalAuthAppLockService()),
+        autoCaptureRepositoryProvider.overrideWith((ref) {
+          return AutoCaptureRepositoryImpl(
+            ref.watch(appDatabaseProvider).autoCaptureDao,
+            ids,
+          );
+        }),
+        alertCaptureBridgeProvider.overrideWith((ref) {
+          return MethodChannelAlertCaptureBridge();
+        }),
         cloudBackupCoordinatorProvider.overrideWith((ref) {
           final db = ref.watch(appDatabaseProvider);
           final backupRepo = ref.watch(backupRepositoryProvider);
@@ -216,6 +232,8 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
   bool _appliedInitialPrivacy = false;
   bool _runningRecurringCheck = false;
   bool _runningCloudAutoBackup = false;
+  bool _runningCaptureDrain = false;
+  bool _pendingCaptureDrainQueued = false;
 
   @override
   void initState() {
@@ -223,6 +241,10 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final bridge = ref.read(alertCaptureBridgeProvider);
+      bridge?.setIncomingCallback(() {
+        if (mounted) unawaited(_drainIncomingAlerts());
+      });
       unawaited(_initializeLaunchNotifications());
       // Defer background network/backup work slightly so initial UI & SQLite
       // hydration render before background sync jobs run.
@@ -251,6 +273,7 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
     final notifications = ref.read(recurringNotificationServiceProvider);
     await notifications.requestPermissionsIfNeeded();
     await RecurringBackgroundRunner.registerBackgroundWorker();
+    await _drainIncomingAlerts();
     await _verifyAndProcessRecurring();
     await _syncCloudBackupIfDue();
   }
@@ -276,6 +299,21 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
   void _handleNotificationNavigation(String? payload, String? actionId) {
     final ctx = _navKey.currentContext;
     if (!mounted || ctx == null) return;
+    if (payload == RecurringNotificationAction.payloadAutoCaptureInbox) {
+      if (!CaptureInboxScreen.isCurrentlyOpen) {
+        unawaited(
+          Navigator.of(ctx).push(
+            MaterialPageRoute<void>(
+              settings: const RouteSettings(
+                name: CaptureInboxScreen.routeName,
+              ),
+              builder: (_) => const CaptureInboxScreen(),
+            ),
+          ),
+        );
+      }
+      return;
+    }
     final due = ref.read(pendingDueWorkflowsProvider);
     if (due.isNotEmpty &&
         (actionId == RecurringNotificationAction.actionPostNow ||
@@ -300,8 +338,106 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
   @override
   void dispose() {
     _startupSyncTimer?.cancel();
+    ref.read(alertCaptureBridgeProvider)?.setIncomingCallback(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _drainIncomingAlerts() async {
+    if (!mounted) return;
+    if (_runningCaptureDrain) {
+      _pendingCaptureDrainQueued = true;
+      return;
+    }
+    _runningCaptureDrain = true;
+    try {
+      final bridge = ref.read(alertCaptureBridgeProvider);
+      final processor = ref.read(processCapturedAlertUseCaseProvider);
+      if (bridge == null || processor == null) return;
+
+      final cacheRepo = ref.read(marketCacheRepositoryProvider);
+      final readerRaw = (await cacheRepo.getSetting(
+        AutoCaptureSettingsKeys.readerEnabled,
+        defaultValue: 'true',
+      ))
+          .valueOrNull;
+      final readerEnabled = readerRaw != 'false';
+
+      final autoPostRaw = (await cacheRepo.getSetting(
+        AutoCaptureSettingsKeys.autoPostEnabled,
+        defaultValue: 'true',
+      ))
+          .valueOrNull;
+      final autoPostMatched = autoPostRaw != 'false';
+      final baseCur = (await cacheRepo.getSetting(
+        'base_currency',
+        defaultValue: 'IDR',
+      ))
+          .valueOrNull ??
+          'IDR';
+
+      await bridge.setReaderEnabled(readerEnabled);
+
+      final events = readerEnabled
+          ? await bridge.drainPendingNotifications()
+          : const <RawIncomingAlert>[];
+      if (events.isNotEmpty) {
+        final summary = await processor.executeBatch(
+          events,
+          autoPostMatched: autoPostMatched,
+          defaultCurrency: baseCur,
+        );
+        if (!mounted) return;
+        if (kDebugMode) {
+          if (summary.decisionSummary != null) {
+            debugPrint('Auto-capture decision: ${summary.decisionSummary}');
+          }
+          if (summary.firstError != null) {
+            debugPrint('Auto-capture error: ${summary.firstError}');
+          }
+        }
+        if (summary.hasCaptured) {
+          await ref
+              .read(recurringNotificationServiceProvider)
+              .showAutoCaptureAlert(
+                pendingCount: summary.inboxAdded,
+                autoPostedCount: summary.autoPosted,
+                summaryBody: summary.buildNotificationBody(),
+              );
+        }
+      }
+
+      final sharedText = await bridge.consumePendingSharedText();
+      if (sharedText != null && mounted) {
+        final ctx = _navKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(
+            FastTransactionSheet.show(ctx, initialRawAlertText: sharedText),
+          );
+        } else {
+          await processor.execute(
+            RawIncomingAlert(
+              sourceType: CaptureSourceType.share,
+              rawText: sharedText,
+              receivedAt: DateTime.now().toUtc(),
+            ),
+            autoPostMatched: false,
+            defaultCurrency: baseCur,
+          );
+        }
+      }
+    } catch (e, st) {
+      if (kDebugMode) {
+        debugPrint('Auto-capture drain failed: $e\n$st');
+      }
+      // Never block UI startup or resume on notification capture drain failures.
+    } finally {
+      _runningCaptureDrain = false;
+      if (_pendingCaptureDrainQueued && mounted) {
+        _pendingCaptureDrainQueued = false;
+        unawaited(_drainIncomingAlerts());
+      }
+    }
   }
 
   Future<void> _syncCloudBackupIfDue() async {
@@ -322,6 +458,7 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_drainIncomingAlerts());
       unawaited(_verifyAndProcessRecurring());
       unawaited(_syncCloudBackupIfDue());
     }

@@ -22,14 +22,19 @@ class LocalRecurringNotificationService implements RecurringNotificationService 
   RecurringNotificationResponseCallback? _onResponse;
   ({String? payload, String? actionId})? _launchResponse;
 
+  static const _androidNotificationIcon = '@drawable/ic_stat_movest';
+  static const _androidNotificationAccent = Color(0xFFB4533C);
   static const _channelIdAutoPosted = 'recurring_auto_posted';
   static const _channelNameAutoPosted = 'Recurring Auto-Post Updates';
   static const _channelIdDueAlerts = 'recurring_due_alerts';
   static const _channelNameDueAlerts = 'Due Recurring Reminders';
+  static const _channelIdAutoCapture = 'auto_capture_alerts';
+  static const _channelNameAutoCapture = 'Auto-Capture Transaction Alerts';
   static const _darwinCategoryDue = 'recurring_due_category';
 
   static const int _summaryNotificationId = 9001;
   static const int _dueAlertNotificationId = 9002;
+  static const int _autoCaptureNotificationId = 9003;
   static const int _scheduledBaseId = 10000;
   static const int _maxScheduledNotifications = 48;
 
@@ -47,7 +52,7 @@ class LocalRecurringNotificationService implements RecurringNotificationService 
 
     _ensureTimezonesInitialized();
 
-    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidSettings = AndroidInitializationSettings(_androidNotificationIcon);
     final darwinSettings = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
@@ -146,6 +151,8 @@ class LocalRecurringNotificationService implements RecurringNotificationService 
             _channelNameAutoPosted,
             channelDescription:
                 'Confirmation when scheduled recurring workflows post offline',
+            icon: _androidNotificationIcon,
+            color: _androidNotificationAccent,
             importance: Importance.defaultImportance,
             priority: Priority.defaultPriority,
           ),
@@ -189,6 +196,8 @@ class LocalRecurringNotificationService implements RecurringNotificationService 
             _channelNameDueAlerts,
             channelDescription:
                 'Reminders when recurring workflows require confirmation',
+            icon: _androidNotificationIcon,
+            color: _androidNotificationAccent,
             importance: Importance.high,
             priority: Priority.high,
             actions: [
@@ -201,6 +210,56 @@ class LocalRecurringNotificationService implements RecurringNotificationService 
           ),
           iOS: DarwinNotificationDetails(
             categoryIdentifier: _darwinCategoryDue,
+            presentAlert: true,
+            presentBanner: true,
+            presentList: true,
+            presentSound: true,
+          ),
+        ),
+      );
+    } on MissingPluginException {
+      // Ignore in tests.
+    } on PlatformException {
+      // Ignore when OS blocks notifications.
+    }
+  }
+
+  @override
+  Future<void> showAutoCaptureAlert({
+    required int pendingCount,
+    required int autoPostedCount,
+    required String summaryBody,
+  }) async {
+    final total = pendingCount + autoPostedCount;
+    if (!_isMobilePlatform || total <= 0) return;
+    if (!_initialized) {
+      await initialize();
+    }
+    final title = pendingCount > 0
+        ? (pendingCount == 1
+            ? '1 transaction awaiting review'
+            : '$pendingCount transactions awaiting review')
+        : (autoPostedCount == 1
+            ? '1 transaction auto-captured'
+            : '$autoPostedCount transactions auto-captured');
+    try {
+      await _plugin.show(
+        id: _autoCaptureNotificationId,
+        title: title,
+        body: summaryBody,
+        payload: RecurringNotificationAction.payloadAutoCaptureInbox,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channelIdAutoCapture,
+            _channelNameAutoCapture,
+            channelDescription:
+                'Alerts when Movest captures a transaction notification into Inbox',
+            icon: _androidNotificationIcon,
+            color: _androidNotificationAccent,
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(
             presentAlert: true,
             presentBanner: true,
             presentList: true,
@@ -274,6 +333,8 @@ class LocalRecurringNotificationService implements RecurringNotificationService 
             android: AndroidNotificationDetails(
               isAsk ? _channelIdDueAlerts : _channelIdAutoPosted,
               isAsk ? _channelNameDueAlerts : _channelNameAutoPosted,
+              icon: _androidNotificationIcon,
+              color: _androidNotificationAccent,
               importance:
                   isAsk ? Importance.high : Importance.defaultImportance,
               priority: isAsk ? Priority.high : Priority.defaultPriority,

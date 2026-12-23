@@ -25,6 +25,12 @@ class TransferReallocationFormSection extends ConsumerStatefulWidget {
     required this.accounts,
     this.preferredFromType,
     this.initialTransaction,
+    this.initialFromAccountId,
+    this.initialToAccountId,
+    this.initialAmountMinor,
+    this.initialDescription,
+    this.initialNote,
+    this.initialDate,
     required this.onSubmitted,
     this.onUpdated,
     required this.onError,
@@ -33,6 +39,12 @@ class TransferReallocationFormSection extends ConsumerStatefulWidget {
   final List<Account> accounts;
   final AccountType? preferredFromType;
   final LedgerTransaction? initialTransaction;
+  final String? initialFromAccountId;
+  final String? initialToAccountId;
+  final int? initialAmountMinor;
+  final String? initialDescription;
+  final String? initialNote;
+  final DateTime? initialDate;
   final VoidCallback onSubmitted;
   final ValueChanged<LedgerTransaction>? onUpdated;
   final ValueChanged<String> onError;
@@ -113,13 +125,42 @@ class _TransferReallocationFormSectionState
           : widget.accounts
               .where((a) => a.accountType == widget.preferredFromType)
               .toList(growable: false);
-      _fromAccountId = preferred.isNotEmpty
-          ? preferred.first.id
-          : (widget.accounts.isNotEmpty ? widget.accounts.first.id : null);
-      _toAccountId = widget.accounts
-          .cast<Account?>()
-          .firstWhere((a) => a?.id != _fromAccountId, orElse: () => null)
-          ?.id;
+      _fromAccountId =
+          widget.accounts.any((a) => a.id == widget.initialFromAccountId)
+              ? widget.initialFromAccountId
+              : (preferred.isNotEmpty
+                  ? preferred.first.id
+                  : (widget.accounts.isNotEmpty
+                      ? widget.accounts.first.id
+                      : null));
+      _toAccountId = widget.accounts.any((a) => a.id == widget.initialToAccountId)
+          ? widget.initialToAccountId
+          : widget.accounts
+              .cast<Account?>()
+              .firstWhere((a) => a?.id != _fromAccountId, orElse: () => null)
+              ?.id;
+      if (widget.initialAmountMinor != null && widget.initialAmountMinor! > 0) {
+        final fromAcc = widget.accounts.cast<Account?>().firstWhere(
+              (a) => a?.id == _fromAccountId,
+              orElse: () => null,
+            );
+        final fromCur = fromAcc?.currency ?? 'IDR';
+        final text = MoneyFormatter.formatEditableMinorUnits(
+          widget.initialAmountMinor!,
+          fromCur,
+        );
+        _fromAmountCtrl.text = text;
+        _toAmountCtrl.text = text;
+      }
+      if (widget.initialDescription != null) {
+        _descCtrl.text = widget.initialDescription!;
+      }
+      if (widget.initialNote != null) {
+        _memoCtrl.text = widget.initialNote!;
+      }
+      if (widget.initialDate != null) {
+        _selectedDate = widget.initialDate!.toLocal();
+      }
     }
     _fromAmountCtrl.addListener(_recalculateToAmount);
     _fxRateCtrl.addListener(_recalculateToAmount);

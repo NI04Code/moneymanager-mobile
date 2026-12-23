@@ -4,6 +4,7 @@ abstract final class RecurringNotificationAction {
   static const String actionPostNow = 'post_due_now';
   static const String payloadDuePrefix = 'recurring_due:';
   static const String payloadSummary = 'recurring_summary';
+  static const String payloadAutoCaptureInbox = 'auto_capture_inbox';
 }
 
 typedef RecurringNotificationResponseCallback = void Function(
@@ -36,5 +37,11 @@ abstract interface class RecurringNotificationService {
     required int dueCount,
     required String titleSummary,
     String? workflowId,
+  });
+
+  Future<void> showAutoCaptureAlert({
+    required int pendingCount,
+    required int autoPostedCount,
+    required String summaryBody,
   });
 }

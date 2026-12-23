@@ -9,8 +9,11 @@ import UserNotifications
   private static let callbackHandleKey = "moneymanager_recurring_callback_handle"
   private static let clockChannelName = "com.nishdev.movest/clock"
   private static let workerChannelName = "com.nishdev.movest/background_worker"
+  private static let autoCaptureChannelName = "com.nishdev.movest/auto_capture"
 
   private var registeredMessengers = Set<ObjectIdentifier>()
+  private var autoCaptureChannel: FlutterMethodChannel?
+  private var pendingSharedText: String?
 
   override func application(
     _ application: UIApplication,
@@ -37,6 +40,25 @@ import UserNotifications
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  override func application(
+    _ app: UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    if url.scheme?.lowercased() == "movest",
+       url.host?.lowercased() == "capture",
+       let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+       let text = components.queryItems?.first(where: { $0.name == "text" })?.value?
+         .trimmingCharacters(in: .whitespacesAndNewlines),
+       !text.isEmpty
+    {
+      pendingSharedText = text
+      autoCaptureChannel?.invokeMethod("onSharedTextAvailable", arguments: nil)
+      return true
+    }
+    return super.application(app, open: url, options: options)
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MoneymanagerPlatformChannels") {
@@ -61,6 +83,29 @@ import UserNotifications
           "bootCount": 1,
         ])
       } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
+    let captureChannel = FlutterMethodChannel(
+      name: Self.autoCaptureChannelName,
+      binaryMessenger: messenger
+    )
+    autoCaptureChannel = captureChannel
+    captureChannel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "isNotificationAccessEnabled":
+        // iOS does not expose 3rd-party notification listeners; capture uses 1-tap Paste / Share.
+        result(false)
+      case "openNotificationAccessSettings":
+        result(nil)
+      case "drainPendingNotifications":
+        result([])
+      case "consumePendingSharedText":
+        let text = self?.pendingSharedText
+        self?.pendingSharedText = nil
+        result(text)
+      default:
         result(FlutterMethodNotImplemented)
       }
     }

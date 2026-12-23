@@ -49,6 +49,7 @@ class AccountRepositoryImpl implements AccountRepository {
   Future<Result<Account, Failure>> createAccount({
     required String name,
     required AccountType accountType,
+    AccountSubtype subtype = AccountSubtype.other,
     required String currency,
     String? icon,
     String? colorHex,
@@ -80,6 +81,7 @@ class AccountRepositoryImpl implements AccountRepository {
           id: id,
           name: trimmedName,
           accountType: accountType.dbValue,
+          subtype: Value(subtype.dbValue),
           currency: normalizedCurrency,
           icon: Value(icon),
           colorHex: Value(colorHex),
@@ -100,6 +102,7 @@ class AccountRepositoryImpl implements AccountRepository {
     required String id,
     String? name,
     AccountType? accountType,
+    AccountSubtype? subtype,
     String? currency,
     String? icon,
     String? colorHex,
@@ -152,6 +155,9 @@ class AccountRepositoryImpl implements AccountRepository {
           accountType: accountType == null
               ? const Value.absent()
               : Value(accountType.dbValue),
+          subtype: subtype == null
+              ? const Value.absent()
+              : Value(subtype.dbValue),
           currency: normalizedCurrency == null
               ? const Value.absent()
               : Value(normalizedCurrency),
@@ -286,6 +292,7 @@ class AccountRepositoryImpl implements AccountRepository {
       id: row.id,
       name: row.name,
       accountType: AccountType.fromDb(row.accountType),
+      subtype: AccountSubtype.fromDb(row.subtype),
       currency: row.currency,
       icon: row.icon,
       colorHex: row.colorHex,
